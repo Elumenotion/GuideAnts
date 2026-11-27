@@ -1,5 +1,4 @@
 using FluentAssertions;
-using GuideAntsApi.Database;
 using GuideAntsApi.DatabaseParity.Tests.Infrastructure;
 using GuideAntsApi.DataModel.Database;
 using Microsoft.EntityFrameworkCore;

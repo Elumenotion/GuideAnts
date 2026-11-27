@@ -1,5 +1,5 @@
 using FluentAssertions;
-using GuideAntsApi.Database;
+using GuideAntsApi.DataModel.Database;
 
 namespace GuideAntsApi.Tests.DataModel;
 

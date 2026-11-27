@@ -1,11 +1,10 @@
+using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.Text;
-using GuideAntsApi.DataModel;
-using GuideAntsApi.DataModel.Database;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace GuideAntsApi.Database;
+namespace GuideAntsApi.DataModel.Database;
 
 public static class PostgresDatabaseInitializer
 {
@@ -93,7 +92,7 @@ public static class PostgresDatabaseInitializer
     /// </summary>
     /// <param name="serverVersionNum">The <c>server_version_num</c> setting, e.g. <c>180001</c>.</param>
     /// <param name="serverVersion">The readable version for the message, e.g. <c>18.1</c>.</param>
-    internal static void EnsureSupportedServerVersion(string? serverVersionNum, string serverVersion)
+    public static void EnsureSupportedServerVersion(string? serverVersionNum, string serverVersion)
     {
         if (!int.TryParse(serverVersionNum, NumberStyles.None, CultureInfo.InvariantCulture, out var versionNum)
             || versionNum < MinimumServerVersionNum)
