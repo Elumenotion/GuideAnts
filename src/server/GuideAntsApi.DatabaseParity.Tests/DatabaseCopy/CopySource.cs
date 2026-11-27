@@ -56,6 +56,7 @@ public static class CopySource
             var (sqlModel, postgresModel) = CopyModels.Load(connectionString, "Host=localhost;Database=unit");
             var plan = CopyPlanBuilder.Build(sqlModel, postgresModel);
             _seed = await CopySourceSeeder.SeedAsync(connectionString, sqlModel, plan);
+            SqlConnection.ClearAllPools(); // migrating left a pooled session on the database, which the copy's session check would see
             _connectionString = connectionString;
             _plan = plan;
             _sqlServerModel = sqlModel;

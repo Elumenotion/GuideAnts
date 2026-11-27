@@ -2,25 +2,15 @@ namespace GuideAntsApi.DatabaseCopy;
 
 internal static class Program
 {
-    public static Task<int> Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
-        var parsed = CopyArgumentsParser.Parse(args);
-        if (parsed.HelpRequested)
+        using var cancellation = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
         {
-            Console.WriteLine(CopyArgumentsParser.Usage);
-            return Task.FromResult(ExitCodes.Success);
-        }
+            e.Cancel = true; // let the copy roll back instead of dying mid-transaction
+            cancellation.Cancel();
+        };
 
-        if (parsed.Error is not null)
-        {
-            Console.Error.WriteLine(parsed.Error);
-            Console.Error.WriteLine();
-            Console.Error.WriteLine(CopyArgumentsParser.Usage);
-            return Task.FromResult(ExitCodes.BadArguments);
-        }
-
-        // Interim: Task 8 replaces this with CopyCommand.RunAsync.
-        Console.WriteLine("Arguments accepted; the copy itself arrives in Task 8.");
-        return Task.FromResult(ExitCodes.Refused);
+        return await CopyCommand.RunAsync(args, Console.Out, CopyHooks.None, cancellation.Token);
     }
 }
