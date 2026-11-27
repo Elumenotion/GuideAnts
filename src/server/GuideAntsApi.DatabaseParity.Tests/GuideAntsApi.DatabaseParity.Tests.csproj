@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GuideAntsApi\GuideAntsApi.csproj" />
+    <ProjectReference Include="..\GuideAntsApi.DatabaseCopy\GuideAntsApi.DatabaseCopy.csproj" />
     <ProjectReference Include="..\GuideAntsApi.DataModel\GuideAntsApi.DataModel.csproj" />
     <ProjectReference Include="..\GuideAntsApi.DataModel.Postgres\GuideAntsApi.DataModel.Postgres.csproj" />
   </ItemGroup>
