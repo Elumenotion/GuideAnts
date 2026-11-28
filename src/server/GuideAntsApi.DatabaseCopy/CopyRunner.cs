@@ -56,6 +56,25 @@ public static class CopyRunner
             current = "(filling in the foreign keys held back)";
             await deferred.ApplyAsync(target, ct);
 
+            if (hooks.BeforeVerify is not null)
+            {
+                await hooks.BeforeVerify(target, ct);
+            }
+
+            for (var i = 0; i < results.Count; i++)
+            {
+                current = results[i].Table;
+                var verification = await CopyVerifier.VerifyAsync(source, target, plan.Tables[i], ct);
+                results[i] = results[i] with { Verification = verification };
+            }
+
+            var differing = results.Count(r => r.Verification is { Matches: false });
+            if (differing > 0)
+            {
+                return new CopyOutcome(false, results, changes,
+                    $"Verification failed: {differing} table(s) differ. Nothing was committed. {RollbackTail(preflight)}");
+            }
+
             await transaction.CommitAsync(ct);
             return new CopyOutcome(true, results, changes, null);
         }
@@ -74,9 +93,11 @@ public static class CopyRunner
             _ => $"The copy failed while copying {current}: {e.Message}",
         };
 
-        var tail = preflight.Target == TargetState.HasGuideAntsTables
+        return $"{reason} Nothing was committed. {RollbackTail(preflight)}";
+    }
+
+    private static string RollbackTail(PreflightResult preflight)
+        => preflight.Target == TargetState.HasGuideAntsTables
             ? "The Postgres database is as it was before this run."
             : "The Postgres database now has the GuideAnts tables but none of the copied data. Rerun with --replace.";
-        return $"{reason} Nothing was committed. {tail}";
-    }
 }

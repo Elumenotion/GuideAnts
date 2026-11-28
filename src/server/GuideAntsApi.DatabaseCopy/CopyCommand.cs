@@ -44,14 +44,15 @@ public static class CopyCommand
             return ExitCodes.Refused;
         }
 
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var outcome = await CopyRunner.RunAsync(arguments, plan, preflight, output, hooks, cancellationToken);
+        CopyReport.Write(output, outcome, preflight, clock.Elapsed);
         if (!outcome.Succeeded)
         {
             await output.WriteLineAsync($"Failed: {outcome.FailureMessage}");
             return ExitCodes.Failed;
         }
 
-        await output.WriteLineAsync($"Copied {outcome.Tables.Count} tables ({outcome.Tables.Sum(t => t.RowsCopied)} rows).");
         return ExitCodes.Success;
     }
 }
