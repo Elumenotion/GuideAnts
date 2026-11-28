@@ -34,8 +34,11 @@ public static class RowFingerprint
             Guid g => g.ToString("D"),
             DateTime d => d.Ticks.ToString(CultureInfo.InvariantCulture),
             IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
-            _ => v.ToString(),
+            _ => Escape(v.ToString()),
         }));
+
+    /// <summary>Escapes the separator and the escape character, so ("a|b","c") and ("a","b|c") are different keys.</summary>
+    private static string Escape(string? text) => (text ?? "").Replace("\\", "\\\\").Replace("|", "\\|");
 
     private static void Write(BinaryWriter w, object? value)
     {

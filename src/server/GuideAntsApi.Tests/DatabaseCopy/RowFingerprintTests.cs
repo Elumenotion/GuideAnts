@@ -42,6 +42,10 @@ public sealed class RowFingerprintTests
     }
 
     [TestMethod]
+    public void Keys_with_the_separator_inside_a_value_do_not_collide()
+        => RowFingerprint.Key(["a|b", "c"]).Should().NotBe(RowFingerprint.Key(["a", "b|c"]));
+
+    [TestMethod]
     public void Dates_compare_by_ticks_whatever_their_kind()
     {
         var utc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);

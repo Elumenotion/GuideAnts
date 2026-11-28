@@ -21,18 +21,25 @@ public static class CopyCommand
 
         var arguments = parsed.Arguments!;
         CopyPlan plan;
+        PreflightResult preflight;
         try
         {
             var (sqlServerModel, postgresModel) = CopyModels.Load(arguments.SourceConnectionString, arguments.TargetConnectionString);
             plan = CopyPlanBuilder.Build(sqlServerModel, postgresModel);
+            preflight = await Preflight.RunAsync(arguments, plan, cancellationToken);
         }
         catch (Exception e) when (e is UnsupportedColumnException or ForeignKeyCycleException)
         {
             await output.WriteLineAsync($"Refused: {e.Message}");
             return ExitCodes.Refused;
         }
+        catch (Exception e)
+        {
+            // Nothing has been written yet, so any other failure here is a refusal, not a crash.
+            await output.WriteLineAsync($"Refused: {(e is OperationCanceledException ? "The copy was cancelled before it started." : $"Unexpected error before anything was written: {e.Message}")}");
+            return ExitCodes.Refused;
+        }
 
-        var preflight = await Preflight.RunAsync(arguments, plan, cancellationToken);
         foreach (var warning in preflight.Warnings)
         {
             await output.WriteLineAsync($"Warning: {warning}");
