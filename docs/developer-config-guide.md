@@ -250,7 +250,7 @@ So local API URL = `http://localhost:5106` (which is what the client `.env.devel
 ### Database expectation
 
 - **SQL Server 2025 Express** with **Full-Text Search** enabled.
-- Easiest path: `docker compose -f docker/docker-compose.mssql.yml up -d` (binds host port 1434 → container 1433) and let the API run migrations on first boot.
+- Easiest path: start only the stack's database, `docker compose -f docker/docker-compose.cpu.yml up -d mssql-express` (binds host port 1434 → container 1433), and let the API run migrations on first boot. (`docker/docker-compose.mssql.yml` is a different thing: it runs SQL Server bundled inside the app image and publishes only the app's port 5108, so the API on the host can't reach its database.)
 
 ### Postgres instead of SQL Server
 
@@ -265,6 +265,32 @@ SQL Server stays the default. To run on Postgres, use **PostgreSQL 18 or later w
 - **Migrations:** every schema change needs one migration per provider: `GuideAntsApi.DataModel` for SQL Server and `GuideAntsApi.DataModel.Postgres` for Postgres, the latter generated with `-- --provider Postgres`. CI's `migrations-in-sync` job fails when either has pending model changes, and its `database-parity` job fails when the two migrated schemas or seeded rows differ. The commands are in [`EF_COMMANDS.md`](../src/server/GuideAntsApi.DataModel/EF_COMMANDS.md).
 - **Tests:** the integration tests run on SQL Server by default. Set `GA_INTEGRATION_TEST_DB_PROVIDER=Postgres` to run them on Postgres. `GA_INTEGRATION_TEST_POSTGRES_IMAGE` overrides the image (default `pgvector/pgvector:0.8.7-pg18`), as `GA_INTEGRATION_TEST_MSSQL_IMAGE` does for SQL Server. `GuideAntsApi.DatabaseParity.Tests` starts both databases. CI runs the integration job once per provider.
 - **Known differences:** every behavioral difference between the two databases, with what was done about it and its proving test, is in [`docs/postgres-parity-report.md`](postgres-parity-report.md).
+
+### Copying a SQL Server database to Postgres
+
+A **provider switch** starts on an empty database. To bring an existing SQL Server install's data along, a developer runs the database copy once. It is a command, not part of the launchers or the installer.
+
+- **What it does:** copies every row of every GuideAnts table from SQL Server into Postgres, then reads both databases back and compares every row. It commits only if every table matches; any failure or mismatch rolls the whole copy back. SQL Server is only read: the command never changes it, so switching back is always possible.
+- **What it doesn't do:** it doesn't copy files (notebook and project files live under `FileStorage:Path`, not in the database), it doesn't move encryption keys, and it doesn't keep the databases in sync. Keep the **same `SettingsSecrets`** (encrypted settings are copied as stored) and the **same file storage** when you start the install on Postgres.
+- **Stop the app first.** The command refuses, naming each program, if anything else is connected to the SQL Server database or the Postgres database. A SQL Server login without `VIEW SERVER STATE` can't see other sessions: the command warns and trusts you. The default `sa` login can.
+- **Both databases must match this build's schema.** If SQL Server is behind, start the app on SQL Server once with this version (it migrates on startup), then rerun. The command creates and migrates the Postgres database itself.
+- **Command** (from `src/server`):
+
+  ```bash
+  dotnet run --project GuideAntsApi.DatabaseCopy -- \
+    --source "<SQL Server connection string>" --target "<Postgres connection string>" [--replace]
+  ```
+
+  Both connection strings are required. Without `--replace` the target must be new: a database that doesn't exist, or one with no GuideAnts tables. If you already started the app on Postgres even once (that creates tables and seed rows), add `--replace`, which empties every GuideAnts table before copying. Exit codes: `0` copied and verified, `1` bad arguments, `2` refused (nothing was written), `3` failed (rolled back).
+- **Your own stack (`start_*`)**: stop the stack, then start only the two databases: `docker compose -f <stack file> -f docker-compose.postgres.yml --env-file .env --profile sqlserver up -d mssql-express postgres`. Then:
+  - source: `Server=localhost,1434;Initial Catalog=<GA_DB_NAME>;User ID=sa;Password=<GA_SQL_SA_PASSWORD>;Encrypt=False;TrustServerCertificate=True` (`GA_DB_NAME` defaults to `guideants-dev`)
+  - target: `Host=127.0.0.1;Port=5433;Database=<GA_DB_NAME>;Username=guideants;Password=<GA_POSTGRES_PASSWORD>`
+  - afterwards `docker compose ... down` with the same `-f` list and start the stack with `--db postgres`.
+- **Developer setup (API on the host):** `docker compose -f docker/docker-compose.cpu.yml up -d mssql-express` (SQL Server on `localhost,1434`) and `docker compose -f docker/docker-compose.pgsql.yml up -d` (Postgres on `localhost:5433`), with the connection strings above.
+- **Installer stacks** don't publish their database ports. *Not yet tried end to end.* The idea: stop `guideants-webapi-ui`; run a temporary `alpine/socat` container on the stack's network (`guideants_guideants-network`) that forwards `127.0.0.1:1434` to `mssql-express:1433`; start a temporary `pgvector/pgvector:0.8.7-pg18` container on the installer's Postgres volume (check `docker volume ls`), publishing `127.0.0.1:5433`, with the installer's `POSTGRES_*` values; run the copy; remove both temporary containers; then run the installer with `--db postgres`.
+- **What a failure leaves behind:** the copy itself runs in one Postgres transaction, so a failed run leaves no copied data. Creating the database and its tables happens before it and isn't undone, so a failure against a new target leaves a migrated database with only the migrations' seed rows; the message then says to rerun with `--replace`. A row Postgres rejects (for example two names that are equal under Postgres's case rules but not SQL Server's) fails the run with the table, constraint and row; fix that data on SQL Server and rerun.
+- **What changes on purpose** (and is reported): dates are cut to whole microseconds (Postgres's precision; SQL Server keeps 100 ns), and a U+0000 character in text becomes U+FFFD (Postgres text can't hold it). An unpaired UTF-16 surrogate ("half an emoji") also becomes U+FFFD, but SqlClient already does that while reading, so the command can't count it.
+- **Earlier Postgres databases:** one migrated before the two in-place baseline edits recorded in the parity report keeps its old behavior (`--replace` empties tables but doesn't rebuild them). Drop and recreate such a database.
 
 ### Bootstrap requirements
 
@@ -392,7 +418,7 @@ The launcher auto-picks `cuda13`, `rocm`, `vulkan` (Windows NVIDIA below R580), 
 
 1. .NET 8 SDK on host.
 2. PowerShell 7+ (PowerShell Core — works on Windows, macOS, and Linux).
-3. Start dependencies only: `docker compose -f docker/docker-compose.mssql.yml up -d` (DB), or `docker compose -f docker/docker-compose.pgsql.yml up -d` for Postgres (see [Postgres instead of SQL Server](#postgres-instead-of-sql-server)), and the AI services compose for whichever backend you need.
+3. Start dependencies only: `docker compose -f docker/docker-compose.cpu.yml up -d mssql-express` (DB; `docker-compose.mssql.yml` bundles SQL Server inside the app image instead), or `docker compose -f docker/docker-compose.pgsql.yml up -d` for Postgres (see [Postgres instead of SQL Server](#postgres-instead-of-sql-server)), and the AI services compose for whichever backend you need.
 4. Create `appsettings.Development.json` from the example.
    - Ensure:
      - `DocumentServer:PublicUrl = http://localhost:8082`
