@@ -8,7 +8,8 @@ import { GuideCard } from '../components/guides/GuideCard';
 import { AssistantCard } from '../components/guides/AssistantCard';
 import { GuidesHeader } from '../components/guides/GuidesHeader';
 import { GuidesFilterBar } from '../components/guides/GuidesFilterBar';
-import { GuidesTabs } from '../components/guides/GuidesTabs';
+import { GuidesTabs, type GuidesTab } from '../components/guides/GuidesTabs';
+import { SkillStoreTab } from '../components/guides/skillStore/SkillStoreTab';
 import { EmptyState } from '../components/guides/EmptyState';
 import { ConfirmationDialog } from '../components/common/ConfirmationDialog';
 import { HeaderActionsBar } from '../components/common/HeaderActionsBar';
@@ -34,7 +35,7 @@ export default function GlobalGuides() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();
 
-  const activeTab = (searchParams.get('tab') || 'guides') as 'guides' | 'assistants';
+  const activeTab = (searchParams.get('tab') || 'guides') as GuidesTab;
 
   const [guides, setGuides] = useState<GuideDto[]>([]);
   const [assistants, setAssistants] = useState<AssistantDto[]>([]);
@@ -260,7 +261,9 @@ export default function GlobalGuides() {
           onImportAssistant={handleImportAssistant}
         />
 
-        <GuidesFilterBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />
+        {activeTab !== 'skillstore' && (
+          <GuidesFilterBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />
+        )}
 
         <GuidesTabs
           activeTab={activeTab}
@@ -274,6 +277,8 @@ export default function GlobalGuides() {
             <div className="flex items-center justify-center h-40">
               <LoadingSpinner message="Loading..." />
             </div>
+          ) : activeTab === 'skillstore' ? (
+            <SkillStoreTab />
           ) : activeTab === 'guides' ? (
             filteredGuides.length === 0 ? (
               searchTerm ? (

@@ -1,69 +1,7 @@
 import type {
   AssistantSkillDto,
-  FileUploadDto,
   SkillCatalogEntryDto,
-  SkillCatalogPackageDto,
 } from '../../../../types/guides';
-import { normalizeSkillDescription } from './skillDescriptionLimits';
-import { parseSkillFrontmatter } from './skillFrontmatter';
-import type { SkillImportResult } from './skillImportHelpers';
-
-/** Server-side folder kind for skill payload files. */
-const SKILL_FOLDER_KIND = 'Skill';
-
-export function skillPackagePath(skillName: string, relativePath: string): string {
-  const trimmed = relativePath.replace(/^\/+/, '');
-  return `Skills/${skillName}/${trimmed}`;
-}
-
-/**
- * Stages a catalog snapshot as a pending skill upload, so an install from the store follows the
- * exact same save path as a folder or .zip import: files land as AssistantFile rows on save and
- * the metadata sidecar is rebuilt server-side.
- */
-export function decodeBase64ToText(contentBase64: string): string {
-  const binary = atob(contentBase64);
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-
-export function catalogPackageToImportResult(
-  pkg: SkillCatalogPackageDto,
-  displayOrder: number,
-): SkillImportResult {
-  const filesToAdd: FileUploadDto[] = pkg.files.map((file) => ({
-    folderKind: SKILL_FOLDER_KIND,
-    relativePath: skillPackagePath(pkg.name, file.relativePath),
-    contentBytes: file.contentBase64,
-    contentType: file.contentType ?? undefined,
-  }));
-
-  const manifest = pkg.files.find((file) => file.relativePath === 'SKILL.md');
-  const originalMarkdown = manifest ? decodeBase64ToText(manifest.contentBase64) : '';
-
-  let description = '';
-  try {
-    description = normalizeSkillDescription(
-      parseSkillFrontmatter(originalMarkdown).frontmatter.description,
-    ).description;
-  } catch {
-    // A malformed manifest still installs verbatim; the server rejects it on save with a
-    // precise message, which beats guessing a description here.
-  }
-
-  return {
-    skill: {
-      name: pkg.name,
-      description,
-      enabled: true,
-      displayOrder,
-      source: 'Imported',
-      filesToAdd,
-    },
-    originalMarkdown,
-    descriptionWarnings: [],
-  };
-}
 
 export type CatalogBadgeState = 'local' | 'installed' | 'update-available' | 'modified';
 

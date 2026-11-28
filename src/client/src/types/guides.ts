@@ -412,6 +412,42 @@ export interface SkillCatalogPackageDto {
   files: SkillCatalogPackageFileDto[];
 }
 
+export interface SkillPushGuideResultDto {
+  assistantId: string;
+  guideName: string;
+  /** Pin the guide held before the push; null when the copy was local / forked. */
+  fromVersion: number | null;
+  toVersion: number;
+  overwroteLocalEdits: boolean;
+  /** Set only when this guide's update failed; other guides are unaffected. */
+  error?: string | null;
+}
+
+export interface SkillPushToGuidesResultDto {
+  name: string;
+  version: number;
+  updated: SkillPushGuideResultDto[];
+  /** Guides that do not have the skill; untouched, nothing installed into them. */
+  skippedGuidesWithoutSkill: number;
+}
+
+export interface SkillPushNotebookResultDto {
+  notebookId: string;
+  title: string;
+  filesWritten: number;
+  filesRemoved: number;
+}
+
+export interface SkillPushToNotebooksResultDto {
+  name: string;
+  notebooks: SkillPushNotebookResultDto[];
+}
+
+export interface SkillPushEverywhereResultDto {
+  guides: SkillPushToGuidesResultDto;
+  notebooks: SkillPushToNotebooksResultDto;
+}
+
 export interface SkillPublishResultDto {
   skillId: string;
   name: string;

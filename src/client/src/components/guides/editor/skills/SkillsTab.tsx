@@ -28,7 +28,6 @@ import {
   reindexSkillDisplayOrders,
 } from './skillOrdering';
 import { decodePendingFileContent } from './skillFileTreeModel';
-import { catalogPackageToImportResult } from './skillStoreHelpers';
 
 interface SkillsTabProps {
   projectId?: string;
@@ -40,6 +39,8 @@ interface SkillsTabProps {
   toolAssignments: ToolAssignmentDto[];
   onSkillsChange: (skills: AssistantSkillDto[]) => void;
   onPendingSkillUploadsChange: (uploads: AssistantSkillSaveDto[]) => void;
+  /** Merge a server-side install into the editor state so a later Save keeps its rows. */
+  onSkillInstalled?: (dto: AssistantSkillDto) => void;
   onDownloadFile?: (fileId: string, fileName: string) => void;
 }
 
@@ -77,6 +78,7 @@ export function SkillsTab({
   toolAssignments,
   onSkillsChange,
   onPendingSkillUploadsChange,
+  onSkillInstalled,
   onDownloadFile,
 }: SkillsTabProps) {
   const navigate = useNavigate();
@@ -189,17 +191,35 @@ export function SkillsTab({
   };
 
   /**
-   * Stages a store snapshot exactly like a folder/.zip import: fetch the package, then feed it
-   * through handleImported so ordering, pending uploads and the save path stay identical.
+   * The guide is saved, so a store install goes straight to the server: the endpoint writes the
+   * files and the catalog pin in one operation, which is what makes the Installed / update-available
+   * badge correct from the first install. Draft staging is gone (the save gate makes it unnecessary).
    */
   const handleInstallFromStore = async (entry: SkillCatalogEntryDto, overwrite: boolean) => {
-    const pkg = await api.skillStore.package(entry.name, entry.currentVersion);
-    handleImported(catalogPackageToImportResult(pkg, nextSkillDisplayOrder(skills)));
-    showToast({
-      type: 'success',
-      title: overwrite ? `Replaced "${entry.name}" from the skill store` : `Installed "${entry.name}"`,
-      message: `v${pkg.version} with ${pkg.files.length} file(s). Save to apply.`,
-    });
+    if (!assistantId) {
+      throw new Error('Save the guide before adding skills.');
+    }
+
+    try {
+      const installed = await api.guides.assistants.installSkill(
+        assistantId,
+        entry.name,
+        undefined,
+        overwrite,
+      );
+      updateSkills([...skills.filter((item) => item.name !== installed.name), installed]);
+      onSkillInstalled?.(installed);
+      showToast({
+        type: 'success',
+        title: overwrite ? `Replaced "${entry.name}" from the skill store` : `Installed "${entry.name}"`,
+        message: `v${installed.catalogVersion} is saved with this guide.`,
+      });
+    } catch (installError) {
+      const message = installError instanceof Error ? installError.message : 'Install failed.';
+      throw new Error(
+        `A skill named "${entry.name}" is already in this guide. Overwrite replaces it, or rename your copy. (${message})`,
+      );
+    }
   };
 
   const handlePublished = (result: SkillPublishResultDto) => {
@@ -244,6 +264,36 @@ export function SkillsTab({
     }
   };
 
+  const handlePushToNotebooks = async (skillName: string) => {
+    if (!assistantId) {
+      showToast({
+        type: 'error',
+        title: 'Cannot push yet',
+        message: 'Save the guide before pushing skills to notebooks.',
+      });
+      return;
+    }
+
+    try {
+      const result = await api.guides.assistants.pushSkillToNotebooks(assistantId, skillName);
+      showToast({
+        type: 'success',
+        title: result.notebooks.length === 0
+          ? 'No notebooks use this guide yet'
+          : `Updated ${result.notebooks.length} notebook(s) that use this guide`,
+        message: result.notebooks.length === 0
+          ? `Nothing was changed — "${skillName}" is only used once a notebook is created from this guide.`
+          : `Scripts and assets re-copied from this guide's saved package.`,
+      });
+    } catch (pushError) {
+      showToast({
+        type: 'error',
+        title: 'Push to notebooks failed',
+        message: pushError instanceof Error ? pushError.message : 'Could not update the notebooks.',
+      });
+    }
+  };
+
   const handlePreviewFile = (skillName: string, file: FileDto) => {
     if (file.id.startsWith('pending-')) {
       const upload = pendingSkillUploads.find((item) => item.name === skillName);
@@ -275,6 +325,7 @@ export function SkillsTab({
             </p>
           )}
         </div>
+        {assistantId && (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -302,6 +353,7 @@ export function SkillsTab({
             </button>
           )}
         </div>
+        )}
       </div>
 
       {createFromSkillError && (
@@ -310,7 +362,13 @@ export function SkillsTab({
         </div>
       )}
 
-      {skills.length === 0 ? (
+      {!assistantId ? (
+        <div className="rounded-lg border border-dashed border-blue-200 bg-white p-8 text-center">
+          <p className="text-sm text-gray-600">
+            Save the guide to add skills. Import, authoring and skill-store installs all need a saved guide.
+          </p>
+        </div>
+      ) : skills.length === 0 ? (
         <div className="rounded-lg border border-dashed border-blue-200 bg-white p-8 text-center">
           <p className="text-sm text-gray-600">
             No skills yet. Import a SKILL.md package or author a new skill to get started.
@@ -338,6 +396,9 @@ export function SkillsTab({
           onCreateAssistantFromSkill={openCreateFromSkill}
           onPublishSkill={assistantId ? (skillName) => setPublishTarget(skills.find((item) => item.name === skillName) ?? null) : undefined}
           onUpdateSkillFromStore={(skillName) => void handleUpdateFromStore(skillName)}
+          onPushSkillToNotebooks={assistantId
+            ? (skillName) => void handlePushToNotebooks(skillName)
+            : undefined}
         />
       )}
 

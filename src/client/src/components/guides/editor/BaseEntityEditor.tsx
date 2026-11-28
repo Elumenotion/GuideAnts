@@ -638,6 +638,28 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     setIsDirty(true);
   }, [isEditing, location.state]);
 
+  /**
+   * A store install writes its files server-side and returns the resulting skill with real file
+   * ids. Merging that DTO into formData.skills is what makes the next Save keep it: the guide save
+   * builds each skill's keep set from skill.files (toSkillSaveDto -> fileIdsToKeep), so the
+   * server-written rows are named and survive pruning. formData.existingFiles is deliberately NOT
+   * touched — the guide detail endpoint fills it with non-skill files only (GuidesService
+   * nonSkillFiles), so adding skill rows there would put them in the non-skill keep set instead.
+   */
+  const handleSkillInstalled = (installed: AssistantSkillDto) => {
+    setFormData((prev) => ({
+      ...prev,
+      skills: [
+        ...prev.skills.filter((skill) => skill.name !== installed.name),
+        installed,
+      ],
+      // Any draft staging for the same name is now superseded by the server-written package.
+      pendingSkillUploads: prev.pendingSkillUploads.filter(
+        (upload) => upload.name !== installed.name,
+      ),
+    }));
+  };
+
   const loadEntity = async (id: string) => {
     try {
       if (isGuide) {
@@ -1302,6 +1324,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               toolAssignments={formData.toolAssignments}
               onSkillsChange={(skills) => updateForm({ skills })}
               onPendingSkillUploadsChange={(pendingSkillUploads) => updateForm({ pendingSkillUploads })}
+              onSkillInstalled={handleSkillInstalled}
               onDownloadFile={isEditing ? handleDownloadFile : undefined}
             />
           )}

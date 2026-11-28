@@ -2,6 +2,8 @@ import type { AssistantSkillDto, FileDto } from '../../../../types/guides';
 import { canUpdateFromCatalog } from './skillStoreHelpers';
 import { sortSkillsByDisplayOrder } from './skillOrdering';
 import { SkillCard } from './SkillCard';
+import { buildSkillCardViewModel } from './skillCardViewModel';
+import { computeSkillGating } from './skillGating';
 
 interface SkillListProps {
   skills: AssistantSkillDto[];
@@ -17,6 +19,8 @@ interface SkillListProps {
   onPublishSkill?: (skillName: string) => void;
   /** Update-from-catalog handler; shown only for pinned installs behind the catalog. */
   onUpdateSkillFromStore?: (skillName: string) => void;
+  /** Guide-side notebook push; omit to hide the action (unsaved guide). */
+  onPushSkillToNotebooks?: (skillName: string) => void;
 }
 
 export function SkillList({
@@ -31,6 +35,7 @@ export function SkillList({
   onCreateAssistantFromSkill,
   onPublishSkill,
   onUpdateSkillFromStore,
+  onPushSkillToNotebooks,
 }: SkillListProps) {
   const sortedSkills = sortSkillsByDisplayOrder(skills);
 
@@ -61,6 +66,16 @@ export function SkillList({
           onUpdateFromStore={
             onUpdateSkillFromStore && canUpdateFromCatalog(skill)
               ? () => onUpdateSkillFromStore(skill.name)
+              : undefined
+          }
+          onPushToNotebooks={
+            onPushSkillToNotebooks && buildSkillCardViewModel(
+              skill.source,
+              computeSkillGating(skill, availableToolTypes, hasCodeInterpreterFiles),
+              skill.files,
+              skill,
+            ).canPushToNotebooks
+              ? () => onPushSkillToNotebooks(skill.name)
               : undefined
           }
         />

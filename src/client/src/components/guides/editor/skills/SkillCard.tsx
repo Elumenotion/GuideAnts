@@ -38,6 +38,8 @@ interface SkillCardProps {
   onPublish?: () => void;
   /** Replace the local copy with the newest catalog version. Shown only when one exists. */
   onUpdateFromStore?: () => void;
+  /** Re-materialize this skill's scripts/assets into the notebooks that use this guide (R6). */
+  onPushToNotebooks?: () => void;
 }
 
 export function SkillCard({
@@ -57,6 +59,7 @@ export function SkillCard({
   onCreateAssistant,
   onPublish,
   onUpdateFromStore,
+  onPushToNotebooks,
 }: SkillCardProps) {
   const [filesExpanded, setFilesExpanded] = useState(false);
   const gating = computeSkillGating(
@@ -159,6 +162,18 @@ export function SkillCard({
                 className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-sm text-amber-900 hover:bg-amber-100"
               >
                 Update from store
+              </button>
+            )}
+
+            {onPushToNotebooks && (
+              <button
+                type="button"
+                onClick={onPushToNotebooks}
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-1 text-sm text-emerald-700 hover:bg-emerald-50"
+                title="Copies this skill's scripts and assets into the notebooks that use this guide. Nothing is installed anywhere new."
+                aria-label={`Push ${skill.name} to the notebooks that use this guide`}
+              >
+                Push to notebooks
               </button>
             )}
 

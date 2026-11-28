@@ -3,31 +3,10 @@ import {
   catalogBadgeClassName,
   catalogBadgeLabel,
   catalogBadgeState,
-  catalogPackageToImportResult,
   canUpdateFromCatalog,
-  decodeBase64ToText,
   isLocalSkillConflict,
-  skillPackagePath,
 } from '../skillStoreHelpers';
-import type { AssistantSkillDto, SkillCatalogEntryDto, SkillCatalogPackageDto } from '../../../../../types/guides';
-
-const MARKDOWN = ['---', 'name: html-craft', 'description: Build and verify HTML pages.', '---', '# Body'].join('\n');
-
-function toBase64(value: string): string {
-  return btoa(unescape(encodeURIComponent(value)));
-}
-
-function pkg(overrides: Partial<SkillCatalogPackageDto> = {}): SkillCatalogPackageDto {
-  return {
-    name: 'html-craft',
-    version: 3,
-    files: [
-      { relativePath: 'SKILL.md', contentType: 'text/markdown', contentBase64: toBase64(MARKDOWN) },
-      { relativePath: 'scripts/build.sh', contentType: null, contentBase64: toBase64('echo build') },
-    ],
-    ...overrides,
-  };
-}
+import type { AssistantSkillDto, SkillCatalogEntryDto } from '../../../../../types/guides';
 
 function skill(overrides: Partial<AssistantSkillDto> = {}): AssistantSkillDto {
   return {
@@ -56,46 +35,6 @@ function entry(overrides: Partial<SkillCatalogEntryDto> = {}): SkillCatalogEntry
     ...overrides,
   };
 }
-
-describe('skillPackagePath', () => {
-  it('prefixes the assistant skill folder', () => {
-    expect(skillPackagePath('html-craft', 'SKILL.md')).toBe('Skills/html-craft/SKILL.md');
-    expect(skillPackagePath('html-craft', '/references/setup.md'))
-      .toBe('Skills/html-craft/references/setup.md');
-  });
-});
-
-describe('catalogPackageToImportResult', () => {
-  it('stages every snapshot file under the assistant skill folder', () => {
-    const result = catalogPackageToImportResult(pkg(), 4);
-    expect(result.skill.filesToAdd?.map((file) => file.relativePath)).toEqual([
-      'Skills/html-craft/SKILL.md',
-      'Skills/html-craft/scripts/build.sh',
-    ]);
-    expect(result.skill.filesToAdd?.every((file) => file.folderKind === 'Skill')).toBe(true);
-    expect(result.skill.displayOrder).toBe(4);
-  });
-
-  it('recovers the description and markdown from the snapshot manifest', () => {
-    const result = catalogPackageToImportResult(pkg(), 0);
-    expect(result.skill.description).toBe('Build and verify HTML pages.');
-    expect(result.originalMarkdown).toBe(MARKDOWN);
-    expect(result.skill.name).toBe('html-craft');
-  });
-
-  it('still installs when the manifest cannot be parsed', () => {
-    const broken = pkg({
-      files: [{ relativePath: 'SKILL.md', contentType: null, contentBase64: toBase64('no frontmatter') }],
-    });
-    const result = catalogPackageToImportResult(broken, 1);
-    expect(result.skill.description).toBe('');
-    expect(result.skill.filesToAdd).toHaveLength(1);
-  });
-
-  it('decodeBase64ToText round-trips non-ascii text', () => {
-    expect(decodeBase64ToText(toBase64('café – skill'))).toBe('café – skill');
-  });
-});
 
 describe('catalogBadgeState', () => {
   it('reports local when there is no pin', () => {

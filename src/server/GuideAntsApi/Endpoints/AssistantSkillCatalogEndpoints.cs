@@ -66,5 +66,28 @@ public static class AssistantSkillCatalogEndpoints
         .WithName("UpdateSkillFromStore")
         .Produces<AssistantSkillDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest);
+
+        // Guide-side notebook push (R6): independent of the global surface. Publishes what this
+        // guide currently holds to the notebooks bound to it; 0 targets is an empty list, never a
+        // silent failure - the caller says so in plain words.
+        group.MapPost("/{assistantId:guid}/skills/{skillName}/push-to-notebooks", async (
+            Guid assistantId,
+            string skillName,
+            ISkillNotebookSyncService sync,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                return Results.Ok(await sync.PushSkillToNotebooksForGuideAsync(
+                    assistantId, skillName, ct));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithName("PushGuideSkillToNotebooks")
+        .Produces<SkillPushToNotebooksResultDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest);
     }
 }

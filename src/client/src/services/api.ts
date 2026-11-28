@@ -2147,6 +2147,12 @@ export const api = {
                     `/assistants/${assistantId}/skills/${encodeURIComponent(skillName)}/update-from-store`,
                     { method: 'POST', body: JSON.stringify({ version: version ?? null }) }
                 ),
+            /** Guide-side push (independent of the global surface): the notebooks bound to this guide. */
+            pushSkillToNotebooks: (assistantId: string, skillName: string) =>
+                callApi<import('../types/guides').SkillPushToNotebooksResultDto>(
+                    `/assistants/${assistantId}/skills/${encodeURIComponent(skillName)}/push-to-notebooks`,
+                    { method: 'POST' }
+                ),
             export: async (assistantId: string): Promise<Blob> => {
                 const response = await fetchWithAuth(`${API_BASE_URL}/assistants/${assistantId}/export`);
                 if (!response.ok) {
@@ -2268,6 +2274,23 @@ export const api = {
             callApi<{ name: string; orphanedInstalls: number }>(
                 `/skillstore/${encodeURIComponent(name)}`,
                 { method: 'DELETE' }
+            ),
+        /** Existence-scoped push: guides that already have the skill, nothing installed anywhere new. */
+        pushToGuides: (name: string) =>
+            callApi<import('../types/guides').SkillPushToGuidesResultDto>(
+                `/skillstore/${encodeURIComponent(name)}/push-to-guides`,
+                { method: 'POST' }
+            ),
+        pushToNotebooks: (name: string) =>
+            callApi<import('../types/guides').SkillPushToNotebooksResultDto>(
+                `/skillstore/${encodeURIComponent(name)}/push-to-notebooks`,
+                { method: 'POST' }
+            ),
+        /** Combined push: guides first, then the notebooks of those guides. */
+        pushEverywhere: (name: string) =>
+            callApi<import('../types/guides').SkillPushEverywhereResultDto>(
+                `/skillstore/${encodeURIComponent(name)}/push`,
+                { method: 'POST' }
             ),
     },
     systemGuide: {

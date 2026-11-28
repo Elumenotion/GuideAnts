@@ -97,6 +97,136 @@ public sealed class SkillInstallService(ApplicationDbContext context) : ISkillIn
         return await BuildDtoAsync(assistantId, skill.Name, cancellationToken);
     }
 
+    /// <summary>
+    /// Raised when a catalog entry exists but has no published snapshot to apply. Push endpoints
+    /// answer 400 for this; <see cref="SkillNotFoundException"/> answers 404.
+    /// </summary>
+    public sealed class SkillNoVersionsException(string skillName)
+        : InvalidOperationException($"Skill '{skillName}' has no published versions.")
+    {
+        public string SkillName { get; } = skillName;
+    }
+
+    /// <summary>Raised when the named skill is not in the catalog at all.</summary>
+    public sealed class SkillNotFoundException(string skillName)
+        : InvalidOperationException($"Skill '{skillName}' is not in the catalog.")
+    {
+        public string SkillName { get; } = skillName;
+    }
+
+    public async Task<SkillPushToGuidesResultDto> PushToGuidesAsync(
+        string skillName,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(skillName))
+        {
+            throw new ArgumentException("Skill name is required.", nameof(skillName));
+        }
+
+        var (skill, snapshot) = await ResolveSnapshotAsync(skillName, null, cancellationToken);
+        var manifest = snapshot.Files.FirstOrDefault(f =>
+            f.RelativePath.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException(
+                $"Catalog skill '{skill.Name}' version {snapshot.Version} has no SKILL.md.");
+
+        // Membership is by name, in any state: pinned install, forked copy (pin dropped) or a
+        // plain same-name local copy. Guides that do not have the skill are not in this set and
+        // nothing is installed into them.
+        var holders = await _context.AssistantSkillMetas
+            .Where(m => m.SkillName == skill.Name)
+            .ToListAsync(cancellationToken);
+
+        var holderAssistantIds = holders.Select(m => m.AssistantId).Distinct().ToList();
+        var namesById = await _context.Assistants
+            .Where(a => holderAssistantIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => a.Name, cancellationToken);
+
+        var guidesWithoutSkill = await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Guide && !holderAssistantIds.Contains(a.Id))
+            .CountAsync(cancellationToken);
+
+        var updated = new List<SkillPushGuideResultDto>();
+        foreach (var holder in holders.OrderBy(m =>
+                     namesById.TryGetValue(m.AssistantId, out var n) ? n : string.Empty,
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            var guideName = namesById.TryGetValue(holder.AssistantId, out var name)
+                ? name
+                : holder.AssistantId.ToString();
+            var fromVersion = holder.CatalogVersion;
+            // Local edits, not version drift: a pinned install that still matches the snapshot it
+            // is pinned to has no local work to lose, even when the push carries a newer version.
+            var overwroteLocalEdits = HasLocalEdits(holder, skill);
+
+            try
+            {
+                await ApplySnapshotToGuideAsync(
+                    holder.AssistantId, skill, snapshot, manifest, holder.DisplayOrder, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // One guide failing must not roll back the guides already updated.
+                updated.Add(new SkillPushGuideResultDto(
+                    holder.AssistantId, guideName, fromVersion, snapshot.Version,
+                    overwroteLocalEdits, ex.Message));
+                continue;
+            }
+
+            updated.Add(new SkillPushGuideResultDto(
+                holder.AssistantId, guideName, fromVersion, snapshot.Version, overwroteLocalEdits));
+        }
+
+        return new SkillPushToGuidesResultDto(
+            skill.Name, snapshot.Version, updated, guidesWithoutSkill);
+    }
+
+    /// <summary>True when this holder's copy is not a clean install of the snapshot it is pinned
+    /// to: un-pinned (authored, imported, or forked by editing) or pinned to a snapshot whose
+    /// SKILL.md bytes the local copy no longer matches.</summary>
+    private static bool HasLocalEdits(AssistantSkillMeta holder, Skill skill)
+    {
+        if (holder.SkillId is null || holder.CatalogVersion is null)
+        {
+            return true;
+        }
+
+        var pinned = skill.Versions.FirstOrDefault(v => v.Version == holder.CatalogVersion);
+        return pinned is null
+            || !string.Equals(holder.ContentHash, pinned.ContentHash, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Replaces one guide's copy of the skill with the snapshot and re-pins it, in a
+    /// single transaction so a partially written package never becomes visible to the runtime.</summary>
+    private async Task ApplySnapshotToGuideAsync(
+        Guid assistantId,
+        Skill skill,
+        SkillVersion snapshot,
+        SkillFile manifest,
+        int displayOrder,
+        CancellationToken cancellationToken)
+    {
+        // One transaction per guide on a relational provider so a partially written package never
+        // becomes visible to the runtime; the in-memory provider used by tests supports none.
+        var useTransaction = _context.Database.IsRelational();
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = useTransaction
+                ? await _context.Database.BeginTransactionAsync(cancellationToken)
+                : null;
+
+            var existingRows = await LoadSkillFileRowsAsync(assistantId, skill.Name, cancellationToken);
+            ReplaceFiles(snapshot, assistantId, skill.Name, existingRows);
+            await _context.SaveChangesAsync(cancellationToken);
+            await SyncPinAsync(assistantId, skill, snapshot, manifest, displayOrder, cancellationToken);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        });
+    }
+
     private async Task<(Skill Skill, SkillVersion Snapshot)> ResolveSnapshotAsync(
         string skillName,
         int? version,
@@ -106,17 +236,23 @@ public sealed class SkillInstallService(ApplicationDbContext context) : ISkillIn
             .Include(s => s.Versions)
             .ThenInclude(v => v.Files)
             .FirstOrDefaultAsync(s => s.Name == skillName, cancellationToken)
-            ?? throw new InvalidOperationException($"Skill '{skillName}' is not in the catalog.");
+            ?? throw new SkillNotFoundException(skillName);
 
         var snapshot = version is null
             ? skill.CurrentSnapshot()
             : skill.Versions.FirstOrDefault(v => v.Version == version);
 
-        return snapshot is null
-            ? throw new InvalidOperationException(version is null
-                ? $"Skill '{skillName}' has no published versions."
-                : $"Skill '{skillName}' has no version {version}.")
-            : (skill, snapshot);
+        if (snapshot is not null)
+        {
+            return (skill, snapshot);
+        }
+
+        if (version is null)
+        {
+            throw new SkillNoVersionsException(skillName);
+        }
+
+        throw new InvalidOperationException($"Skill '{skillName}' has no version {version}.");
     }
 
     /// <summary>Deletes the assistant's current rows for the skill and inserts the snapshot's

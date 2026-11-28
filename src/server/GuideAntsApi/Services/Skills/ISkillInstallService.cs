@@ -19,4 +19,13 @@ public interface ISkillInstallService
         string skillName,
         SkillUpdateFromStoreRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Applies the catalog's current snapshot to every guide that already has a skill of this
+    /// name (pinned install, forked copy, or plain same-name copy). Existence-scoped: guides
+    /// without the skill are untouched and nothing is installed anywhere new.
+    /// </summary>
+    Task<SkillPushToGuidesResultDto> PushToGuidesAsync(
+        string skillName,
+        CancellationToken cancellationToken = default);
 }

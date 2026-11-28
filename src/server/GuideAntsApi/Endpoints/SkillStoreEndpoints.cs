@@ -55,6 +55,88 @@ public static class SkillStoreEndpoints
         .Produces<SkillPublishResultDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status400BadRequest);
 
+        // Push actions (R4/R5/R7). Existence-scoped: each one updates only the places where the
+        // skill already exists and never installs it anywhere new.
+        group.MapPost("/{name}/push-to-guides", async (
+            string name,
+            ISkillInstallService install,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                return Results.Ok(await install.PushToGuidesAsync(name, ct));
+            }
+            catch (SkillInstallService.SkillNotFoundException ex)
+            {
+                return Results.NotFound(new { error = ex.Message });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithName("PushSkillToGuides")
+        .Produces<SkillPushToGuidesResultDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPost("/{name}/push-to-notebooks", async (
+            string name,
+            ISkillCatalogService catalog,
+            ISkillNotebookSyncService sync,
+            CancellationToken ct) =>
+        {
+            if (await catalog.GetAsync(name, null, ct) is null)
+            {
+                return Results.NotFound(new { error = $"Skill '{name}' is not in the catalog." });
+            }
+
+            try
+            {
+                return Results.Ok(await sync.PushSkillToNotebooksAsync(name, ct));
+            }
+            catch (SkillInstallService.SkillNotFoundException ex)
+            {
+                return Results.NotFound(new { error = ex.Message });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithName("PushSkillToNotebooks")
+        .Produces<SkillPushToNotebooksResultDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound);
+
+        // Combined push (R7): guides first, then the notebooks of those guides - notebooks
+        // re-copy from the guide, so the guide must hold the new version first.
+        group.MapPost("/{name}/push", async (
+            string name,
+            ISkillInstallService install,
+            ISkillNotebookSyncService sync,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var guides = await install.PushToGuidesAsync(name, ct);
+                var notebooks = await sync.PushSkillToNotebooksAsync(name, ct);
+                return Results.Ok(new SkillPushEverywhereResultDto(guides, notebooks));
+            }
+            catch (SkillInstallService.SkillNotFoundException ex)
+            {
+                return Results.NotFound(new { error = ex.Message });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithName("PushSkillEverywhere")
+        .Produces<SkillPushEverywhereResultDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound);
+
         group.MapDelete("/{name}", async (string name, ISkillCatalogService catalog, CancellationToken ct) =>
         {
             var orphaned = await catalog.DeleteAsync(name, ct);
