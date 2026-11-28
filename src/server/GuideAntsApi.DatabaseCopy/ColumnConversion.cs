@@ -33,8 +33,9 @@ public sealed class ColumnConversion
             return null;
         }
 
+        // A vector arrives as float[] (read natively from SQL Server) or, in tests, as JSON text.
         object model = _sqlServerValueIsVectorJson
-            ? JsonSerializer.Deserialize<float[]>((string)sqlServerValue)!
+            ? sqlServerValue as float[] ?? JsonSerializer.Deserialize<float[]>((string)sqlServerValue)!
             : _sqlServerConverter?.ConvertFromProvider(sqlServerValue) ?? sqlServerValue;
 
         switch (model)

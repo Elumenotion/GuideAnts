@@ -36,10 +36,10 @@ public sealed class CopyPlanBuilderTests
             c => c.PostgresName == PostgresModelAdapter.ShortenIdentifier(c.SqlServerName));
 
     [TestMethod]
-    public void The_embedding_is_read_as_json_text()
+    public void The_embedding_is_read_natively_not_as_json_text()
     {
         var column = Plan.Tables.Single(t => t.PostgresName == "DocumentChunks").Columns.Single(c => c.PostgresName == "Embedding");
-        column.SqlServerSelect.Should().Be("CAST([Embedding] AS nvarchar(max))");
+        column.SqlServerSelect.Should().Be("[Embedding]");
         column.PostgresStoreType.Should().StartWith("vector");
     }
 

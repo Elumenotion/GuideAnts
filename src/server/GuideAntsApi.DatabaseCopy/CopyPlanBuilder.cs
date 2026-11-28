@@ -89,7 +89,7 @@ public static class CopyPlanBuilder
 
             columns.Add(new CopyColumn(
                 sqlColumn,
-                isVector ? $"CAST([{sqlColumn}] AS nvarchar(max))" : $"[{sqlColumn}]",
+                $"[{sqlColumn}]",
                 column.Name,
                 storeType,
                 keyColumns.Contains(column.Name),

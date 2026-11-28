@@ -44,8 +44,14 @@ public static class CopyCommand
             return ExitCodes.Refused;
         }
 
-        // Interim: Task 9 replaces this with the copy itself.
-        await output.WriteLineAsync("Checks passed.");
+        var outcome = await CopyRunner.RunAsync(arguments, plan, preflight, output, hooks, cancellationToken);
+        if (!outcome.Succeeded)
+        {
+            await output.WriteLineAsync($"Failed: {outcome.FailureMessage}");
+            return ExitCodes.Failed;
+        }
+
+        await output.WriteLineAsync($"Copied {outcome.Tables.Count} tables ({outcome.Tables.Sum(t => t.RowsCopied)} rows).");
         return ExitCodes.Success;
     }
 }
