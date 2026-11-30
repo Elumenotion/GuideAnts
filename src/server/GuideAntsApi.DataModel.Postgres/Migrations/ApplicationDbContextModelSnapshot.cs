@@ -2207,6 +2207,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Property<bool?>("IsStreaming")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsSynthetic")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("LastEditedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2991,6 +2994,96 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.HasIndex("ProjectId");
 
                     b.ToTable("SemiStructuredProjectDatas");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ServiceLocalModelInstallation", b =>
+                {
+                    b.Property<string>("ServiceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("ModelRef")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("ArtifactsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("CatalogId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("CatalogVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("ContentKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("LastOperationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("ObservedError")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("ObservedState")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime?>("ObservedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestedRevision")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("TargetDirectory")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.HasKey("ServiceId", "ModelRef");
+
+                    b.HasIndex("ServiceId");
+
+                    b.ToTable("ServiceLocalModelInstallations");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Tool", b =>
