@@ -65,6 +65,38 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         finalStatus.Should().Be(expectedStatus);
     }
 
+    /// <summary>
+    /// Waits until the in-process stream worker for <paramref name="turnId"/> has physically finished
+    /// (registered, or detached-but-still-unwinding, per the registry's own definition).
+    /// The Stop fence commits Status="cancelled" and releases the lease BEFORE the worker reaches its
+    /// finally block, where it preserves the announced tool calls and materializes the cancellation
+    /// tool results. Waiting on turn status alone therefore lets a test read the message rows before
+    /// the worker has written them.
+    /// </summary>
+    private static async Task WaitForWorkerToFinishAsync(Guid turnId, TimeSpan? timeout = null)
+    {
+        var waitTimeout = timeout ?? TimeSpan.FromSeconds(10);
+        var deadline = DateTime.UtcNow + waitTimeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            using var scope = SharedFactory!.Services.CreateScope();
+            var registry = scope.ServiceProvider.GetRequiredService<ConversationStreamRunRegistry>();
+            if (!registry.IsInFlight(turnId))
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        using var finalScope = SharedFactory!.Services.CreateScope();
+        finalScope.ServiceProvider
+            .GetRequiredService<ConversationStreamRunRegistry>()
+            .IsInFlight(turnId)
+            .Should()
+            .BeFalse($"the stream worker for turn {turnId} must finish before its terminal writes are asserted");
+    }
+
     private static async Task WaitForLockReleasedAsync(
         ApplicationDbContext db,
         Guid conversationId,
@@ -261,13 +293,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
         string? currentEvent = null;
-        while (!reader.EndOfStream)
+        while (await reader.ReadLineAsync() is { } line)
         {
-            var line = await reader.ReadLineAsync();
-            if (line == null)
-            {
-                break;
-            }
 
             if (line.StartsWith("event:", StringComparison.Ordinal))
             {
@@ -314,13 +341,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
         string? currentEvent = null;
-        while (!reader.EndOfStream)
+        while (await reader.ReadLineAsync() is { } line)
         {
-            var line = await reader.ReadLineAsync();
-            if (line == null)
-            {
-                break;
-            }
 
             if (line.StartsWith("event:", StringComparison.Ordinal))
             {
@@ -375,11 +397,6 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (reader.EndOfStream)
-                {
-                    break;
-                }
-
                 var line = await reader.ReadLineAsync(cancellationToken);
                 if (line == null)
                 {
@@ -510,14 +527,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
         string? currentEvent = null;
-        while (!reader.EndOfStream)
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync(cancellationToken);
-            if (line == null)
-            {
-                break;
-            }
 
             if (line.StartsWith("event:", StringComparison.Ordinal))
             {
@@ -1019,8 +1030,9 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
     }
 
     [TestMethod]
-    public async Task SendMessageStream_Cancel_finalizes_partial_message_marks_turn_cancelled_and_prunes_incomplete_tool_calls()
+    public async Task SendMessageStream_Cancel_finalizes_partial_message_marks_turn_cancelled()
     {
+
         Guid projectId;
         Guid notebookId;
         Guid conversationId;
@@ -1100,39 +1112,47 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
 
             (await db2.ConversationLocks.AnyAsync(l => l.ConversationId == conversationId)).Should().BeFalse();
         }
+    }
 
+
+    [TestMethod]
+    public async Task SendMessageStream_Cancel_prunes_incomplete_tool_calls_keeps_announced_and_records_error_results()
+    {
+        Guid projectId;
+        Guid notebookId;
         Guid pruneConversationId;
         using (var seedScope = SharedFactory!.Services.CreateScope())
         {
             var seedDb = seedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            (projectId, notebookId) = await SeedProjectNotebookAsync(seedDb);
             pruneConversationId = await SeedConversationAsync(seedDb, notebookId, "Cancel prune tools");
         }
 
-        using var pruneCts = new CancellationTokenSource();
-        FakeChatCompletionBehavior.Instance.Reset();
-        FakeChatCompletionBehavior.Instance.Scenario = FakeChatScenario.ToolCallsCancelBeforeExecution;
-        Guid pruneTurnId = Guid.Empty;
-        FakeChatCompletionBehavior.Instance.OnToolCallsReturning = () => pruneCts.Cancel();
+        var behavior = FakeChatCompletionBehavior.Instance;
+        behavior.Reset();
+        behavior.Scenario = FakeChatScenario.ToolCallsCancelBeforeExecution;
 
-        try
-        {
-            await SendConversationStreamUntilCancelledAsync(
-                projectId,
-                notebookId,
-                pruneConversationId,
-                new { instructions = "Trigger tool calls then cancel", assistantName = "assistant" },
-                pruneCts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // expected when the HTTP stream is aborted
-        }
+        // The fake returns the same tool calls on every model round. Round 2+ of the loop
+        // blocks on the worker token until the stop cancels it (see the fake), so the stop is
+        // placed at an exact inter-round boundary instead of racing the worker.
+        var readerCts = new CancellationTokenSource();
+        var streamTask = SendConversationStreamUntilCancelledAsync(
+            projectId,
+            notebookId,
+            pruneConversationId,
+            new { instructions = "Trigger tool calls then cancel", assistantName = "assistant" },
+            readerCts.Token);
 
-        using (var pruneMidScope = SharedFactory!.Services.CreateScope())
+        // Deterministic boundary: the worker has committed round 1's tool-call row and is
+        // parked in round 2's provider call, which will not emit anything.
+        await behavior.ToolCallsSecondRoundStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Guid pruneTurnId;
+        using (var midScope = SharedFactory!.Services.CreateScope())
         {
-            var pruneMidDb = pruneMidScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            pruneTurnId = await GetActiveTurnIdAsync(pruneMidDb, pruneConversationId);
-            (await pruneMidDb.ConversationTurns
+            var midDb = midScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            pruneTurnId = await GetActiveTurnIdAsync(midDb, pruneConversationId);
+            (await midDb.ConversationTurns
                 .AsNoTracking()
                 .Where(t => t.Id == pruneTurnId)
                 .Select(t => t.Status)
@@ -1141,28 +1161,45 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
 
         await CancelTurnViaApiAsync(projectId, notebookId, pruneConversationId, pruneTurnId);
 
-        using (var pruneVerifyScope = SharedFactory!.Services.CreateScope())
+        // The stop cancels the worker token; the parked round-2 call unwinds, the finally block
+        // materializes the missing ERROR tool result (read-committed, so it lands after the
+        // stop fence), and the worker exits. Wait for that to be a fact, not a hope.
+        await WaitForWorkerToFinishAsync(pruneTurnId);
+        try
         {
-            var pruneVerifyDb = pruneVerifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        catch (OperationCanceledException)
+        {
+            // expected when the HTTP stream is aborted
+        }
 
-            await WaitForTurnStatusAsync(pruneVerifyDb, pruneConversationId, "cancelled");
+        using (var verifyScope = SharedFactory!.Services.CreateScope())
+        {
+            var db = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-            var pruneTurn = await pruneVerifyDb.ConversationTurns.SingleAsync(t => t.NotebookConversationId == pruneConversationId);
+            await WaitForTurnStatusAsync(db, pruneConversationId, "cancelled");
+            await WaitForLockReleasedAsync(db, pruneConversationId);
 
-            var pruneAssistant = await pruneVerifyDb.NotebookConversationMessages
+            var assistants = await db.NotebookConversationMessages
                 .Where(m => m.NotebookConversationId == pruneConversationId && m.Role == DataModelChatRole.Assistant)
-                .SingleAsync();
-            pruneAssistant.ToolCalls.Should().NotBeNullOrWhiteSpace(
+                .ToListAsync();
+            assistants.Should().ContainSingle(
+                "a cancelled turn keeps exactly one assistant row for the announced tool-call batch");
+            var assistant = assistants[0];
+            assistant.IsStreaming.Should().BeFalse();
+            assistant.ToolCalls.Should().NotBeNullOrWhiteSpace(
                 "cancelled turns keep announced tool calls and record ERROR tool results instead of pruning");
 
-            var pruneToolMessages = await pruneVerifyDb.NotebookConversationMessages
+            var toolMessages = await db.NotebookConversationMessages
                 .Where(m => m.NotebookConversationId == pruneConversationId && m.Role == DataModelChatRole.Tool)
                 .ToListAsync();
-            pruneToolMessages.Should().NotBeEmpty(
-                "in-flight tool cancellation must propagate as tool results, like other tool errors");
-            pruneToolMessages.Should().Contain(m =>
+            toolMessages.Should().NotBeEmpty(
+                "in-flight tool cancellation must propagate as tool results, like other tool errors.");
+            toolMessages.Should().Contain(m =>
                 m.Content != null && m.Content.Contains("ERROR:", StringComparison.Ordinal));
         }
+
     }
 
     [TestMethod]

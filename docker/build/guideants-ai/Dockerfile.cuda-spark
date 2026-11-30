@@ -123,9 +123,9 @@ RUN gcc -O2 -Wall -Wextra -o /usr/local/bin/ga-script-exec /tmp/ga-script-exec.c
 # =============================================================================
 # CUDA 13 Spark backend (runtime base + python deps builder + dependency image)
 # =============================================================================
-# llama.cpp base image: v0.7.0. Upstream publishes its images under the build tag b11669
+# llama.cpp base image: b12407 (newest published server build; v1.0.0 = b12359). Upstream publishes under the build tag.
 # (commit 620d222 "bump version to 0.7.0"); server-*-v0.7.0 tags do not exist on ghcr.
-FROM ghcr.io/ggml-org/llama.cpp:server-cuda13-b11669 AS runtime-cuda-spark-base
+FROM ghcr.io/ggml-org/llama.cpp:server-cuda13-b12407 AS runtime-cuda-spark-base
 ARG GA_UBUNTU_MIRROR_URL
 ENV DEBIAN_FRONTEND=noninteractive
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
@@ -160,7 +160,7 @@ RUN ln -sf /usr/local/bin/python3.11 /usr/local/bin/python3 \
 
 RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
     && chmod +x /tmp/dotnet-install.sh \
-    && /tmp/dotnet-install.sh --channel 8.0 --runtime aspnetcore --install-dir /usr/share/dotnet \
+    && /tmp/dotnet-install.sh --channel 10.0 --runtime aspnetcore --install-dir /usr/share/dotnet \
     && ln -sf /usr/share/dotnet/dotnet /usr/bin/dotnet \
     && rm /tmp/dotnet-install.sh
 ENV DOTNET_ROOT=/usr/share/dotnet
@@ -192,6 +192,7 @@ ENV CPLUS_INCLUDE_PATH=/usr/include/gdal
 ENV C_INCLUDE_PATH=/usr/include/gdal
 
 FROM runtime-cuda-spark-base AS pydeps-cuda-spark-builder
+ENV CFLAGS="-Wno-error=incompatible-pointer-types"
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update \
     && apt-get install -y --no-install-recommends \

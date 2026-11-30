@@ -2,7 +2,7 @@
 
   <!-- Starts SQL Server and Postgres containers (Docker required) and compares what each provider builds. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
