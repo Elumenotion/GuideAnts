@@ -33,6 +33,7 @@ $script:ScriptDir = $PSScriptRoot
 $script:RootDir = Split-Path -Parent $script:ScriptDir
 . (Join-Path $script:ScriptDir 'rocm-probe.ps1')
 . (Join-Path $script:ScriptDir 'installer-wizard.ps1')
+. (Join-Path $script:ScriptDir 'local-images.ps1')
 $script:InstallerLogFn = ${function:Write-Log}
 $script:InstallerWarnFn = ${function:Write-WarnLog}
 $script:InstallerDockerInvokeFn = ${function:Invoke-External}
@@ -51,6 +52,7 @@ $script:ApiBase = 'http://localhost:5107'
 $script:HostMountOverrideFile = 'docker-compose.host-mounts.generated.yml'
 $script:RocmRuntimeOverrideFile = 'docker-compose.rocm-runtime.generated.yml'
 $script:VoicePackOverrideFile = 'docker-compose.voice-pack.local.yml'
+$script:LocalImagesOverrideFile = 'docker-compose.local-images.generated.yml'
 $script:DockerDirectory = 'docker'
 
 $script:Mode = 'install'
@@ -835,6 +837,11 @@ function Build-ComposeArgs {
     $args = Add-ComposeOverrideIfValid -ComposeArgs $args -OverrideFile $script:HostMountOverrideFile
     $args = Add-ComposeOverrideIfValid -ComposeArgs $args -OverrideFile $script:RocmRuntimeOverrideFile
     $args = Add-ComposeOverrideIfValid -ComposeArgs $args -OverrideFile $script:VoicePackOverrideFile
+    if ($script:ComposeMode -eq 'local') {
+        # Appended last: the checks above run `compose config` on the args so far, and the generated file may not exist yet (doctor).
+        # Assert-InstallerLocalImagesOverride validates it strictly once written.
+        $args = @($args + @('-f', (Join-Path $script:DockerDir $script:LocalImagesOverrideFile)))
+    }
     return $args
 }
 
@@ -1485,14 +1492,21 @@ function Start-GuideAntsStack {
     }
 
     Ensure-ShellScriptsUseLf
-    Set-InstallerLocalImageEnv -ComposeMode $script:ComposeMode
+    $null = Sync-InstallerLocalImagesOverride `
+        -ComposeMode $script:ComposeMode `
+        -DockerDir $script:DockerDir `
+        -FileName $script:LocalImagesOverrideFile `
+        -DbKey (Get-InstallerDbKey -DbLayout $script:SelectedDbLayout -DbProvider $script:SelectedDbProvider) `
+        -AiBackend $script:SelectedAiBackend `
+        -Components $script:SelectedComponents `
+        -EnvFile $script:EnvFile
     $script:ComposeArgs = @(Build-ComposeArgs)
+    if ($script:ComposeMode -eq 'local') {
+        Assert-InstallerLocalImagesOverride -ComposeArgs $script:ComposeArgs -EnvFile $script:EnvFile -FileName $script:LocalImagesOverrideFile
+    }
 
     Push-Location $script:DockerDir
     try {
-        if ($script:ComposeMode -eq 'local') {
-            Write-Log 'Local compose mode — pulling only images missing locally.'
-        }
         Invoke-InstallerStartStack `
             -ComposeArgs $script:ComposeArgs `
             -EnvFile $script:EnvFile `
@@ -1549,6 +1563,13 @@ function Invoke-Main {
     Detect-PriorInstall
 
     if ($script:Mode -eq 'doctor') {
+        if ($script:ComposeMode -eq 'local') {
+            $null = Resolve-InstallerLocalImages `
+                -DbKey (Get-InstallerDbKey -DbLayout $script:SelectedDbLayout -DbProvider $script:SelectedDbProvider) `
+                -AiBackend $script:SelectedAiBackend `
+                -Components $script:SelectedComponents `
+                -EnvFile $script:EnvFile
+        }
         Write-HRule
         Write-Log 'Doctor mode complete. No changes were made.'
         $wouldArgs = @(Build-ComposeArgs)

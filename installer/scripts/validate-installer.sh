@@ -9,6 +9,7 @@ sh_files=(
   "$ROOT_DIR/guideants.sh"
   "$ROOT_DIR/stop_guideants.sh"
   "$ROOT_DIR/scripts/installer-wizard.sh"
+  "$ROOT_DIR/scripts/local-images.sh"
   "$ROOT_DIR/scripts/guideants-host-mount.sh"
   "$ROOT_DIR/scripts/rocm-runtime-compose.sh"
   "$ROOT_DIR/scripts/rocm-probe.sh"
@@ -20,6 +21,9 @@ for f in "${sh_files[@]}"; do
   bash -n "$f"
   echo "PASS bash -n: $(basename "$f")"
 done
+
+bash "$ROOT_DIR/scripts/tests/test-local-images.sh"
+echo "PASS local-images unit tests"
 
 for rel in guideants.cmd stop_guideants.cmd; do
   [[ -f "$ROOT_DIR/$rel" ]] || { echo "FAIL missing: $rel" >&2; exit 1; }
@@ -89,5 +93,29 @@ case "$rendered" in
   *"$wrong"*) echo "FAIL searxng bind incorrectly resolves under compose/volumes/" >&2; exit 1 ;;
 esac
 echo "PASS searxng bind path resolves to docker/volumes/searxng"
+
+# Local-mode override: render it on top of a real fragment stack and check the pinned image/platform/pull policy.
+(
+  # shellcheck disable=SC1091
+  source "$ROOT_DIR/scripts/installer-wizard.sh"
+  # shellcheck disable=SC1091
+  source "$ROOT_DIR/scripts/local-images.sh"
+  LOCAL_IMAGE_SERVICES=(guideants-webapi-ui guideants-ai)
+  LOCAL_IMAGE_REFS=(guideants-webapi-ui:latest localhost:5000/guideants-ai:cpu)
+  LOCAL_IMAGE_PLATFORMS=(linux/arm64 linux/arm64)
+  override="$(mktemp)"
+  trap 'rm -f "$override"' EXIT
+  installer_write_local_images_override "$override"
+  out="$(docker compose --project-directory "$DOCKER_DIR" \
+    -f compose/base.yml -f compose/postgres-separate.yml -f compose/ai-cpu.yml -f "$override" \
+    --env-file .env config)"
+  for want in "image: localhost:5000/guideants-ai:cpu" "platform: linux/arm64" "pull_policy: never"; do
+    case "$out" in
+      *"$want"*) ;;
+      *) echo "FAIL local images override: missing '$want'" >&2; exit 1 ;;
+    esac
+  done
+  echo "PASS compose: local images override"
+)
 
 echo "All installer validation checks passed."

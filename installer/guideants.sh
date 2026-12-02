@@ -36,6 +36,7 @@ HEALTH_URL="http://localhost:5107/"
 HOST_MOUNT_OVERRIDE_FILE="docker-compose.host-mounts.generated.yml"
 ROCM_RUNTIME_OVERRIDE_FILE="docker-compose.rocm-runtime.generated.yml"
 VOICE_PACK_OVERRIDE_FILE="docker-compose.voice-pack.local.yml"
+LOCAL_IMAGES_OVERRIDE_FILE="docker-compose.local-images.generated.yml"
 DOCKER_DIRECTORY="docker"
 
 MODE="install"            # install | doctor
@@ -64,6 +65,9 @@ export ROCM_RUNTIME_WARN_FN=warn
 
 # shellcheck source=scripts/installer-wizard.sh
 . "$ROOT_DIR/scripts/installer-wizard.sh"
+
+# shellcheck source=scripts/local-images.sh
+. "$ROOT_DIR/scripts/local-images.sh"
 
 usage() {
   sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -1036,12 +1040,14 @@ detect_prior_install
 
 if [[ "$MODE" == "doctor" ]]; then
   hr
+  [[ "$COMPOSE_MODE" == "local" ]] && installer_resolve_local_images
   log "Doctor mode complete. No changes were made."
   installer_compose_args
   would_start="docker compose ${COMPOSE_ARGS[*]}"
   [[ -f "$DOCKER_DIR/$HOST_MOUNT_OVERRIDE_FILE" ]] && would_start+=" -f docker/$HOST_MOUNT_OVERRIDE_FILE"
   [[ -f "$DOCKER_DIR/$VOICE_PACK_OVERRIDE_FILE" ]] && would_start+=" -f docker/$VOICE_PACK_OVERRIDE_FILE"
   [[ -f "$DOCKER_DIR/$ROCM_RUNTIME_OVERRIDE_FILE" && "$SELECTED_AI_BACKEND" == "rocm" ]] && would_start+=" -f docker/$ROCM_RUNTIME_OVERRIDE_FILE"
+  [[ "$COMPOSE_MODE" == "local" ]] && would_start+=" -f docker/$LOCAL_IMAGES_OVERRIDE_FILE"
   installer_compose_env_args
   log "Would start: $would_start ${COMPOSE_ENV_ARGS[*]} up -d"
   exit 0
@@ -1053,7 +1059,6 @@ fi
 find "$DOCKER_DIR/build" -name '*.sh' -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 
 cd "$DOCKER_DIR"
-installer_set_local_image_env
 installer_compose_args
 installer_compose_env_args
 if [[ -f "$HOST_MOUNT_OVERRIDE_FILE" ]]; then
@@ -1080,6 +1085,7 @@ if [[ -f "$VOICE_PACK_OVERRIDE_FILE" ]]; then
     warn "Ignoring invalid voice pack override docker/$VOICE_PACK_OVERRIDE_FILE."
   fi
 fi
+installer_sync_local_images_override
 installer_start_stack
 cd "$ROOT_DIR"
 

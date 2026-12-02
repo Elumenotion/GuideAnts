@@ -236,33 +236,6 @@ function Get-InstallerEstimatedSizeGb {
     return [math]::Round($total, 1)
 }
 
-function Set-InstallerLocalImageEnv {
-    param([Parameter(Mandatory = $true)][string]$ComposeMode)
-
-    if ($ComposeMode -ne 'local') { return }
-
-    $pairs = @{
-        GA_WEBAPI_UI_MSSQL_GHCR_IMAGE = 'GA_WEBAPI_UI_MSSQL_IMAGE'
-        GA_WEBAPI_UI_SLIM_GHCR_IMAGE = 'GA_WEBAPI_UI_SLIM_IMAGE'
-        GA_MSSQL_IMAGE = 'GA_MSSQL_IMAGE'
-        GA_AI_SLIM_GHCR_IMAGE = 'GA_AI_SLIM_IMAGE'
-        GA_AI_CPU_GHCR_IMAGE = 'GA_AI_CPU_IMAGE'
-        GA_AI_CUDA_GHCR_IMAGE = 'GA_AI_CUDA_IMAGE'
-        GA_AI_ROCM_GHCR_IMAGE = 'GA_AI_ROCM_IMAGE'
-        GA_AI_VULKAN_GHCR_IMAGE = 'GA_AI_VULKAN_IMAGE'
-        GA_PLANTUML_GHCR_IMAGE = 'GA_PLANTUML_IMAGE'
-        GA_SEARXNG_GHCR_IMAGE = 'GA_SEARXNG_IMAGE'
-    }
-
-    foreach ($ghcrVar in $pairs.Keys) {
-        $localVar = $pairs[$ghcrVar]
-        $localValue = [Environment]::GetEnvironmentVariable($localVar)
-        if (-not [string]::IsNullOrWhiteSpace($localValue)) {
-            Set-Item -Path "Env:$ghcrVar" -Value $localValue
-        }
-    }
-}
-
 function Get-InstallerImagesEnvPath {
     $configured = Get-Variable -Name ImagesEnvFile -Scope Script -ErrorAction SilentlyContinue
     if ($null -ne $configured -and -not [string]::IsNullOrWhiteSpace([string]$configured.Value)) {
@@ -508,6 +481,11 @@ function Invoke-InstallerProgressivePull {
         [switch]$AssumeYes
     )
 
+    if ($ComposeMode -eq 'local') {
+        Write-InstallerLog 'Local mode: docker compose up pulls any missing published fallback images.'
+        return
+    }
+
     $envArgs = @(Get-InstallerComposeEnvArgs -EnvFile $EnvFile)
     Initialize-InstallerImagesEnvMeta
 
@@ -526,49 +504,23 @@ function Invoke-InstallerProgressivePull {
     $staleChannel = New-Object System.Collections.Generic.List[string]
     $current = New-Object System.Collections.Generic.List[string]
 
-    if ($ComposeMode -eq 'local') {
-        foreach ($image in $images) {
-            $localDigest = Invoke-InstallerGetLocalDigest -ImageRef $image
-            if ([string]::IsNullOrWhiteSpace($localDigest)) {
-                $missing.Add($image) | Out-Null
-            }
-            else {
-                $current.Add($image) | Out-Null
-            }
+    foreach ($image in $images) {
+        $localDigest = Invoke-InstallerGetLocalDigest -ImageRef $image
+        if ([string]::IsNullOrWhiteSpace($localDigest)) {
+            $missing.Add($image) | Out-Null
+            continue
         }
-    }
-    else {
-        foreach ($image in $images) {
-            $localDigest = Invoke-InstallerGetLocalDigest -ImageRef $image
-            if ([string]::IsNullOrWhiteSpace($localDigest)) {
-                $missing.Add($image) | Out-Null
-                continue
-            }
 
-            $channelRef = Get-InstallerUpdateChannelRef -ImageRef $image
-            $remoteDigest = Invoke-InstallerGetRemoteDigest -ImageRef $channelRef
-            if (-not [string]::IsNullOrWhiteSpace($remoteDigest) -and $remoteDigest -ne $localDigest) {
-                if (-not $staleChannel.Contains($channelRef)) {
-                    $staleChannel.Add($channelRef) | Out-Null
-                }
-            }
-            else {
-                $current.Add($image) | Out-Null
+        $channelRef = Get-InstallerUpdateChannelRef -ImageRef $image
+        $remoteDigest = Invoke-InstallerGetRemoteDigest -ImageRef $channelRef
+        if (-not [string]::IsNullOrWhiteSpace($remoteDigest) -and $remoteDigest -ne $localDigest) {
+            if (-not $staleChannel.Contains($channelRef)) {
+                $staleChannel.Add($channelRef) | Out-Null
             }
         }
-    }
-
-    if ($ComposeMode -eq 'local') {
-        if ($missing.Count -eq 0) {
-            Write-InstallerLog 'All local images are present.'
-            return
+        else {
+            $current.Add($image) | Out-Null
         }
-        Write-InstallerLog "Pulling $($missing.Count) missing local image(s)..."
-        foreach ($image in $missing) {
-            Write-InstallerLog "  docker pull $image"
-            Invoke-InstallerDocker -FilePath 'docker' -ArgumentList @('pull', $image)
-        }
-        return
     }
 
     if ($missing.Count -gt 0) {
@@ -906,6 +858,13 @@ function Build-InstallerComposeArgsFromState {
         $rocmPath = Join-Path $dockerDir 'docker-compose.rocm-runtime.generated.yml'
         if (Test-Path -LiteralPath $rocmPath) {
             $args += @('-f', $rocmPath)
+        }
+    }
+
+    if ($selection.ComposeMode -eq 'local') {
+        $localImagesPath = Join-Path $dockerDir 'docker-compose.local-images.generated.yml'
+        if (Test-Path -LiteralPath $localImagesPath) {
+            $args += @('-f', $localImagesPath)
         }
     }
 

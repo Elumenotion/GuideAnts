@@ -146,21 +146,6 @@ LAST_RUN_EPOCH=${epoch}
 EOF
 }
 
-installer_set_local_image_env() {
-  [[ "$COMPOSE_MODE" == "local" ]] || return 0
-  [[ -n "${GA_WEBAPI_UI_MSSQL_IMAGE:-}" ]] && export GA_WEBAPI_UI_MSSQL_GHCR_IMAGE="$GA_WEBAPI_UI_MSSQL_IMAGE"
-  [[ -n "${GA_WEBAPI_UI_SLIM_IMAGE:-}" ]] && export GA_WEBAPI_UI_SLIM_GHCR_IMAGE="$GA_WEBAPI_UI_SLIM_IMAGE"
-  [[ -n "${GA_MSSQL_IMAGE:-}" ]] && export GA_MSSQL_IMAGE="$GA_MSSQL_IMAGE"
-  [[ -n "${GA_AI_SLIM_IMAGE:-}" ]] && export GA_AI_SLIM_GHCR_IMAGE="$GA_AI_SLIM_IMAGE"
-  [[ -n "${GA_AI_CPU_IMAGE:-}" ]] && export GA_AI_CPU_GHCR_IMAGE="$GA_AI_CPU_IMAGE"
-  [[ -n "${GA_AI_CUDA_IMAGE:-}" ]] && export GA_AI_CUDA_GHCR_IMAGE="$GA_AI_CUDA_IMAGE"
-  [[ -n "${GA_AI_ROCM_IMAGE:-}" ]] && export GA_AI_ROCM_GHCR_IMAGE="$GA_AI_ROCM_IMAGE"
-  [[ -n "${GA_AI_VULKAN_IMAGE:-}" ]] && export GA_AI_VULKAN_GHCR_IMAGE="$GA_AI_VULKAN_IMAGE"
-  [[ -n "${GA_PLANTUML_IMAGE:-}" ]] && export GA_PLANTUML_GHCR_IMAGE="$GA_PLANTUML_IMAGE"
-  [[ -n "${GA_SEARXNG_IMAGE:-}" ]] && export GA_SEARXNG_GHCR_IMAGE="$GA_SEARXNG_IMAGE"
-  return 0
-}
-
 # Optional release pin file (written into release zips; rewritten locally on update).
 installer_images_env_path() {
   if [[ -n "${IMAGES_ENV_FILE:-}" ]]; then
@@ -267,6 +252,10 @@ installer_compose_args() {
 installer_progressive_pull() {
   local images img l r channel_ref missing=0 stale=0 repo pinned_ref
   local -a missing_images=() stale_compose=() stale_channel=() pull_images=() update_channels=() pull_failures=()
+  if [[ "$COMPOSE_MODE" == "local" ]]; then
+    installer_log "Local mode: docker compose up pulls any missing published fallback images."
+    return 0
+  fi
   installer_compose_env_args
   installer_load_images_env_meta
   if ! images="$(installer_docker compose "${COMPOSE_ARGS[@]}" "${COMPOSE_ENV_ARGS[@]}" config --images 2>/dev/null)"; then
@@ -279,7 +268,6 @@ installer_progressive_pull() {
     if [[ -z "$l" ]]; then
       missing=$((missing+1)); missing_images+=("$img"); continue
     fi
-    if [[ "$COMPOSE_MODE" == "local" ]]; then continue; fi
     channel_ref="$(installer_update_channel_ref "$img")"
     r="$(remote_digest "$channel_ref" 2>/dev/null || true)"
     if [[ -n "$r" && "$r" != "$l" ]]; then
@@ -288,16 +276,6 @@ installer_progressive_pull() {
       stale_channel+=("$channel_ref")
     fi
   done <<< "$images"
-
-  if [[ "$COMPOSE_MODE" == "local" ]]; then
-    if [[ "$missing" -eq 0 ]]; then installer_log "All local images are present."; return 0; fi
-    installer_log "Pulling $missing missing local image(s)..."
-    for img in "${missing_images[@]}"; do
-      installer_log "  docker pull $img"
-      installer_docker pull "$img"
-    done
-    return 0
-  fi
 
   if [[ "$missing" -gt 0 ]]; then
     installer_log "$missing image(s) not present locally — will be downloaded."
@@ -445,6 +423,10 @@ installer_build_compose_args_from_state() {
   if [[ "$include_rocm" == "1" && "$AI_BACKEND" == "rocm" ]]; then
     local rocm="$root_dir/docker/docker-compose.rocm-runtime.generated.yml"
     [[ -f "$rocm" ]] && COMPOSE_ARGS+=(-f "$rocm")
+  fi
+  if [[ "${COMPOSE_MODE:-}" == "local" ]]; then
+    local lo="$root_dir/docker/docker-compose.local-images.generated.yml"
+    [[ -f "$lo" ]] && COMPOSE_ARGS+=(-f "$lo")
   fi
 }
 

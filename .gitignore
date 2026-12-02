@@ -426,6 +426,7 @@ FodyWeavers.xsd
 docker-compose.host-mounts.generated.yml
 docker-compose.rocm-runtime.generated.yml
 docker-compose.voice-pack.local.yml
+docker-compose.local-images.generated.yml
 # Local custom TTS voice pack (personal recordings; never commit).
 /doug.wav
 /docker/volumes/voice-pack/

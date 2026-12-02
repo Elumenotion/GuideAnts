@@ -269,7 +269,7 @@ Use `--doctor` to run all checks read-only and print the exact
 |------|--------------|
 | `--doctor` | Run all checks, change nothing. Prints the compose command that would be used. |
 | `--backend <none\|cpu\|cuda13\|rocm\|slim\|vulkan>` | Skip the interactive AI backend prompt. |
-| `--compose <ghcr\|local>` | Use GHCR pre-built images (default) or local build images. |
+| `--compose <ghcr\|local>` | Use GHCR pre-built images (default) or your local builds. Local mode writes docker/docker-compose.local-images.generated.yml; it stops if the API or AI image isn't built and falls back to published images for SearXNG, PlantUML and SQL Server. |
 | `--db <sqlserver\|postgres>` | Database provider. Default: the saved one, else `sqlserver` (env `GA_DB_PROVIDER`). |
 | `--mount /path/to/folder` | Mount a host folder into a project on startup (requires browser login). |
 | `--unmount` | Interactively remove a host folder mount (requires browser login). |
