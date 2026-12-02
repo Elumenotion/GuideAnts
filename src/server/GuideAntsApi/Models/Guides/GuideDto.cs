@@ -197,12 +197,14 @@ public record CrewMemberDto(
     bool IsGlobal,
     int DisplayOrder,
     int? MaxToolCallsPerInvocation = null,
-    int? MaxToolCallsPerTurn = null
+    int? MaxToolCallsPerTurn = null,
+    bool ExcludeCurrentTurnToolContext = false
 );
 
 public record CrewMemberLimitDto(
     Guid AssistantId,
-    int? MaxToolCallsPerInvocation
+    int? MaxToolCallsPerInvocation,
+    bool? ExcludeCurrentTurnToolContext = null
 );
 
 public record GuideRuntimeValidationRequest(

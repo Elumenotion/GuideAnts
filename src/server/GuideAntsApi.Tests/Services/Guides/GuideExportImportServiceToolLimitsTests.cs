@@ -93,6 +93,75 @@ public sealed class GuideExportImportServiceToolLimitsTests
     }
 
     [TestMethod]
+    public async Task ExportImportRoundTrip_PreservesCrewExcludeCurrentTurnToolContext()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"crew-turn-context-rt-{Guid.NewGuid():N}");
+        var guideId = Guid.NewGuid();
+        var crewId = Guid.NewGuid();
+
+        await using (var seed = new ApplicationDbContext(options))
+        {
+            var crew = new Assistant
+            {
+                Id = crewId,
+                Name = "Quiet Crew Assistant",
+                Kind = AssistantKind.Assistant,
+                Description = "crew",
+                Instructions = "crew help",
+                MaxToolCallsPerTurn = 8,
+                Created = DateTime.UtcNow,
+            };
+
+            seed.Assistants.Add(new Assistant
+            {
+                Id = guideId,
+                Name = "Quiet Guide",
+                Kind = AssistantKind.Guide,
+                Description = "desc",
+                Instructions = "help",
+                MaxToolCallsPerTurn = 15,
+                Created = DateTime.UtcNow,
+                CrewMembers =
+                [
+                    new GuideMember
+                    {
+                        GuideId = guideId,
+                        AssistantId = crewId,
+                        Assistant = crew,
+                        DisplayOrder = 0,
+                        ExcludeCurrentTurnToolContext = true,
+                        Created = DateTime.UtcNow,
+                    }
+                ],
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var exportContext = new ApplicationDbContext(options);
+        var exportService = GuidesServiceTestHelper.CreateExportImportService(exportContext, options);
+        var zipBytes = await exportService.ExportGuideAsync(guideId);
+
+        await using var zipStream = new MemoryStream(zipBytes);
+        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
+        using var manifestReader = new StreamReader(archive.GetEntry("manifest.json")!.Open());
+        using var manifest = JsonDocument.Parse(await manifestReader.ReadToEndAsync());
+        manifest.RootElement.GetProperty("crew")[0]
+            .GetProperty("exclude_current_turn_tool_context").GetBoolean().Should().BeTrue();
+
+        var importOptions = BackgroundJobTestHelpers.CreateInMemoryOptions($"crew-turn-context-import-{Guid.NewGuid():N}");
+        await using var importContext = new ApplicationDbContext(importOptions);
+        var importService = GuidesServiceTestHelper.CreateExportImportService(importContext, importOptions);
+        zipStream.Position = 0;
+        var importResult = await importService.ImportGuideAsync(zipStream);
+        importResult.Success.Should().BeTrue();
+
+        var importedGuide = await importContext.Assistants
+            .Include(a => a.CrewMembers)
+            .SingleAsync(a => a.Id == importResult.GuideId);
+        importedGuide.CrewMembers.Single().ExcludeCurrentTurnToolContext.Should().BeTrue();
+    }
+
+    [TestMethod]
     public async Task ImportAssistant_FromManifest_PreservesCreativeSearchBootstrapLimit()
     {
         var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"search-bootstrap-{Guid.NewGuid():N}");

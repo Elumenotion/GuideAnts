@@ -491,11 +491,13 @@ export interface CrewMemberDto {
   displayOrder: number;
   maxToolCallsPerInvocation?: number | null;
   maxToolCallsPerTurn?: number | null;
+  excludeCurrentTurnToolContext?: boolean;
 }
 
 export interface CrewMemberLimitDto {
   assistantId: string;
   maxToolCallsPerInvocation?: number | null;
+  excludeCurrentTurnToolContext?: boolean | null;
 }
 
 // Catalog types

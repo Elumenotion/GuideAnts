@@ -248,7 +248,8 @@ public class GuidesService(
                 false, // IsGlobal - to be determined by business logic
                 gm.DisplayOrder ?? 0,
                 gm.MaxToolCallsPerInvocation,
-                gm.Assistant.MaxToolCallsPerTurn))
+                gm.Assistant.MaxToolCallsPerTurn,
+                gm.ExcludeCurrentTurnToolContext))
             .ToListAsync();
 
         var guideDto = new GuideDto(
@@ -1601,6 +1602,9 @@ public class GuidesService(
     private static int? ResolveCrewMemberLimit(Guid assistantId, List<CrewMemberLimitDto>? crewMemberLimits) =>
         crewMemberLimits?.FirstOrDefault(l => l.AssistantId == assistantId)?.MaxToolCallsPerInvocation;
 
+    private static bool? ResolveCrewMemberExcludeTurnContext(Guid assistantId, List<CrewMemberLimitDto>? crewMemberLimits) =>
+        crewMemberLimits?.FirstOrDefault(l => l.AssistantId == assistantId)?.ExcludeCurrentTurnToolContext;
+
     private Assistant CreateAssistantEntity(
         AssistantKind kind,
         string name,
@@ -1853,7 +1857,8 @@ public class GuidesService(
                     GuideId = assistant.Id,
                     AssistantId = crewAssistantId,
                     DisplayOrder = crewMemberIds.IndexOf(crewAssistantId),
-                    MaxToolCallsPerInvocation = ResolveCrewMemberLimit(crewAssistantId, crewMemberLimits)
+                    MaxToolCallsPerInvocation = ResolveCrewMemberLimit(crewAssistantId, crewMemberLimits),
+                    ExcludeCurrentTurnToolContext = ResolveCrewMemberExcludeTurnContext(crewAssistantId, crewMemberLimits) ?? false
                 });
             }
         }
@@ -2311,7 +2316,8 @@ public class GuidesService(
                     GuideId = assistantId,
                     AssistantId = crewMemberIds[i],
                     DisplayOrder = i,
-                    MaxToolCallsPerInvocation = ResolveCrewMemberLimit(crewMemberIds[i], crewMemberLimits)
+                    MaxToolCallsPerInvocation = ResolveCrewMemberLimit(crewMemberIds[i], crewMemberLimits),
+                    ExcludeCurrentTurnToolContext = ResolveCrewMemberExcludeTurnContext(crewMemberIds[i], crewMemberLimits) ?? false
                 });
             }
         }

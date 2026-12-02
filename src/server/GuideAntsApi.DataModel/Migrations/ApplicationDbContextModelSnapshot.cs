@@ -1329,6 +1329,9 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Property<int?>("DisplayOrder")
                         .HasColumnType("int");
 
+                    b.Property<bool>("ExcludeCurrentTurnToolContext")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("MaxToolCallsPerInvocation")
                         .HasColumnType("int");
 

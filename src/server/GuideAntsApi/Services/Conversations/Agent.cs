@@ -53,9 +53,21 @@ public static class Agent
         var chatModelResolver = scope.ServiceProvider.GetRequiredService<IChatModelResolver>();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
+        // Crew member settings (max-tool-call override + current-turn context exclusion).
+        // Read before the history block so exclusion can be applied; depends only on
+        // assistantName and context.AssistantId, not on the assistant lookup below.
+        var memberSettings = context.AssistantId.HasValue
+            ? await db.GuideMembers
+                .AsNoTracking()
+                .Where(gm => gm.GuideId == context.AssistantId.Value && gm.Assistant.Name == assistantName)
+                .Select(gm => new { gm.MaxToolCallsPerInvocation, gm.ExcludeCurrentTurnToolContext })
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+        var excludeCurrentTurnToolContext = memberSettings?.ExcludeCurrentTurnToolContext == true;
+
         var augmentedInstructions = instructions;
         var triggeringToolCallId = context.TriggeringToolCallId;
-        if (!string.IsNullOrWhiteSpace(triggeringToolCallId))
+        if (!string.IsNullOrWhiteSpace(triggeringToolCallId) && !excludeCurrentTurnToolContext)
         {
             var currentTurnContext = await BuildCurrentTurnContextAsync(
                 context.ConversationId,
@@ -126,20 +138,10 @@ public static class Agent
             source: "agent_invocation");
 
         // Create child context for nested invocations
-        int? memberOverride = null;
-        if (context.AssistantId.HasValue)
-        {
-            memberOverride = await db.GuideMembers
-                .AsNoTracking()
-                .Where(gm => gm.GuideId == context.AssistantId.Value && gm.Assistant.Name == assistantName)
-                .Select(gm => gm.MaxToolCallsPerInvocation)
-                .FirstOrDefaultAsync(cancellationToken);
-        }
-
         var childToolLimitState = ToolLimitState.ForNestedInvoke(
             context.ToolLimitState,
             assistant.MaxToolCallsPerTurn,
-            memberOverride: memberOverride);
+            memberOverride: memberSettings?.MaxToolCallsPerInvocation);
 
         var childContext = context with
         {

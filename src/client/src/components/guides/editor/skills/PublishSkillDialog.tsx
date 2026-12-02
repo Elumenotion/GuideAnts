@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FaSpinner, FaStore } from 'react-icons/fa';
 import { api } from '../../../../services/api';
 import type { AssistantSkillDto, SkillPublishResultDto } from '../../../../types/guides';
@@ -9,6 +9,31 @@ interface PublishSkillDialogProps {
   skill: AssistantSkillDto;
   onClose: () => void;
   onPublished: (result: SkillPublishResultDto) => void;
+}
+
+type CatalogEntryState =
+  | { status: 'loading' }
+  | { status: 'unknown' }
+  | { status: 'new' }
+  | { status: 'existing'; nextVersion: number };
+
+/**
+ * Maps the store lookup to the "Catalog entry" label. The label is derived from the store's
+ * actual state (an exact by-name lookup - the same resolution the server performs at publish
+ * time), not from the local pin: a locally unpinned skill can still resolve to an existing
+ * catalog entry, which publish would bump rather than create at v1.
+ */
+function catalogEntryLabel(state: CatalogEntryState): string {
+  switch (state.status) {
+    case 'loading':
+      return 'Checking the store…';
+    case 'unknown':
+      return 'Store check failed — this may create a new version of an existing entry';
+    case 'new':
+      return 'New entry at v1';
+    case 'existing':
+      return `Existing entry, next version (v${state.nextVersion})`;
+  }
 }
 
 /**
@@ -25,6 +50,36 @@ export function PublishSkillDialog({
 }: PublishSkillDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<CatalogEntryState>({ status: 'loading' });
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let cancelled = false;
+    setCatalog({ status: 'loading' });
+    api.skillStore
+      .get(skill.name)
+      .then((detail) => {
+        if (cancelled) {
+          return;
+        }
+        const highest = detail.versions.length > 0 ? Math.max(...detail.versions) : detail.currentVersion;
+        setCatalog({ status: 'existing', nextVersion: highest + 1 });
+      })
+      .catch((lookupError) => {
+        if (cancelled) {
+          return;
+        }
+        const status = lookupError && typeof lookupError === 'object'
+          ? (lookupError as { status?: number }).status
+          : undefined;
+        setCatalog(status === 404 ? { status: 'new' } : { status: 'unknown' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, skill.name]);
 
   if (!isOpen) {
     return null;
@@ -63,7 +118,7 @@ export function PublishSkillDialog({
           <div className="rounded-md bg-gray-50 px-3 py-2">
             <dt className="text-xs text-gray-500">Catalog entry</dt>
             <dd className="font-medium text-gray-900">
-              {skill.catalogSkillId ? 'Existing entry, next version' : 'New entry at v1'}
+              {catalogEntryLabel(catalog)}
             </dd>
           </div>
         </dl>

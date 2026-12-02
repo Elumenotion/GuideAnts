@@ -69,6 +69,7 @@ interface FormData {
   maxToolCallsPerTurn?: number;
   crewMemberLimitById: Record<string, number | null | undefined>;
   crewMemberInvocationLimits: Record<string, number | undefined>;
+  crewMemberExcludeTurnContext: Record<string, boolean>;
 }
 
 const defaultFormData: FormData = {
@@ -96,6 +97,7 @@ const defaultFormData: FormData = {
   sandboxWireApiConfig: {},
   crewMemberLimitById: {},
   crewMemberInvocationLimits: {},
+  crewMemberExcludeTurnContext: {},
 };
 
 function normalizeFormValue<K extends keyof FormData>(key: K, value: FormData[K]): FormData[K] {
@@ -154,10 +156,12 @@ function buildSkillsSavePayload(
 function buildCrewMemberLimitsPayload(
   crewMemberIds: string[],
   limits: Record<string, number | undefined>,
+  excludeTurnContext: Record<string, boolean>,
 ) {
   return crewMemberIds.map((assistantId) => ({
     assistantId,
     maxToolCallsPerInvocation: limits[assistantId] ?? null,
+    excludeCurrentTurnToolContext: excludeTurnContext[assistantId] ?? false,
   }));
 }
 
@@ -708,6 +712,11 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               .flatMap((crew) => crew.members)
               .map((member) => [member.assistantId, member.maxToolCallsPerInvocation ?? undefined]),
           ),
+          crewMemberExcludeTurnContext: Object.fromEntries(
+            data.crews
+              .flatMap((crew) => crew.members)
+              .map((member) => [member.assistantId, member.excludeCurrentTurnToolContext ?? false]),
+          ),
         });
 
         if (data.guide.avatarUrl) {
@@ -748,6 +757,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           maxToolCallsPerTurn: data.maxToolCallsPerTurn ?? undefined,
           crewMemberLimitById: {},
           crewMemberInvocationLimits: {},
+          crewMemberExcludeTurnContext: {},
         });
 
         if (data.assistant.avatarUrl) {
@@ -916,6 +926,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             crewMemberLimits: buildCrewMemberLimitsPayload(
               formData.crewMemberIds,
               formData.crewMemberInvocationLimits,
+              formData.crewMemberExcludeTurnContext,
             ),
           };
 
@@ -991,6 +1002,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             crewMemberLimits: buildCrewMemberLimitsPayload(
               formData.crewMemberIds,
               formData.crewMemberInvocationLimits,
+              formData.crewMemberExcludeTurnContext,
             ),
           };
 
@@ -1120,6 +1132,26 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
         return {
           ...prev,
           crewMemberInvocationLimits,
+        };
+      });
+      setIsDirty(true);
+    },
+    [],
+  );
+
+  const handleCrewMemberExcludeTurnContextChange = useCallback(
+    (assistantId: string, excludeCurrentTurnToolContext: boolean) => {
+      setFormData((prev) => {
+        const crewMemberExcludeTurnContext = {
+          ...prev.crewMemberExcludeTurnContext,
+          [assistantId]: excludeCurrentTurnToolContext,
+        };
+        if (areFormValuesEqual(prev.crewMemberExcludeTurnContext, crewMemberExcludeTurnContext)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          crewMemberExcludeTurnContext,
         };
       });
       setIsDirty(true);
@@ -1354,8 +1386,10 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               selectedAssistantIds={formData.crewMemberIds}
               crewMemberLimitById={formData.crewMemberLimitById}
               crewMemberInvocationLimits={formData.crewMemberInvocationLimits}
+              crewMemberExcludeTurnContext={formData.crewMemberExcludeTurnContext}
               onChange={(crewMemberIds) => updateForm({ crewMemberIds })}
               onInvocationLimitChange={handleCrewMemberInvocationLimitChange}
+              onExcludeTurnContextChange={handleCrewMemberExcludeTurnContextChange}
               onDirtyChange={() => setIsDirty(true)}
             />
           )}
