@@ -432,7 +432,7 @@ Written test-first. They cover:
 
 ### 9.2 Integration tests (`Category=Integration`, Testcontainers)
 
-- **Setup:** a single fixture starts `ghcr.io/elumenotion/mssql2025-express-fts:main` and `pgvector/pgvector:0.8.7-pg18` once, seeds `sqlserver` and `postgres`, and runs the full comparison in-process.
+- **Setup:** a single fixture starts `ghcr.io/elumenotion/mssql2025-express-fts:main` and `pgvector/pgvector:pg19-trixie` once, seeds `sqlserver` and `postgres`, and runs the full comparison in-process.
 - **The tests assert:**
   - rule 1 passes;
   - rule 2 passes once `known-differences.json` is applied;
@@ -458,7 +458,7 @@ Written test-first. They cover:
 | Service | Image | Host port | Notes |
 |---|---|---|---|
 | `sqlserver` | `ghcr.io/elumenotion/mssql2025-express-fts:main` | 14333 | Developer edition, as in the GuideAnts compose files. amd64 only, so it runs emulated on Apple Silicon |
-| `postgres` | `pgvector/pgvector:0.8.7-pg18` | 54329 | The `parity` and `parity_english` databases are dropped and recreated by `seed`, not by the container |
+| `postgres` | `pgvector/pgvector:pg19-trixie` | 54329 | The `parity` and `parity_english` databases are dropped and recreated by `seed`, not by the container |
 
 The ports avoid clashing with a running GuideAnts stack (1433, 5106–5108).
 

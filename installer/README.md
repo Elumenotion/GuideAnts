@@ -112,7 +112,7 @@ After first install, `DB_LAYOUT` is fixed and is not prompted or changed on reru
 
 **Postgres instead of SQL Server:** `./guideants.sh --db postgres` (or `GA_DB_PROVIDER=postgres`) uses
 `compose/postgres-separate.yml` in place of the SQL Server layout: `guideants-webapi-ui-slim` plus a
-`guideants-postgres` container (`pgvector/pgvector:0.8.7-pg18`, volume `postgres_data`). The layout prompt is
+`guideants-postgres` container (`pgvector/pgvector:pg19-trixie`, volume `postgres_data`). The layout prompt is
 skipped. The choice is saved as `DB_PROVIDER` in `.installer_state.env`, so later runs and the stop scripts use it;
 pass `--db sqlserver` to go back. Each provider has its own database, so switching starts on an empty one and
 nothing is migrated. Optional env: `GA_POSTGRES_IMAGE`, `GA_POSTGRES_PASSWORD`. The password goes into the

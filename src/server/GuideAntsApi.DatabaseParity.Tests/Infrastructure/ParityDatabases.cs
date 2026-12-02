@@ -20,7 +20,7 @@ public sealed class ParityDatabases : IAsyncDisposable
     private const string DefaultSqlServerImage = "mssql2025-express-fts:latest";
     private const string SqlServerImageEnvVar = "GA_INTEGRATION_TEST_MSSQL_IMAGE";
     private const string SqlServerPassword = "Your_password123";
-    private const string DefaultPostgresImage = "pgvector/pgvector:0.8.7-pg18";
+    private const string DefaultPostgresImage = "pgvector/pgvector:pg19-trixie";
     private const string PostgresImageEnvVar = "GA_INTEGRATION_TEST_POSTGRES_IMAGE";
 
     private readonly MsSqlContainer _sqlServer;

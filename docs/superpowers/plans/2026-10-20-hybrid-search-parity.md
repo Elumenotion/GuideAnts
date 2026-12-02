@@ -20,7 +20,7 @@
   - `HybridSearcher.cs`: `c8d0dabc3cd8a45c69e645862cc2bef0c8a39c848a37eeeb8b366c7a5750fc16`
   - `HybridIndexer.cs`: `0612e4d5d05fa049bd25efc0ade2a23266c79f93d37a4525e54aa0f42341e362`
   - `MarkdownInlineImageSanitizer.cs`: `e7b77e1854f6e6b72006f0eda7a7ca11e5ee8990b8f4abb6382b44ce2f7145ff`
-- Images: `ghcr.io/elumenotion/mssql2025-express-fts:main` (amd64 only, so it runs emulated on Apple Silicon) and `pgvector/pgvector:0.8.7-pg18`. Compose host ports are 14333 (SQL Server) and 54329 (Postgres).
+- Images: `ghcr.io/elumenotion/mssql2025-express-fts:main` (amd64 only, so it runs emulated on Apple Silicon) and `pgvector/pgvector:pg19-trixie`. Compose host ports are 14333 (SQL Server) and 54329 (Postgres).
 - Fixed parameters:
   - verdict thresholds: mean top-5 overlap ≥ 0.9, same #1 ≥ 0.8;
   - `VectorTolerance` 1e-5, `TieTolerance` 1e-6, `VectorTopK` 10;
@@ -372,7 +372,7 @@ public class ModelTests
         Assert.Equal(0.9, settings.Parity.Thresholds.MinMeanTop5Overlap);
         Assert.Equal(0.8, settings.Parity.Thresholds.MinSameTopOneRate);
         Assert.Equal("ghcr.io/elumenotion/mssql2025-express-fts:main", settings.Images.SqlServer);
-        Assert.Equal("pgvector/pgvector:0.8.7-pg18", settings.Images.Postgres);
+        Assert.Equal("pgvector/pgvector:pg19-trixie", settings.Images.Postgres);
         Assert.Equal("text-embedding-3-small", settings.OpenAI.Model);
     }
 
@@ -710,7 +710,7 @@ public sealed class ThresholdSettings
 public sealed class ImageSettings
 {
     public string SqlServer { get; set; } = "ghcr.io/elumenotion/mssql2025-express-fts:main";
-    public string Postgres { get; set; } = "pgvector/pgvector:0.8.7-pg18";
+    public string Postgres { get; set; } = "pgvector/pgvector:pg19-trixie";
 }
 
 public sealed class OpenAiSettings
@@ -2501,7 +2501,7 @@ Run: `dotnet sln HybridSearchParity.sln add src/Parity.Cli/Parity.Cli.csproj`
   },
   "Images": {
     "SqlServer": "ghcr.io/elumenotion/mssql2025-express-fts:main",
-    "Postgres": "pgvector/pgvector:0.8.7-pg18"
+    "Postgres": "pgvector/pgvector:pg19-trixie"
   },
   "OpenAI": { "Endpoint": "https://api.openai.com/v1", "Model": "text-embedding-3-small" }
 }
@@ -6526,7 +6526,7 @@ public class ReportTests
             new Manifest("9f8cd102aaaa", DateTimeOffset.Parse("2026-10-20T00:00:00Z"), "text-embedding-3-small", 1536, 1190, 38,
                 new Dictionary<string, string>(), new Dictionary<string, string>()),
             new ThresholdSettings(), 1e-5, 1e-6,
-            "ghcr.io/elumenotion/mssql2025-express-fts:main", "[\"ghcr.io/x@sha256:abc\"]", "pgvector/pgvector:0.8.7-pg18", "unknown (docker image inspect failed)");
+            "ghcr.io/elumenotion/mssql2025-express-fts:main", "[\"ghcr.io/x@sha256:abc\"]", "pgvector/pgvector:pg19-trixie", "unknown (docker image inspect failed)");
         return new ComparisonReport(
             context,
             pairs,
@@ -7139,7 +7139,7 @@ public sealed class CliCommandTests : IDisposable
     public async Task MissingExecutablesReportUnknown()
     {
         var probe = new ProcessEnvironmentProbe("definitely-not-docker-xyz", "definitely-not-git-xyz");
-        Assert.StartsWith("unknown", await probe.ImageDigestAsync("pgvector/pgvector:0.8.7-pg18", CancellationToken.None));
+        Assert.StartsWith("unknown", await probe.ImageDigestAsync("pgvector/pgvector:pg19-trixie", CancellationToken.None));
         Assert.Equal(new GitState("unknown", false), await probe.GitStateAsync(_root, CancellationToken.None));
     }
 
@@ -8011,7 +8011,7 @@ services:
       - "14333:1433"
 
   postgres:
-    image: pgvector/pgvector:0.8.7-pg18
+    image: pgvector/pgvector:pg19-trixie
     environment:
       POSTGRES_PASSWORD: "parity"
     ports:

@@ -16,7 +16,7 @@ namespace DatabaseSpeed;
 public sealed class DatabaseServer : IAsyncDisposable
 {
     public const string DefaultSqlServerImage = "ghcr.io/elumenotion/mssql2025-express-fts:main";
-    public const string DefaultPostgresImage = "pgvector/pgvector:0.8.7-pg18";
+    public const string DefaultPostgresImage = "pgvector/pgvector:pg19-trixie";
     public const string SqlServerImageVariable = "GA_SPEED_MSSQL_IMAGE";
     public const string PostgresImageVariable = "GA_SPEED_POSTGRES_IMAGE";
 

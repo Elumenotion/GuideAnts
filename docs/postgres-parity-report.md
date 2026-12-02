@@ -337,7 +337,7 @@ From the repository root:
 GA_INTEGRATION_TEST_MSSQL_IMAGE=ghcr.io/elumenotion/mssql2025-express-fts:main \
   dotnet test src/server/GuideAntsApi.IntegrationTests/GuideAntsApi.IntegrationTests.csproj
 
-# Integration tests on Postgres. The image can be changed with GA_INTEGRATION_TEST_POSTGRES_IMAGE (default pgvector/pgvector:0.8.7-pg18).
+# Integration tests on Postgres. The image can be changed with GA_INTEGRATION_TEST_POSTGRES_IMAGE (default pgvector/pgvector:pg19-trixie).
 GA_INTEGRATION_TEST_DB_PROVIDER=Postgres \
   dotnet test src/server/GuideAntsApi.IntegrationTests/GuideAntsApi.IntegrationTests.csproj
 
@@ -741,7 +741,7 @@ ratio:
 **The harness:** `samples/database-speed` ([README](../samples/database-speed/README.md)) is a console app.
 - **Setup:**
   - Testcontainers starts one SQL Server container (`mssql2025-express-fts`, `MSSQL_PID=Developer` as in the compose
-    stacks) and one Postgres container (`pgvector/pgvector:0.8.7-pg18`, the image's default settings).
+    stacks) and one Postgres container (`pgvector/pgvector:pg19-trixie`, the image's default settings).
   - Both get the same limits, 4 CPUs and 8 GB, read back with `docker inspect`.
   - Testcontainers' default `fsync=off` / `synchronous_commit=off` on Postgres is removed, and the run checks it.
 - **The real code paths:**
@@ -834,7 +834,7 @@ dotnet ef migrations has-pending-model-changes --project GuideAntsApi.DataModel.
 More commands (`database update`, `remove`) are in `GuideAntsApi.DataModel/EF_COMMANDS.md`.
 
 Tests on each provider (`GA_INTEGRATION_TEST_DB_PROVIDER`: `SqlServer`, the default, or `Postgres`;
-`GA_INTEGRATION_TEST_POSTGRES_IMAGE` overrides the Postgres image, default `pgvector/pgvector:0.8.7-pg18`;
+`GA_INTEGRATION_TEST_POSTGRES_IMAGE` overrides the Postgres image, default `pgvector/pgvector:pg19-trixie`;
 `GA_INTEGRATION_TEST_MSSQL_IMAGE` the SQL Server one):
 
 ```bash

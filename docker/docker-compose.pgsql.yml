@@ -8,7 +8,7 @@
 # if it's missing and runs the Postgres migrations on first boot.
 services:
   postgres-dev:
-    image: ${GA_POSTGRES_IMAGE:-pgvector/pgvector:0.8.7-pg18}
+    image: ${GA_POSTGRES_IMAGE:-pgvector/pgvector:pg19-trixie}
     container_name: guideants-postgres-dev
     environment:
       POSTGRES_USER: guideants
@@ -24,7 +24,7 @@ services:
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      # Postgres 18+ images keep PGDATA at /var/lib/postgresql/18/docker; mount the parent.
+      # Postgres 18+ images keep PGDATA at /var/lib/postgresql/<major>/docker (19/docker here); mount the parent.
       - guideants_postgres_dev_data:/var/lib/postgresql
     restart: unless-stopped
 

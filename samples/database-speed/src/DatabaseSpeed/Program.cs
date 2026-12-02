@@ -20,7 +20,7 @@ public sealed record CliOptions(bool Smoke, IReadOnlyList<string> Only, string? 
 
         Exit codes: 0 done, 1 failed, 2 refused (a full run on a host that isn't x86-64).
         Images: GA_SPEED_MSSQL_IMAGE (default ghcr.io/elumenotion/mssql2025-express-fts:main),
-                GA_SPEED_POSTGRES_IMAGE (default pgvector/pgvector:0.8.7-pg18).
+                GA_SPEED_POSTGRES_IMAGE (default pgvector/pgvector:pg19-trixie).
         """;
 
     public static CliOptions Parse(IReadOnlyList<string> args)

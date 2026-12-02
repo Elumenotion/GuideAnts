@@ -35,7 +35,7 @@
   - serverVersion: `18.6 (Debian 18.6-1.pgdg12+2)`
   - textNormalizer: `guideants_fts_normalize`
   - textSearchConfig: `guideants_english_nostem`
-- Images: SQL Server `ghcr.io/elumenotion/mssql2025-express-fts:main` → ["ghcr.io/elumenotion/mssql2025-express-fts@sha256:0b316c6c7f7efedc7a3a79228cbced31bcd7d14bad3eb8e837e3e0e36b8bf89e"]; Postgres `pgvector/pgvector:0.8.7-pg18` → ["pgvector/pgvector@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47"]
+- Images: SQL Server `ghcr.io/elumenotion/mssql2025-express-fts:main` → ["ghcr.io/elumenotion/mssql2025-express-fts@sha256:0b316c6c7f7efedc7a3a79228cbced31bcd7d14bad3eb8e837e3e0e36b8bf89e"]; Postgres `pgvector/pgvector:pg19-trixie` → ["pgvector/pgvector@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47"]
 
 ## Rule 1: vector parity
 

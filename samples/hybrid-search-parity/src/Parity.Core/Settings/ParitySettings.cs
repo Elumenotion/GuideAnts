@@ -64,7 +64,7 @@ public sealed class ThresholdSettings
 public sealed class ImageSettings
 {
     public string SqlServer { get; set; } = "ghcr.io/elumenotion/mssql2025-express-fts:main";
-    public string Postgres { get; set; } = "pgvector/pgvector:0.8.7-pg18";
+    public string Postgres { get; set; } = "pgvector/pgvector:pg19-trixie";
 }
 
 public sealed class OpenAiSettings

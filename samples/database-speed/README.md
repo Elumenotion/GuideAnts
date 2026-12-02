@@ -41,7 +41,7 @@ are x86-64. The harness reads the daemon's architecture through Testcontainers' 
 Other options: `--only <parts of names>` runs a subset (for example `--only search,cold`), and the report then says
 it's partial. `--output <dir>` writes the results file somewhere else. The images can be changed with
 `GA_SPEED_MSSQL_IMAGE` (default `ghcr.io/elumenotion/mssql2025-express-fts:main`) and `GA_SPEED_POSTGRES_IMAGE`
-(default `pgvector/pgvector:0.8.7-pg18`). CI uses the same GHCR SQL Server image as the integration jobs. A full run
+(default `pgvector/pgvector:pg19-trixie`). CI uses the same GHCR SQL Server image as the integration jobs. A full run
 takes roughly 30-60 minutes on a GitHub runner; that's an estimate, since there hasn't been an x86 run yet.
 
 The harness starts its own two containers with Testcontainers and removes them when it ends. Testcontainers' reaper

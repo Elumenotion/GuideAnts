@@ -14,7 +14,7 @@ public class TestContainerManager : IAsyncDisposable
     private const string DatabaseName = "GuideAntsApiTest";
     private const string DefaultSqlImage = "mssql2025-express-fts:latest";
     private const string SqlImageEnvVar = "GA_INTEGRATION_TEST_MSSQL_IMAGE";
-    private const string DefaultPostgresImage = "pgvector/pgvector:0.8.7-pg18";
+    private const string DefaultPostgresImage = "pgvector/pgvector:pg19-trixie";
     private const string PostgresImageEnvVar = "GA_INTEGRATION_TEST_POSTGRES_IMAGE";
     private static readonly Lazy<TestContainerManager> _instance = new(() => new TestContainerManager());
     private IContainer? _container;

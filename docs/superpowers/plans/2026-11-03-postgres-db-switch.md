@@ -6,7 +6,7 @@
 
 **Architecture:** A single `ApplicationDbContext` keeps today's SQL Server model untouched; when the active provider is Npgsql, a `PostgresModelAdapter` pass at the end of `OnModelCreating` rewrites SQL Server-only details (types, defaults, filters, row versions, collation). Postgres has its own migrations assembly (`GuideAntsApi.DataModel.Postgres`) starting from one baseline. Every hand-written SQL site keeps its SQL Server text verbatim and gains a Postgres sibling chosen by provider; search gets a `PostgresHybridSearcher` behind the existing `IHybridSearcher`.
 
-**Tech Stack:** .NET 8 (net8.0), EF Core 9.0.11, Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4, Pgvector.EntityFrameworkCore 0.3.0, Postgres 18 + pgvector (`pgvector/pgvector:0.8.7-pg18`), MSTest 3.10.4, Testcontainers 4.9.0 (MsSql + PostgreSql), Docker Compose ≥ 2.24.4.
+**Tech Stack:** .NET 8 (net8.0), EF Core 9.0.11, Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4, Pgvector.EntityFrameworkCore 0.3.0, Postgres 19 + pgvector (`pgvector/pgvector:pg19-trixie`), MSTest 3.10.4, Testcontainers 4.9.0 (MsSql + PostgreSql), Docker Compose ≥ 2.24.4.
 
 **Spec:** [docs/superpowers/specs/2026-11-03-postgres-db-switch-design.md](../specs/2026-11-03-postgres-db-switch-design.md)
 
@@ -15,11 +15,11 @@
 - Setting key `Database:Provider` (env `Database__Provider`); values `SqlServer` and `Postgres`, case-insensitive; missing/empty/whitespace → `SqlServer`; anything else → startup fails with `Unknown Database:Provider '<value>'. Use 'SqlServer' or 'Postgres'.`
 - SQL Server behavior must not change: every SQL Server code path sends byte-identical SQL and uses the same EF options (retry 5 × 10 s, command timeout 60 s, or 300 s for the pooled factory, `UseVectorSearch`, `SingleQuery` exactly where they are today).
 - Nothing under `src/server/GuideAntsApi.DataModel/Migrations/` is edited, added or moved. `dotnet ef migrations has-pending-model-changes` for SQL Server must report no changes after every task.
-- Postgres 18 with pgvector, image `pgvector/pgvector:0.8.7-pg18`. Extensions: `vector` and what ships with Postgres only — no custom C extensions.
+- Postgres 19 with pgvector, image `pgvector/pgvector:pg19-trixie`. Extensions: `vector` and what ships with Postgres only — no custom C extensions.
 - Keep EF's default PascalCase identifiers on Postgres (no snake_case convention). Hand-written Postgres SQL double-quotes every identifier.
 - Case-insensitive collation name: `guideants_ci`, `locale: "und-u-ks-level2"`, `provider: "icu"`, `deterministic: false`, applied to every string column (Postgres can't use a nondeterministic collation as a database default).
 - Every schema change ships one migration per provider (documented in Task 17).
-- Integration-test provider env: `GA_INTEGRATION_TEST_DB_PROVIDER` (`SqlServer` default | `Postgres`); Postgres image env `GA_INTEGRATION_TEST_POSTGRES_IMAGE` (default `pgvector/pgvector:0.8.7-pg18`). SQL Server image env stays `GA_INTEGRATION_TEST_MSSQL_IMAGE`; locally set it to `ghcr.io/elumenotion/mssql2025-express-fts:main` (amd64-only, emulated on Apple Silicon).
+- Integration-test provider env: `GA_INTEGRATION_TEST_DB_PROVIDER` (`SqlServer` default | `Postgres`); Postgres image env `GA_INTEGRATION_TEST_POSTGRES_IMAGE` (default `pgvector/pgvector:pg19-trixie`). SQL Server image env stays `GA_INTEGRATION_TEST_MSSQL_IMAGE`; locally set it to `ghcr.io/elumenotion/mssql2025-express-fts:main` (amd64-only, emulated on Apple Silicon).
 - Every behavioral difference found goes into the difference log in `docs/postgres-parity-report.md` (created in Task 6) with: ID, area, SQL Server behavior, Postgres default, resolution (`Fixed` / `Accepted`), proving test.
 - Commits: conventional prefixes as in the repo history; **no `Co-Authored-By` trailer** (CLAUDE.md). Ask before the first commit of the session.
 - Before changing any integration code (Npgsql, pgvector, Testcontainers, Compose), look up current docs with the `find-docs` skill, one concept per lookup.
@@ -215,7 +215,7 @@
 
 - [ ] **Step 1:** Record the baseline on SQL Server with `dotnet test src/server/GuideAntsApi.IntegrationTests/GuideAntsApi.IntegrationTests.csproj` and note the passed, failed and skipped counts.
 - [ ] **Step 2: Implement the provider switch for tests.**
-  - `TestContainerManager` starts `PostgreSqlBuilder().WithImage(env ?? "pgvector/pgvector:0.8.7-pg18")` when `Current == Postgres`, with database `GuideAntsApiTest`, and migrates through the configurator.
+  - `TestContainerManager` starts `PostgreSqlBuilder().WithImage(env ?? "pgvector/pgvector:pg19-trixie")` when `Current == Postgres`, with database `GuideAntsApiTest`, and migrates through the configurator.
   - `TestWebApplicationFactory` registers the context through the configurator.
   - It also sets `["Database:Provider"]` in the in-memory configuration and sets the env vars `Database:Provider` and `Database__Provider`, restoring the prior values on dispose the same way the connection-string env vars are handled.
   - Convert the cleanup SQL, keeping the same delete order and the same rows affected.
@@ -488,7 +488,7 @@
 - Modify: `.github/workflows/client-test.yml`
 
 - [ ] **Step 1: Turn `server-integration-test` into a matrix** with `db: [SqlServer, Postgres]`.
-  - Set `GA_INTEGRATION_TEST_DB_PROVIDER: ${{ matrix.db }}`, plus `GA_INTEGRATION_TEST_POSTGRES_IMAGE: pgvector/pgvector:0.8.7-pg18`.
+  - Set `GA_INTEGRATION_TEST_DB_PROVIDER: ${{ matrix.db }}`, plus `GA_INTEGRATION_TEST_POSTGRES_IMAGE: pgvector/pgvector:pg19-trixie`.
   - Name the jobs `server-integration-test (SqlServer)` and `server-integration-test (Postgres)`.
 - [ ] **Step 2:** Add a `database-parity` job with the same GHCR login, running `dotnet test GuideAntsApi.DatabaseParity.Tests/GuideAntsApi.DatabaseParity.Tests.csproj --configuration Release`.
 - [ ] **Step 3:** Add a `migrations-in-sync` step in the `database-parity` job.
@@ -511,7 +511,7 @@
   - Compose env: `GA_POSTGRES_IMAGE`, `GA_POSTGRES_PASSWORD`, plus the existing `GA_DB_NAME`.
 
 - [ ] **Step 1: Write the override.**
-  - **`postgres` service:** image `${GA_POSTGRES_IMAGE:-pgvector/pgvector:0.8.7-pg18}`, `container_name: guideants-postgres`, user `guideants`, password `${GA_POSTGRES_PASSWORD:-YourStrong!Passw0rd}`, database `${GA_DB_NAME:-guideants-dev}`, a `pg_isready` healthcheck, port `5433:5432`, `cpus: "4.0"`, volume `postgres_data` at the Postgres 18 image's data path (verify with `find-docs`), and network `guideants-network`.
+  - **`postgres` service:** image `${GA_POSTGRES_IMAGE:-pgvector/pgvector:pg19-trixie}`, `container_name: guideants-postgres`, user `guideants`, password `${GA_POSTGRES_PASSWORD:-YourStrong!Passw0rd}`, database `${GA_DB_NAME:-guideants-dev}`, a `pg_isready` healthcheck, port `5433:5432`, `cpus: "4.0"`, volume `postgres_data` at the Postgres 19 image's data path (verify with `find-docs`), and network `guideants-network`.
   - **`mssql-express`:** `profiles: ["sqlserver"]`, so it doesn't start.
   - **`guideants-webapi-ui`:** `depends_on: !override` with `postgres: service_healthy` and `guideants-ai: service_started`. Its environment gets `Database__Provider=Postgres` and `ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${GA_DB_NAME:-guideants-dev};Username=guideants;Password=${GA_POSTGRES_PASSWORD:-YourStrong!Passw0rd}`.
 - [ ] **Step 2: Verify the merged config.** For each top-level compose file `F` in `docker/` and `installer/docker/` that defines `mssql-express`, run `docker compose -f F -f docker-compose.postgres.yml config`. Expected:

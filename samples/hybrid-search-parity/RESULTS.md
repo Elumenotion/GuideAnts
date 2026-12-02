@@ -33,7 +33,7 @@
   - rankFunction: `ts_rank_cd(…, 32)`
   - serverVersion: `18.6 (Debian 18.6-1.pgdg12+2)`
   - textSearchConfig: `parity_english_nostem`
-- Images: SQL Server `ghcr.io/elumenotion/mssql2025-express-fts:main` → ["ghcr.io/elumenotion/mssql2025-express-fts@sha256:8a2b653da64921c9ee00003df1947863d219addb30c5fba791ec4895a8f3d620"]; Postgres `pgvector/pgvector:0.8.7-pg18` → ["pgvector/pgvector@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11"]
+- Images: SQL Server `ghcr.io/elumenotion/mssql2025-express-fts:main` → ["ghcr.io/elumenotion/mssql2025-express-fts@sha256:8a2b653da64921c9ee00003df1947863d219addb30c5fba791ec4895a8f3d620"]; Postgres `pgvector/pgvector:pg19-trixie` → ["pgvector/pgvector@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11"]
 
 ## Rule 1: vector parity
 

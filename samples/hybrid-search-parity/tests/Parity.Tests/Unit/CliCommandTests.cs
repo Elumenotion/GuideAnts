@@ -393,7 +393,7 @@ public sealed class CliCommandTests : IDisposable
     public async Task MissingExecutablesReportUnknown()
     {
         var probe = new ProcessEnvironmentProbe("definitely-not-docker-xyz", "definitely-not-git-xyz");
-        Assert.StartsWith("unknown", await probe.ImageDigestAsync("pgvector/pgvector:0.8.7-pg18", CancellationToken.None));
+        Assert.StartsWith("unknown", await probe.ImageDigestAsync("pgvector/pgvector:pg19-trixie", CancellationToken.None));
         Assert.Equal(new GitState("unknown", false), await probe.GitStateAsync(_root, CancellationToken.None));
     }
 

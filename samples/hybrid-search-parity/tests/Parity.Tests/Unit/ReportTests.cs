@@ -23,7 +23,7 @@ public class ReportTests
             new Manifest("9f8cd102aaaa", DateTimeOffset.Parse("2026-10-20T00:00:00Z"), "text-embedding-3-small", 1536, 1190, 38,
                 new Dictionary<string, string> { ["data/chunks.jsonl"] = "aa11", ["inputs/queries.json"] = "bb22" }, new Dictionary<string, string>()),
             new ThresholdSettings(), 1e-5, 1e-6,
-            "ghcr.io/elumenotion/mssql2025-express-fts:main", "[\"ghcr.io/x@sha256:abc\"]", "pgvector/pgvector:0.8.7-pg18", "unknown (docker image inspect failed)",
+            "ghcr.io/elumenotion/mssql2025-express-fts:main", "[\"ghcr.io/x@sha256:abc\"]", "pgvector/pgvector:pg19-trixie", "unknown (docker image inspect failed)",
             "feedbeef", settingsDifferences);
         return new ComparisonReport(
             context,

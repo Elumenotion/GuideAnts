@@ -110,7 +110,7 @@ jobs:
         shell: bash
         env:
           GA_INTEGRATION_TEST_DB_PROVIDER: ${{ matrix.db }}
-          GA_INTEGRATION_TEST_POSTGRES_IMAGE: pgvector/pgvector:0.8.7-pg18
+          GA_INTEGRATION_TEST_POSTGRES_IMAGE: pgvector/pgvector:pg19-trixie
           GA_INTEGRATION_TEST_MSSQL_IMAGE: ghcr.io/${{ env.OWNER_LC }}/mssql2025-express-fts:latest
           GA_ENABLE_RUNTIME_LOAD_TESTS: '0'
           # The runner is a VM, not a container, so Program.cs does not default this
@@ -237,7 +237,7 @@ jobs:
       - name: Run the speed comparison (full)
         env:
           GA_SPEED_MSSQL_IMAGE: ghcr.io/${{ env.OWNER_LC }}/mssql2025-express-fts:latest
-          GA_SPEED_POSTGRES_IMAGE: pgvector/pgvector:0.8.7-pg18
+          GA_SPEED_POSTGRES_IMAGE: pgvector/pgvector:pg19-trixie
         run: dotnet run --configuration Release --no-build --project src/DatabaseSpeed/DatabaseSpeed.csproj
 
       - name: Upload RESULTS.md

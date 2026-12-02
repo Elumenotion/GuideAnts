@@ -1,4 +1,4 @@
-# Postgres override: runs GuideAnts on Postgres 18 + pgvector instead of SQL Server.
+# Postgres override: runs GuideAnts on Postgres 19 + pgvector instead of SQL Server.
 #
 # Add it after the stack file and any other overrides, for example:
 #   docker compose -f docker-compose.ghcr-cpu.yml -f docker-compose.postgres.yml --env-file .env up -d
@@ -13,7 +13,7 @@
 # Switching provider points the install at a different, empty database. Nothing is migrated.
 services:
   postgres:
-    image: ${GA_POSTGRES_IMAGE:-pgvector/pgvector:0.8.7-pg18}
+    image: ${GA_POSTGRES_IMAGE:-pgvector/pgvector:pg19-trixie}
     container_name: guideants-postgres
     environment:
       - POSTGRES_USER=guideants
@@ -31,8 +31,8 @@ services:
       - "127.0.0.1:5433:5432"
     cpus: "4.0"
     volumes:
-      # Postgres 18+ images keep PGDATA at /var/lib/postgresql/18/docker and declare the
-      # volume at /var/lib/postgresql, so mount the parent (not .../data as for 17 and older).
+      # Postgres 18+ images keep PGDATA at /var/lib/postgresql/<major>/docker (19/docker here)
+      # and declare the volume at /var/lib/postgresql, so mount the parent (not .../data as for 17 and older).
       - postgres_data:/var/lib/postgresql
     restart: unless-stopped
 

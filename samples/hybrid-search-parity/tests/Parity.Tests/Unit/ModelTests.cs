@@ -60,7 +60,7 @@ public class ModelTests
         Assert.Equal(0.9, settings.Parity.Thresholds.MinMeanTop5Overlap);
         Assert.Equal(0.8, settings.Parity.Thresholds.MinSameTopOneRate);
         Assert.Equal("ghcr.io/elumenotion/mssql2025-express-fts:main", settings.Images.SqlServer);
-        Assert.Equal("pgvector/pgvector:0.8.7-pg18", settings.Images.Postgres);
+        Assert.Equal("pgvector/pgvector:pg19-trixie", settings.Images.Postgres);
         Assert.Equal("text-embedding-3-small", settings.OpenAI.Model);
     }
 
