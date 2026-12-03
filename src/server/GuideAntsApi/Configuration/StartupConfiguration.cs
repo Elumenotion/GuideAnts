@@ -135,6 +135,7 @@ public static class StartupConfiguration
         services.AddScoped<GuideAntsApi.Services.Skills.ISkillCatalogService, GuideAntsApi.Services.Skills.SkillCatalogService>();
         services.AddScoped<GuideAntsApi.Services.Skills.ISkillInstallService, GuideAntsApi.Services.Skills.SkillInstallService>();
         services.AddScoped<GuideAntsApi.Services.Skills.ISkillNotebookSyncService, GuideAntsApi.Services.Skills.SkillNotebookSyncService>();
+        services.AddScoped<GuideAntsApi.Services.Components.Sync.IAssistantNotebookFilesSyncService, GuideAntsApi.Services.Components.Sync.AssistantNotebookFilesSyncService>();
         services.AddScoped<GuideAntsApi.Services.Guides.IGuideUsageService, GuideAntsApi.Services.Guides.GuideUsageService>();
 
         // Component Services

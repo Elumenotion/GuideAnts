@@ -9,6 +9,7 @@ interface FilesTabProps {
   onNewFilesChange: (files: FileUploadDto[]) => void;
   onPreviewMarkdown?: (fileId: string) => void;
   onDownloadFile?: (fileId: string, fileName: string) => void;
+  guideId?: string;
 }
 
 const FilesTabComponent = ({
@@ -18,6 +19,7 @@ const FilesTabComponent = ({
   onNewFilesChange,
   onPreviewMarkdown,
   onDownloadFile,
+  guideId,
 }: FilesTabProps) => {
   return (
     <Files 
@@ -27,6 +29,7 @@ const FilesTabComponent = ({
       onNewFilesChange={onNewFilesChange}
       onPreviewMarkdown={onPreviewMarkdown}
       onDownloadFile={onDownloadFile}
+      guideId={guideId}
     />
   );
 };

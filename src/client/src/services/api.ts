@@ -2153,6 +2153,12 @@ export const api = {
                     `/assistants/${assistantId}/skills/${encodeURIComponent(skillName)}/push-to-notebooks`,
                     { method: 'POST' }
                 ),
+            /** Re-materialize this guide's own Notebook Files into the notebooks bound to it (guide-scoped, exact match). */
+            syncNotebookFiles: (assistantId: string) =>
+                callApi<import('../types/guides').NotebookFilesSyncResultDto>(
+                    `/assistants/${assistantId}/notebook-files/sync`,
+                    { method: 'POST' }
+                ),
             export: async (assistantId: string): Promise<Blob> => {
                 const response = await fetchWithAuth(`${API_BASE_URL}/assistants/${assistantId}/export`);
                 if (!response.ok) {

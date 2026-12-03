@@ -87,3 +87,17 @@ public record SkillPushToNotebooksResultDto(
 public record SkillPushEverywhereResultDto(
     SkillPushToGuidesResultDto Guides,
     SkillPushToNotebooksResultDto Notebooks);
+
+/// <summary>
+/// Result of re-materializing a guide's own Notebook Files (FolderKind "CodeInterpreter") into the
+/// notebooks bound to it. Same per-notebook shape as the skill push result.
+/// </summary>
+public record NotebookFilesSyncResultDto(
+    string Name,
+    List<NotebookFilesSyncNotebookDto> Notebooks);
+
+public record NotebookFilesSyncNotebookDto(
+    Guid NotebookId,
+    string Title,
+    int FilesWritten,
+    int FilesRemoved);

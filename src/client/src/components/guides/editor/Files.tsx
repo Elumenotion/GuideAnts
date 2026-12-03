@@ -1,7 +1,8 @@
-import { useRef } from 'react';
-import { FaFile, FaCode, FaTimes, FaPlus, FaEye, FaSpinner, FaExclamationTriangle, FaCheckCircle, FaDownload } from 'react-icons/fa';
+import { useRef, useState } from 'react';
+import { FaFile, FaCode, FaTimes, FaPlus, FaEye, FaSpinner, FaExclamationTriangle, FaCheckCircle, FaDownload, FaSync } from 'react-icons/fa';
 import { useToast } from '../../common/Toast';
-import { FileUploadDto, FileDto, MarkdownExtractionStatus } from '../../../types/guides';
+import { FileUploadDto, FileDto, MarkdownExtractionStatus, NotebookFilesSyncResultDto } from '../../../types/guides';
+import { api } from '../../../services/api';
 import { isMarkdownExtractionSupported, SUPPORTED_MARKDOWN_EXTRACTION_EXTENSIONS } from '../../../utils/fileTypeSupport';
 import { isMaterializableSkillPayloadPath } from './executablePayload';
 
@@ -12,10 +13,45 @@ interface FilesProps {
   onNewFilesChange: (files: FileUploadDto[]) => void;
   onPreviewMarkdown?: (fileId: string) => void; // Callback for preview button
   onDownloadFile?: (fileId: string, fileName: string) => void; // Callback for download button
+  guideId?: string; // Set when the editor edits a saved guide (enables notebook sync)
 }
 
-export function Files({ existingFiles, newFiles, onExistingFilesChange, onNewFilesChange, onPreviewMarkdown, onDownloadFile }: FilesProps) {
+export function Files({ existingFiles, newFiles, onExistingFilesChange, onNewFilesChange, onPreviewMarkdown, onDownloadFile, guideId }: FilesProps) {
   const { showToast } = useToast();
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSyncNotebookFiles = async () => {
+    if (!guideId) {
+      showToast({
+        type: 'error',
+        title: 'Cannot sync yet',
+        message: 'Save the guide before syncing Notebook Files to notebooks.',
+      });
+      return;
+    }
+
+    setSyncing(true);
+    try {
+      const result: NotebookFilesSyncResultDto = await api.guides.assistants.syncNotebookFiles(guideId);
+      showToast({
+        type: 'success',
+        title: result.notebooks.length === 0
+          ? 'No notebooks use this guide yet'
+          : `Updated ${result.notebooks.length} notebook(s) that use this guide`,
+        message: result.notebooks.length === 0
+          ? 'Nothing was changed — Notebook Files are copied once a notebook is created from this guide.'
+          : 'Notebook Files re-copied from this guide\'s saved package; files removed from the guide were removed from the notebooks.',
+      });
+    } catch (syncError) {
+      showToast({
+        type: 'error',
+        title: 'Sync to notebooks failed',
+        message: syncError instanceof Error ? syncError.message : 'Could not update the notebooks.',
+      });
+    } finally {
+      setSyncing(false);
+    }
+  };
   const vectorStoreInputRef = useRef<HTMLInputElement>(null);
   const codeInterpreterInputRef = useRef<HTMLInputElement>(null);
 
@@ -259,7 +295,22 @@ export function Files({ existingFiles, newFiles, onExistingFilesChange, onNewFil
 
       {/* Code Interpreter Files */}
       <div className="space-y-4" data-tour-id="guide.files.codeInterpreter.section">
-        <h3 className="text-sm font-medium text-gray-700">Notebook Files</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-medium text-gray-700">Notebook Files</h3>
+          {guideId && (
+            <button
+              type="button"
+              onClick={handleSyncNotebookFiles}
+              disabled={syncing}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-1 text-sm text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+              title="Copies this guide's or assistant's saved Notebook Files into every notebook that uses it - for an assistant, the notebooks of the guides that have it in crew. Files removed here are removed from those notebooks; files of the other entity are not touched."
+              aria-label="Sync this guide's or assistant's Notebook Files to the notebooks that use it"
+            >
+              <FaSync className="h-3 w-3" />
+              {syncing ? 'Syncing…' : 'Sync to notebooks'}
+            </button>
+          )}
+        </div>
         <p className="text-xs text-gray-500">
           These files are copied into notebooks based on the guide and its crew members. They can be used as attachments and memories in chats and accessed, analyzed, and modified by code the assistant writes (e.g., data files, spreadsheets, documents to process).
         </p>

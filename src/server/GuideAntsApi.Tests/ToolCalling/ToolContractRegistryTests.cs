@@ -12,6 +12,41 @@ namespace GuideAntsApi.Tests.ToolCalling;
 public sealed class ToolContractRegistryTests
 {
     private static readonly string RunPythonMethodName = $"{typeof(DockerScriptWrappers).FullName}.RunPython";
+    private static readonly string GetImageForInspectionMethodName = $"{typeof(VisionTools).FullName}.GetImageForInspection";
+
+    [TestMethod]
+    public void GenerateOpenApiSchema_ForVisionTool_EmitsArrayOfStringsForPaths()
+    {
+        ToolContractRegistry.RefreshContracts();
+
+        var schemaJson = ToolContractRegistry.GenerateOpenApiSchema(GetImageForInspectionMethodName);
+        using var doc = JsonDocument.Parse(schemaJson);
+        var post = doc.RootElement
+            .GetProperty("paths")
+            .GetProperty(GetImageForInspectionMethodName)
+            .GetProperty("post");
+
+        post.GetProperty("operationId").GetString().Should().Be("GetImageForInspection");
+
+        var requestSchema = post
+            .GetProperty("requestBody")
+            .GetProperty("content")
+            .GetProperty("application_json")
+            .GetProperty("schema");
+
+        var properties = requestSchema.GetProperty("properties");
+        properties.TryGetProperty("paths", out var paths).Should().BeTrue();
+        paths.GetProperty("type").GetString().Should().Be("array");
+        paths.GetProperty("items").GetProperty("type").GetString().Should().Be("string");
+
+        // The hidden context parameter stays out of the schema.
+        properties.TryGetProperty("context", out _).Should().BeFalse();
+
+        var required = requestSchema.GetProperty("required").EnumerateArray()
+            .Select(x => x.GetString())
+            .ToArray();
+        required.Should().ContainSingle().Which.Should().Be("paths");
+    }
 
     [TestMethod]
     public void GetContract_ForAnnotatedMethod_ReturnsToolMetadataAndParameterAttributes()

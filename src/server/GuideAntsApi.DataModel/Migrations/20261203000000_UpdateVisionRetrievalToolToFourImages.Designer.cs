@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GuideAntsApi.DataModel.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261201201111_AddCrewMemberExcludeCurrentTurnToolContext")]
-    partial class AddCrewMemberExcludeCurrentTurnToolContext
+    [Migration("20261201201111_UpdateVisionRetrievalToolToFourImages")]
+    partial class UpdateVisionRetrievalToolToFourImages
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

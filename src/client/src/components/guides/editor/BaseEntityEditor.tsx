@@ -1340,6 +1340,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               }}
               onPreviewMarkdown={handlePreviewMarkdown}
               onDownloadFile={handleDownloadFile}
+              guideId={isEditing ? entityId : undefined}
             />
           )}
 

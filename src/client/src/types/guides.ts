@@ -438,6 +438,18 @@ export interface SkillPushNotebookResultDto {
   filesRemoved: number;
 }
 
+export interface NotebookFilesSyncNotebookDto {
+  notebookId: string;
+  title: string;
+  filesWritten: number;
+  filesRemoved: number;
+}
+
+export interface NotebookFilesSyncResultDto {
+  name: string;
+  notebooks: NotebookFilesSyncNotebookDto[];
+}
+
 export interface SkillPushToNotebooksResultDto {
   name: string;
   notebooks: SkillPushNotebookResultDto[];

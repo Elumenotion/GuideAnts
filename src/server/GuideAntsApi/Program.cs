@@ -434,6 +434,7 @@ public class Program
         app.MapAssistantsEndpoints();
         app.MapSkillStoreEndpoints();
         app.MapAssistantSkillCatalogEndpoints();
+        app.MapAssistantNotebookFileEndpoints();
         app.MapQuickStartEndpoints();
         app.MapProjectContentFileEndpoints();
         app.MapProjectContentFileMarkdownEndpoints();
