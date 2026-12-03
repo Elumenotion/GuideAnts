@@ -4,14 +4,17 @@ import { api } from '../../../services/api';
 import { getApiOrigin } from '../../../config/apiConfig';
 import { CrewMemberLimitsRow } from '../editor/crew/CrewMemberLimitsRow';
 import { CrewMemberLimitOverrideField } from '../editor/crew/CrewMemberLimitOverrideField';
+import { CrewMemberTurnContextToggle } from '../editor/crew/CrewMemberTurnContextToggle';
 
 interface GuideCrewManagerProps {
   projectId?: string;
   selectedAssistantIds: string[];
   crewMemberLimitById: Record<string, number | null | undefined>;
   crewMemberInvocationLimits: Record<string, number | undefined>;
+  crewMemberExcludeTurnContext: Record<string, boolean>;
   onChange: (assistantIds: string[]) => void;
   onInvocationLimitChange: (assistantId: string, value: number | undefined) => void;
+  onExcludeTurnContextChange: (assistantId: string, value: boolean) => void;
   onDirtyChange?: () => void;
 }
 
@@ -97,8 +100,10 @@ export function GuideCrewManager({
   selectedAssistantIds,
   crewMemberLimitById,
   crewMemberInvocationLimits,
+  crewMemberExcludeTurnContext,
   onChange,
   onInvocationLimitChange,
+  onExcludeTurnContextChange,
   onDirtyChange,
 }: GuideCrewManagerProps) {
   const [teamAssistants, setTeamAssistants] = useState<AssistantDto[]>([]);
@@ -278,9 +283,9 @@ export function GuideCrewManager({
               ) : (
                 <div className="divide-y divide-gray-200">
                   {selectedMembers.map(({ assistantId, assistant }, index) => (
-                    <div key={assistantId} className="p-3 flex items-center gap-2 hover:bg-gray-50">
+                    <div key={assistantId} className="p-3 flex gap-3 hover:bg-gray-50">
                       {/* Reorder buttons */}
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-col gap-0.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => handleMoveUp(index)}
@@ -314,21 +319,34 @@ export function GuideCrewManager({
                         isGlobal={assistant.isGlobal}
                       />
 
-                      {/* Info */}
+                      {/* Info and per-member options */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-gray-900 truncate">
-                            {assistant.name}
-                          </span>
-                          <span
-                            className={`text-xs px-2 py-0.5 rounded ${
-                              assistant.isGlobal
-                                ? 'bg-blue-100 text-blue-700'
-                                : 'bg-green-100 text-green-700'
-                            }`}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-sm font-medium text-gray-900">
+                              {assistant.name}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded px-2 py-0.5 text-xs ${
+                                assistant.isGlobal
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-green-100 text-green-700'
+                              }`}
+                            >
+                              {assistant.isGlobal ? 'Global' : 'Custom'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemove(assistant.id)}
+                            className="shrink-0 p-1 text-red-600 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                            title="Remove from crew"
+                            data-tour-id="guide.crew.remove"
                           >
-                            {assistant.isGlobal ? 'Global' : 'Custom'}
-                          </span>
+                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
                         </div>
                         <CrewMemberLimitsRow
                           projectId={projectId}
@@ -342,20 +360,13 @@ export function GuideCrewManager({
                           onChange={(value) => onInvocationLimitChange(assistantId, value)}
                           onDirtyChange={onDirtyChange}
                         />
+                        <CrewMemberTurnContextToggle
+                          assistantId={assistantId}
+                          value={crewMemberExcludeTurnContext[assistantId] ?? false}
+                          onChange={(value) => onExcludeTurnContextChange(assistantId, value)}
+                          onDirtyChange={onDirtyChange}
+                        />
                       </div>
-
-                      {/* Remove button */}
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(assistant.id)}
-                        className="text-red-600 hover:text-red-700 p-1"
-                        title="Remove from crew"
-                        data-tour-id="guide.crew.remove"
-                      >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
                     </div>
                   ))}
                 </div>

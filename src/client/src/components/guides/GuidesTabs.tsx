@@ -1,6 +1,8 @@
+export type GuidesTab = 'guides' | 'assistants' | 'skillstore';
+
 interface GuidesTabsProps {
-  activeTab: 'guides' | 'assistants';
-  onTabChange: (tab: 'guides' | 'assistants') => void;
+  activeTab: GuidesTab;
+  onTabChange: (tab: GuidesTab) => void;
   guidesCount?: number;
   assistantsCount?: number;
 }
@@ -40,6 +42,17 @@ export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCoun
               {assistantsCount}
             </span>
           )}
+        </button>
+        <button
+          onClick={() => onTabChange('skillstore')}
+          className={`py-3 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'skillstore'
+              ? 'border-blue-500 text-blue-600'
+              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+          }`}
+          data-tour-id="guides.tabs.skillstore"
+        >
+          Skill store
         </button>
       </div>
     </div>

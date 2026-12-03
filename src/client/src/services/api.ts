@@ -2137,6 +2137,28 @@ export const api = {
             update: (assistantId: string, dto: any) => callApi<any>(`/assistants/${assistantId}`, { method: 'PUT', body: JSON.stringify(dto) }),
             delete: (assistantId: string) => callApi<void>(`/assistants/${assistantId}`, { method: 'DELETE' }),
             duplicate: (assistantId: string) => callApi<any>(`/assistants/${assistantId}/duplicate`, { method: 'POST' }),
+            installSkill: (assistantId: string, skillName: string, version?: number, overwrite = false) =>
+                callApi<import('../types/guides').AssistantSkillDto>(
+                    `/assistants/${assistantId}/skills/install`,
+                    { method: 'POST', body: JSON.stringify({ skillName, version: version ?? null, overwrite }) }
+                ),
+            updateSkillFromStore: (assistantId: string, skillName: string, version?: number) =>
+                callApi<import('../types/guides').AssistantSkillDto>(
+                    `/assistants/${assistantId}/skills/${encodeURIComponent(skillName)}/update-from-store`,
+                    { method: 'POST', body: JSON.stringify({ version: version ?? null }) }
+                ),
+            /** Guide-side push (independent of the global surface): the notebooks bound to this guide. */
+            pushSkillToNotebooks: (assistantId: string, skillName: string) =>
+                callApi<import('../types/guides').SkillPushToNotebooksResultDto>(
+                    `/assistants/${assistantId}/skills/${encodeURIComponent(skillName)}/push-to-notebooks`,
+                    { method: 'POST' }
+                ),
+            /** Re-materialize this guide's own Notebook Files into the notebooks bound to it (guide-scoped, exact match). */
+            syncNotebookFiles: (assistantId: string) =>
+                callApi<import('../types/guides').NotebookFilesSyncResultDto>(
+                    `/assistants/${assistantId}/notebook-files/sync`,
+                    { method: 'POST' }
+                ),
             export: async (assistantId: string): Promise<Blob> => {
                 const response = await fetchWithAuth(`${API_BASE_URL}/assistants/${assistantId}/export`);
                 if (!response.ok) {
@@ -2227,6 +2249,55 @@ export const api = {
             const suffix = query.toString();
             return callApi<NotebookChatReadinessDto>(`/notebooks/${notebookId}/header-toolbar/chat-readiness${suffix ? `?${suffix}` : ''}`);
         },
+    },
+    skillStore: {
+        list: (search?: string) => {
+            const params = new URLSearchParams();
+            if (search) params.append('search', search);
+            const qs = params.toString();
+            return callApi<import('../types/guides').SkillCatalogEntryDto[]>(
+                `/skillstore${qs ? `?${qs}` : ''}`
+            );
+        },
+        get: (name: string, version?: number) => {
+            const qs = version ? `?version=${encodeURIComponent(String(version))}` : '';
+            return callApi<import('../types/guides').SkillCatalogDetailDto>(
+                `/skillstore/${encodeURIComponent(name)}${qs}`
+            );
+        },
+        package: (name: string, version?: number) => {
+            const qs = version ? `?version=${encodeURIComponent(String(version))}` : '';
+            return callApi<import('../types/guides').SkillCatalogPackageDto>(
+                `/skillstore/${encodeURIComponent(name)}/package${qs}`
+            );
+        },
+        publish: (assistantId: string, skillName: string) =>
+            callApi<import('../types/guides').SkillPublishResultDto>('/skillstore/publish', {
+                method: 'POST',
+                body: JSON.stringify({ assistantId, skillName }),
+            }),
+        delete: (name: string) =>
+            callApi<{ name: string; orphanedInstalls: number }>(
+                `/skillstore/${encodeURIComponent(name)}`,
+                { method: 'DELETE' }
+            ),
+        /** Existence-scoped push: guides that already have the skill, nothing installed anywhere new. */
+        pushToGuides: (name: string) =>
+            callApi<import('../types/guides').SkillPushToGuidesResultDto>(
+                `/skillstore/${encodeURIComponent(name)}/push-to-guides`,
+                { method: 'POST' }
+            ),
+        pushToNotebooks: (name: string) =>
+            callApi<import('../types/guides').SkillPushToNotebooksResultDto>(
+                `/skillstore/${encodeURIComponent(name)}/push-to-notebooks`,
+                { method: 'POST' }
+            ),
+        /** Combined push: guides first, then the notebooks of those guides. */
+        pushEverywhere: (name: string) =>
+            callApi<import('../types/guides').SkillPushEverywhereResultDto>(
+                `/skillstore/${encodeURIComponent(name)}/push`,
+                { method: 'POST' }
+            ),
     },
     systemGuide: {
         getSession: () => callApi<import('../types/systemGuide').SystemGuideSessionDto>('/system-guide/session'),

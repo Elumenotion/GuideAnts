@@ -197,12 +197,14 @@ public record CrewMemberDto(
     bool IsGlobal,
     int DisplayOrder,
     int? MaxToolCallsPerInvocation = null,
-    int? MaxToolCallsPerTurn = null
+    int? MaxToolCallsPerTurn = null,
+    bool ExcludeCurrentTurnToolContext = false
 );
 
 public record CrewMemberLimitDto(
     Guid AssistantId,
-    int? MaxToolCallsPerInvocation
+    int? MaxToolCallsPerInvocation,
+    bool? ExcludeCurrentTurnToolContext = null
 );
 
 public record GuideRuntimeValidationRequest(
@@ -233,7 +235,10 @@ public record AssistantSkillDto(
     List<string> RequiresToolsets,
     List<string> RequiresTools,
     List<string> FallbackForToolsets,
-    List<string> FallbackForTools
+    List<string> FallbackForTools,
+    Guid? CatalogSkillId = null,
+    int? CatalogVersion = null,
+    int? CatalogCurrentVersion = null
 );
 
 public record AssistantSkillSaveDto(

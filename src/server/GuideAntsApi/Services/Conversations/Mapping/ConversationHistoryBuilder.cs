@@ -367,7 +367,9 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
                 {
                     var fileContents = attachment.NotebookFile != null
                         ? await _attachmentContentService.CreateOpenAiContentFromLoadedFileAsync(attachment.NotebookFile, cancellationToken)
-                        : await _attachmentContentService.ExpandAttachmentToChatContentsAsync(attachment, cancellationToken);
+                        : m.IsSynthetic
+                            ? ExpandVisionAttachmentLabel(attachment)
+                            : await _attachmentContentService.ExpandAttachmentToChatContentsAsync(attachment, cancellationToken);
                     contents.AddRange(fileContents);
                 }
 
@@ -492,7 +494,9 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
                 {
                     var fileContents = attachment.NotebookFile != null
                         ? await _attachmentContentService.CreateOpenAiContentFromLoadedFileAsync(attachment.NotebookFile, cancellationToken)
-                        : await _attachmentContentService.ExpandAttachmentToChatContentsAsync(attachment, cancellationToken);
+                        : dbMsg.IsSynthetic
+                            ? ExpandVisionAttachmentLabel(attachment)
+                            : await _attachmentContentService.ExpandAttachmentToChatContentsAsync(attachment, cancellationToken);
                     contents.AddRange(fileContents);
                 }
 
@@ -588,10 +592,17 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
                     if (!string.IsNullOrEmpty(m.Content)) contents.Add(new ChatContent(m.Content));
                     foreach (var a in attachments)
                     {
-                        var fileContents = await _attachmentContentService.ExpandAttachmentToChatContentsAsync(
-                            db,
-                            a,
-                            cancellationToken);
+                        var fileContents = a.NotebookFileId.HasValue
+                            ? await _attachmentContentService.ExpandAttachmentToChatContentsAsync(
+                                db,
+                                a,
+                                cancellationToken)
+                            : m.IsSynthetic
+                                ? ExpandVisionAttachmentLabel(a)
+                                : await _attachmentContentService.ExpandAttachmentToChatContentsAsync(
+                                    db,
+                                    a,
+                                    cancellationToken);
                         contents.AddRange(fileContents);
                     }
                     var role = m.Role switch
@@ -775,6 +786,20 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
         }
 
         return validToolCallIds;
+    }
+
+    /// <summary>
+    /// Expands a synthetic (run-loop composed) path-only attachment to its text label during
+    /// history replay. Vision tool rows persist the path the model used to retrieve the image
+    /// (the tool input, resolved to the existing file); replaying it with no transformation
+    /// keeps the model's reference to the file a single canonical string across the whole
+    /// conversation. Re-invoking the retrieval tool with the same path re-retrieves the image,
+    /// so the label doubles as the recovery path. Non-synthetic path-only rows (host mounts,
+    /// unindexed user files) keep the CWD-relative transform via the standard expansion.
+    /// </summary>
+    private static List<ChatContent> ExpandVisionAttachmentLabel(MessageAttachment attachment)
+    {
+        return new List<ChatContent> { new(MessageComposer.BuildDegradedImageLabel(attachment.RelativePath)) };
     }
 
     /// <summary>

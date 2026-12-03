@@ -44,7 +44,10 @@ public static class MessageComposer
         userParts.Add(new ChatContent(BuildAttachmentCaption(attachments)));
         foreach (var attachment in attachments)
         {
-            userParts.Add(new ChatContent(new ChatImageUrl(attachment.DataUrl)));
+            userParts.Add(new ChatContent(new ChatImageUrl(attachment.DataUrl)
+            {
+                SourcePath = attachment.SourcePath
+            }));
         }
         var attachmentMessage = ChatMessage.Synthetic(ChatRole.User, userParts);
 
@@ -67,5 +70,54 @@ public static class MessageComposer
             lines.Add($"- {attachment.SourcePath} (retrieved by {attachment.SourceTool}): {attachment.Caption}");
         }
         return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// The model-facing label that replaces an image part during degradation.
+    /// Carries <c>SourcePath</c> - the path the model used to retrieve the image,
+    /// i.e. the tool input resolved to the file that exists - with NO path
+    /// transformation, so the model references the file by one canonical string
+    /// in-run and across turns. Re-invoking the retrieval tool with the same path
+    /// re-retrieves the image, which is the only read the label relies on.
+    /// </summary>
+    public static string BuildDegradedImageLabel(string? notebookRelativePath)
+    {
+        return $"Attachment: {(string.IsNullOrWhiteSpace(notebookRelativePath) ? "image" : notebookRelativePath)}";
+    }
+
+    /// <summary>
+    /// Replaces the image parts of synthetic attachment messages in the in-turn
+    /// <c>messages</c> list with text labels, keeping the bridge and caption text.
+    /// Once the model has responded to an image, its pixels are never re-sent: the
+    /// rest of the run sees only the label, and cross-turn replay produces the
+    /// same untransformed label from the stored row (see
+    /// ConversationHistoryBuilder.ExpandVisionAttachmentLabel).
+    /// Idempotent: messages whose content holds no image parts are left untouched,
+    /// so the same list may be passed on every round. Non-synthetic messages are
+    /// never modified.
+    /// </summary>
+    public static void DowngradeSyntheticImageMessages(List<ChatMessage> messages)
+    {
+        for (int i = 0; i < messages.Count; i++)
+        {
+            var m = messages[i];
+            if (!m.IsSynthetic)
+            {
+                continue;
+            }
+
+            var hasImage = m.Content.Any(c => c.ImageUrl is not null);
+            if (!hasImage)
+            {
+                continue;
+            }
+
+            var parts = m.Content
+                .Select(c => c.ImageUrl is null
+                    ? c
+                    : new ChatContent(BuildDegradedImageLabel(c.ImageUrl.SourcePath)))
+                .ToList();
+            messages[i] = ChatMessage.Synthetic(m.Role, parts);
+        }
     }
 }

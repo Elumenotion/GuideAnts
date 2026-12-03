@@ -133,4 +133,48 @@ public sealed class GuidesServiceToolLimitsTests
         var guideMember = await context.GuideMembers.AsNoTracking().SingleAsync();
         guideMember.MaxToolCallsPerInvocation.Should().Be(8);
     }
+
+    [TestMethod]
+    public async Task CreateGuideAsync_persists_crew_member_exclude_current_turn_tool_context()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"crew-turn-context-{Guid.NewGuid():N}");
+        await using var context = new ApplicationDbContext(options);
+        var service = GuidesServiceTestHelper.CreateGuidesService(context);
+
+        var memberDto = EmptyCreateAssistant("Crew Member") with { MaxToolCallsPerTurn = 20 };
+        var member = await service.CreateAssistantAsync(memberDto);
+
+        var guideDto = new CreateGuideDto(
+            Name: "Guide",
+            Description: "desc",
+            Instructions: null,
+            HomePageMarkdown: null,
+            ModelId: null,
+            Temperature: null,
+            TopP: null,
+            ReasoningEffort: null,
+            SamplingParametersJson: null,
+            AvatarImageBytes: null,
+            AvatarContentType: null,
+            ToolIds: null,
+            CustomTools: null,
+            ContextOptions: null,
+            AuthProviders: null,
+            Files: null,
+            ConversationStarters: null,
+            CrewMemberIds: [member.Id])
+        {
+            CrewMemberLimits = [new CrewMemberLimitDto(member.Id, null, ExcludeCurrentTurnToolContext: true)],
+        };
+
+        var guide = await service.CreateGuideAsync(guideDto);
+
+        var guideMember = await context.GuideMembers.AsNoTracking().SingleAsync();
+        guideMember.ExcludeCurrentTurnToolContext.Should().BeTrue();
+
+        var details = await service.GetGuideAsync(guide.Id);
+        details.Should().NotBeNull();
+        details!.Crews.Should().ContainSingle();
+        details.Crews[0].Members[0].ExcludeCurrentTurnToolContext.Should().BeTrue();
+    }
 }

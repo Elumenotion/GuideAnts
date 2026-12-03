@@ -653,6 +653,13 @@ namespace AntRunner.Chat
 
                     messages.Add(response.FirstChoice!.Message);
 
+                    // The model has now responded to every image currently in the thread,
+                    // so each image goes to the model exactly once: replace the image
+                    // parts of the synthetic attachment messages with text labels.
+                    // Idempotent - a no-op while no image parts remain; images added
+                    // later this turn are downgraded after their own response.
+                    MessageComposer.DowngradeSyntheticImageMessages(messages);
+
                     string? toolCallJson = null;
                     if (response.FirstChoice.Message.ToolCalls != null && response.FirstChoice.Message.ToolCalls.Count > 0)
                     {
@@ -2035,8 +2042,10 @@ namespace AntRunner.Chat
                     var (bridge, attachmentMessage) = MessageComposer.ComposeAttachmentSequence(batchAttachments);
                     messages.Add(bridge);
                     messages.Add(attachmentMessage);
+                    // OrderIndex must be unique per message (unique index on MessageAttachments),
+                    // so enumerate rather than use a constant: a batch can carry up to four images.
                     var attachmentRefs = batchAttachments
-                        .Select(a => new SyntheticAttachmentRef(a.NotebookFileId, a.SourcePath, 0))
+                        .Select((a, i) => new SyntheticAttachmentRef(a.NotebookFileId, a.SourcePath, i))
                         .ToList();
                     if (messageAdded != null)
                     {
