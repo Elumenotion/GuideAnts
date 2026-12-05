@@ -1,8 +1,250 @@
 {
   "schemaVersion": 1,
   "task": "llama",
-  "version": "2026-07-10",
+  "version": "2026-12-04",
   "models": [
+    {
+      "id": "qwen4-35b-a3b",
+      "display": {
+        "name": "Qwen4 35B A3B",
+        "description": "Qwen's 35B (3B active) MoE built for agentic coding and vision. 1M-token native context; MTP draft decoding built into every quant; engram table lives on SSD (20GB class).",
+        "labels": [
+          "Text",
+          "Vision",
+          "Reasoning",
+          "Tool use",
+          "MTP"
+        ],
+        "license": "Apache-2.0",
+        "documentationUrl": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ],
+        "primaryRecommendation": true
+      },
+      "source": {
+        "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "qwen4-35b-a3b-local",
+        "routerModelId": "Qwen4-35B-A3B-GGUF",
+        "targetDirectory": "Qwen4-35B-A3B-GGUF",
+        "mmproj": {
+          "path": "mmproj-F16.gguf"
+        },
+        "routerPreset": {
+          "ctx-size": "1048576",
+          "image-min-tokens": "1024",
+          "spec-type": "draft-mtp",
+          "spec-draft-n-max": "2",
+          "load-mode": "mmap",
+          "lazy-mode": "on",
+          "override-tensor": "per_layer_token_embd=CPU"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative (1.0 in thinking mode, 0.7 in non-thinking mode per Qwen4 guidance)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection (0.95 in thinking mode, 0.80 in non-thinking mode)",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 20,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "min_p": {
+              "key": "min_p",
+              "label": "Min P",
+              "description": "Minimum probability threshold for token selection (raise to 0.01 with small quants like UD-IQ1/UD-IQ2 which can loop)",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.01,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (off in thinking mode; 1.5 recommended in non-thinking mode)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": true
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 5,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "high",
+            "choiceActions": {
+              "off": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": false
+                },
+                {
+                  "target": "RequestField",
+                  "key": "reasoning_format",
+                  "value": "none"
+                },
+                {
+                  "target": "RequestField",
+                  "key": "temperature",
+                  "value": 0.7
+                },
+                {
+                  "target": "RequestField",
+                  "key": "top_p",
+                  "value": 0.8
+                },
+                {
+                  "target": "RequestField",
+                  "key": "presence_penalty",
+                  "value": 1.5
+                }
+              ],
+              "low": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": true
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "low"
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.preserve_thinking",
+                  "value": true
+                }
+              ],
+              "medium": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": true
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "medium"
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.preserve_thinking",
+                  "value": true
+                }
+              ],
+              "high": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": true
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "high"
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.preserve_thinking",
+                  "value": true
+                }
+              ],
+              "xhigh": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": true
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "xhigh"
+                },
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.preserve_thinking",
+                  "value": true
+                }
+              ]
+            }
+          },
+          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "UD-Q5_K_XL",
+          "UD-IQ4_XS",
+          "UD-IQ3_XXS"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default. Best quality/size balance; ~21-25GB RAM+VRAM. MTP head embedded at Q5_K."
+          },
+          "UD-Q5_K_XL": {
+            "summary": "Higher quality when memory allows (~26-28GB). MTP head embedded at Q6_K."
+          },
+          "UD-IQ4_XS": {
+            "summary": "Unsloth-recommended starting point for 24GB devices."
+          },
+          "UD-IQ3_XXS": {
+            "summary": "For 18GB total memory with a shorter context."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "MoE with ~3B active parameters per token and an engram table (20GB class) that reads from SSD. Unsloth 4-bit 21-25GB, 3-bit 17-19GB, 6-bit 29-31GB, 8-bit 41GB (RAM+VRAM or unified). Native context 1,048,576 tokens; MTP gives ~1.3x decode at draft depth 2; needs recent llama.cpp (draft-mtp + engram support).",
+        "contextClass": "large"
+      }
+    },
     {
       "id": "qwen3.6-35b-a3b",
       "display": {
@@ -965,10 +1207,10 @@
         ],
         "guidance": {
           "UD-Q4_K_XL": {
-            "summary": "Unsloth default 4-bit. Typical 17–19GB RAM+VRAM."
+            "summary": "Unsloth default 4-bit. Typical 17\u201319GB RAM+VRAM."
           },
           "UD-Q3_K_XL": {
-            "summary": "Unsloth 3-bit option. Typical 13–16GB."
+            "summary": "Unsloth 3-bit option. Typical 13\u201316GB."
           },
           "UD-Q5_K_XL": {
             "summary": "Higher quality toward Unsloth 6-bit ~24GB class."
@@ -976,7 +1218,7 @@
         }
       },
       "hardwareNotes": {
-        "summary": "Dense 27B vision with in-GGUF draft-mtp. Unsloth: 4-bit 17–19GB, 6-bit 24GB, 8-bit 31GB (RAM+VRAM). Native context 262144. MTP needs extra VRAM headroom.",
+        "summary": "Dense 27B vision with in-GGUF draft-mtp. Unsloth: 4-bit 17\u201319GB, 6-bit 24GB, 8-bit 31GB (RAM+VRAM). Native context 262144. MTP needs extra VRAM headroom.",
         "contextClass": "large"
       }
     },
@@ -1689,202 +1931,6 @@
       "hardwareNotes": {
         "summary": "Compact Gemma 4 MoE. Typical install: 12GB+ VRAM.",
         "contextClass": "compact"
-      }
-    },
-    {
-      "id": "qwen3.5-35b-a3b",
-      "display": {
-        "name": "Qwen 3.5 35B A3B",
-        "description": "Qwen 3.5 MoE with vision, reasoning, and tool use.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/Qwen3.5-35B-A3B-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "qwen3.5-35b-a3b-local",
-        "routerModelId": "Qwen3.5-35B-A3B-GGUF",
-        "targetDirectory": "Qwen3.5-35B-A3B-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "1024"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.7,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.8,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold for token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (0=off, 1.5 recommended for general use, may reduce quality at higher values)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.5,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": true
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 5,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "medium",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                },
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 1024
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 8192
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL",
-          "Q4_K_M"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for Qwen 3.5 MoE."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when memory allows."
-          },
-          "Q4_K_M": {
-            "summary": "Lower memory footprint."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "MoE with active parameters similar to 3B per token. Typical install: 24GB+ VRAM.",
-        "contextClass": "large"
       }
     },
     {

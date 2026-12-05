@@ -279,12 +279,12 @@ $buildPlatform = if ($Backend -eq 'spark') { 'linux/arm64' } else { $null }
 # Upstream llama.cpp server images copied into each backend's deps image.
 $llamaCppImageByBackend = @{
     # llama.cpp b12407 = newest published server build (server-*-v0.7.0 does not exist on ghcr; v1.0.0 = b12359)
-    cpu    = 'ghcr.io/ggml-org/llama.cpp:server-b12407'
-    cuda13 = 'ghcr.io/ggml-org/llama.cpp:server-cuda13-b12407'
-    rocm   = 'ghcr.io/ggml-org/llama.cpp:server-rocm-b12407'
-    slim   = 'ghcr.io/ggml-org/llama.cpp:server-b12407'
-    vulkan = 'ghcr.io/ggml-org/llama.cpp:server-vulkan-b12407'
-    spark  = 'ghcr.io/ggml-org/llama.cpp:server-cuda13-b12407'
+    cpu    = 'ghcr.io/ggml-org/llama.cpp:server-v1.1.1'
+    cuda13 = 'ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1'
+    rocm   = 'ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1'
+    slim   = 'ghcr.io/ggml-org/llama.cpp:server-v1.1.1'
+    vulkan = 'ghcr.io/ggml-org/llama.cpp:server-vulkan-v1.1.1'
+    spark  = 'ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1'
 }
 
 # Build a unique tag per build, and also maintain a stable backend-specific latest tag.
