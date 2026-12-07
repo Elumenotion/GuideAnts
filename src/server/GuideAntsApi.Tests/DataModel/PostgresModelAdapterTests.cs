@@ -154,6 +154,7 @@ public sealed class PostgresModelAdapterTests
             RowVersionOf<LocalModelOperation>(model),
             RowVersionOf<LocalModelInstallation>(model),
             RowVersionOf<ProjectScheduledJob>(model),
+            RowVersionOf<ServiceLocalModelInstallation>(model),
         };
 
         foreach (var property in rowVersions)

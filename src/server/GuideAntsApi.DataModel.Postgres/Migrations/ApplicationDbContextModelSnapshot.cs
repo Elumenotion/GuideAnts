@@ -672,6 +672,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Property<Guid>("AssistantId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("CatalogVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ContentHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -695,6 +698,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("SkillId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SkillName")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -705,6 +711,8 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SkillId");
 
                     b.HasIndex("AssistantId", "SkillName")
                         .IsUnique();
@@ -1432,6 +1440,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
 
                     b.Property<int?>("DisplayOrder")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("ExcludeCurrentTurnToolContext")
+                        .HasColumnType("boolean");
 
                     b.Property<int?>("MaxToolCallsPerInvocation")
                         .HasColumnType("integer");
@@ -3086,6 +3097,153 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.ToTable("ServiceLocalModelInstallations");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Skill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<Guid?>("CurrentVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<bool>("IsGlobal")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid?>("PublishedFromAssistantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PublishedFromSkillName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Skills_Name_Unique");
+
+                    b.ToTable("Skills");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("ContentBytes")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("RelativePath")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid>("SkillVersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SkillVersionId", "RelativePath")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SkillFiles_SkillVersionId_RelativePath_Unique");
+
+                    b.ToTable("SkillFiles");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("FallbackForToolsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("FallbackForToolsetsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("PlatformsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequiresToolsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("RequiresToolsetsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid>("SkillId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SkillId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SkillVersions_SkillId_Version_Unique");
+
+                    b.ToTable("SkillVersions");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Tool", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3778,7 +3936,14 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("GuideAntsApi.DataModel.Models.Skill", "Skill")
+                        .WithMany()
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Assistant");
+
+                    b.Navigation("Skill");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.AssistantTool", b =>
@@ -4385,6 +4550,28 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillFile", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.SkillVersion", "SkillVersion")
+                        .WithMany("Files")
+                        .HasForeignKey("SkillVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SkillVersion");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillVersion", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Skill", "Skill")
+                        .WithMany("Versions")
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Skill");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.UsageReportCategoryOperation", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.UsageReportCategory", "UsageReportCategory")
@@ -4568,6 +4755,16 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.SemiStructuredProjectData", b =>
                 {
                     b.Navigation("NotebookSemiStructuredDatas");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Skill", b =>
+                {
+                    b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillVersion", b =>
+                {
+                    b.Navigation("Files");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Tool", b =>

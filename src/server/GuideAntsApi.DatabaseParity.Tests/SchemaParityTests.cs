@@ -89,7 +89,8 @@ public sealed class SchemaParityTests
             .SelectMany(t => t.Columns.Where(c => c.TypeCategory == SchemaSnapshot.RowVersionCategory).Select(c => (Table: t.Name, c.Name)))
             .ToList();
         rowVersions.Select(r => r.Table).Should().BeEquivalentTo(
-            "ApplicationSettings", "JobQueue", "LocalModelOperations", "LocalModelInstallations", "ProjectScheduledJobs");
+            "ApplicationSettings", "JobQueue", "LocalModelOperations", "LocalModelInstallations", "ProjectScheduledJobs",
+            "ServiceLocalModelInstallations");
         foreach (var (table, column) in rowVersions)
         {
             _postgres.Tables.Should().ContainKey(Name(table));
