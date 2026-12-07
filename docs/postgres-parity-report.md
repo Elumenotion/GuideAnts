@@ -5,19 +5,21 @@ supervisor deciding whether to adopt Postgres, and for the developers who would 
 form of the report built up while carrying out [the plan](superpowers/plans/2026-11-03-postgres-db-switch.md) for
 [the design](superpowers/specs/2026-11-03-postgres-db-switch-design.md).
 
-- **Branch:** `feature/postgres-db-switch`. Nothing on it has been pushed since the branch was created, so nothing has
-  run on GitHub yet.
+- **Branch:** `feature/sqlserver-to-postgres-copy`, which continues `feature/postgres-db-switch` and adds the
+  database copy. It is pushed, and CI runs on GitHub.
 - **Code under test:** each set of results comes from one commit:
-  - **The test suites** in [Test results per provider](#test-results-per-provider) (unit, schema parity, both full
-    integration runs, the migration checks, both samples' tests and the CI retry script): the final verification
-    run on `c1a2defe`, from a clean build. The only commit after it updates this report's evidence.
+  - **CI on GitHub** ([CI on GitHub](#ci-on-github)): run 47913509514 on `deeb699d`, after merging upstream `main` at
+    `2f30c403`. Every job passed, on both databases.
+  - **The local test suites** in [Test results per provider](#test-results-per-provider) (unit, schema parity, both
+    full integration runs, the migration checks, both samples' tests and the CI retry script): the final local
+    verification run on `c1a2defe`, from a clean build.
   - **The search comparison** ([`RESULTS-production.md`](../samples/hybrid-search-parity/RESULTS-production.md)):
     generated at `ae77f06f`. The searchers haven't changed since
     ([Search](#search-the-production-searchers-compared)).
   - **The history tables** (how the Postgres suite got here, the flaky-test counts): the plan tasks and commits they
     name.
-- **Machine:** Apple Silicon. Postgres ran natively; SQL Server's amd64-only image ran emulated, which makes it slow
-  but doesn't change results.
+- **Machines:** CI runs on GitHub's x86-64 Ubuntu runners. The local runs were on Apple Silicon: Postgres ran natively,
+  and SQL Server's amd64-only image ran emulated, which makes it slow but doesn't change results.
 
 Contents: [Verdict](#verdict) · [Decisions needed from you](#decisions-needed-from-you) · [Evidence](#evidence) ·
 [Differences](#differences) · [Intentional differences](#intentional-differences) ·
@@ -27,15 +29,15 @@ Contents: [Verdict](#verdict) · [Decisions needed from you](#decisions-needed-f
 ## Verdict
 
 **GuideAnts works on Postgres and behaves like it does on SQL Server everywhere the tests look, and search on
-Postgres is functionally as good. But the proof isn't finished: CI has never run on GitHub, and the speed comparison
-has no numbers yet.** On this evidence Postgres is a working, opt-in second database. The evidence isn't yet enough to
-decide to switch.
+Postgres is functionally as good. The whole test suite passes on both databases, locally and in CI on GitHub. But the
+proof isn't finished: the speed comparison has no numbers yet.** On this evidence Postgres is a working, opt-in second
+database. The evidence isn't yet enough to decide to switch.
 
 The design asked for four kinds of proof:
 
 | Part of the proof | Status | In short |
 |---|---|---|
-| 1. The whole existing test suite passes on both databases, locally and in CI | **Locally: yes. In CI: not run yet.** | Postgres: 364 passed, 0 failed, 2 skipped (of 366). SQL Server: 355 passed, 10 skipped and 1 failure, the known flaky #54, whose class passed on rerun (of 366). The CI workflow for both is written but has never run on GitHub. |
+| 1. The whole existing test suite passes on both databases, locally and in CI | **Yes, locally and in CI** | CI (`deeb699d`), first try with no retries: Postgres 365 passed, 2 skipped (of 367); SQL Server 357 passed, 10 skipped (of 367). Locally (`c1a2defe`): Postgres 364 passed, 2 skipped (of 366); SQL Server 355 passed, 10 skipped and 1 failure, the known flaky #54, whose class passed on rerun (of 366). |
 | 2. Search measured against the production code | **Yes: SWITCHABLE, with limits** | The app's own searchers on both databases, 152 query/scope pairs. All five conditions pass. The exact-phrase group sits exactly at the 80% same-#1 threshold. |
 | 3. Speed compared under the same conditions | **No numbers yet** | The timing harness is built and runs end to end. A valid run needs an x86-64 machine, which means GitHub CI or a Linux box. |
 | 4. A written log of every difference | **Yes** (this document) | 56 differences: 29 Fixed, 22 Accepted, 5 Same. None is left open. |
@@ -61,15 +63,15 @@ The design asked for four kinds of proof:
   - The job-claim log line's structured properties are now strings. The rendered message is identical.
 
 **What is not proven:**
-- **CI on GitHub.** The new jobs have never run on a runner: both integration legs, the parity tests and the migration
-  check. The flaky-test retry script was checked only against local test result files.
+- **The CI flaky-test retry.** On GitHub its refusal has run (it declined to retry real failures in two earlier runs),
+  but no run has needed the retry itself yet. That path was checked only against local test result files.
 - **Speed.** It is still unknown whether Postgres is faster or slower. There are smoke-test numbers, but they are
   invalid (SQL Server emulated, tiny data) and are not reported.
 - **The launchers.** `--db postgres` has never been run end to end, and the Windows launchers were only reviewed by
   reading.
 - **Real-world use.** The evidence comes from the tests' own data, one search corpus of 38 queries and, once it runs,
-  one synthetic speed data set. Postgres has not been run under real users. Moving existing SQL Server data was out
-  of scope.
+  one synthetic speed data set. Postgres has not been run under real users. The database copy, which moves an existing
+  SQL Server install's data, has run only on test data ([Limits](#limits)).
 - **A human review of search.** Claude classified the full-text differences, as the user asked. No person has checked
   them line by line.
 - **Some concurrency claims.** These were reasoned from the code, not run: the later failure points under
@@ -78,13 +80,12 @@ The design asked for four kinds of proof:
 **How to read this for a decision:**
 - **Technically, Postgres is a viable second database.** No blocker was found, and every difference is fixed or
   accepted with a stated reason.
-- **Before choosing to switch, finish the proof:**
-  1. Push and get CI green on both databases.
-  2. Get the x86 speed numbers and read them with their limits.
-  3. Run the manual launcher test.
-  4. Decide row #55 for SQL Server.
+- **Before choosing to switch, finish the proof.** CI is green on both databases. Still to do:
+  1. Get the x86 speed numbers and read them with their limits.
+  2. Run the manual launcher test.
+  3. Decide row #55 for SQL Server.
 
-  All four are listed below.
+  All three are listed below.
 - **Then weigh the ongoing cost.** Every schema change needs two migrations, CI gets extra jobs, and provider-specific
   code lives in about 18 places ([Ongoing cost](#ongoing-cost)). Weigh that against what Postgres would bring. This
   report doesn't assess the business reasons for switching, such as hosting options or licence costs.
@@ -112,11 +113,10 @@ The design asked for four kinds of proof:
        that EF Core does it, not the image.
    - **Options:** leave SQL Server as it is, or apply the same one-statement fix to SQL Server in a separate change.
    - **To check an install:** `SELECT is_read_committed_snapshot_on FROM sys.databases WHERE name = DB_NAME();`
-2. **Push the branch and run CI.**
-   - **Status:** the branch is more than 110 commits ahead of the fork's `main` (9 of them are the upstream commits it
-     was rebased onto), and none of its work has been pushed. The first GitHub run may show problems that the local
-     runs didn't.
-   - **After it's green:** make branch protection require `server-integration-test (SqlServer)`,
+2. **Require the new CI checks, and run the speed job.**
+   - **Status:** the branch is pushed, and CI is green on both databases (run 47913509514 on `deeb699d`;
+     [CI on GitHub](#ci-on-github)).
+   - **Branch protection:** require `server-integration-test (SqlServer)`,
      `server-integration-test (Postgres)`, `database-parity` and `migrations-in-sync`.
    - **The speed job:** it runs only when started by hand (`workflow_dispatch`). GitHub offers "Run workflow" only
      for a workflow whose file, with that trigger, is on the default branch. So either get the workflow change onto
@@ -159,7 +159,6 @@ The design asked for four kinds of proof:
    - **Why they stay:** deleting them would make the port's own comparison report Q33 as unreviewed.
    - **The cost of keeping them:** anyone reading the file sees "blocker" in it.
 6. **Upstreaming, if this goes to the upstream repository:**
-   - **The iCloud warning** ([Limits](#limits)) is about this machine, not for upstream readers. Drop it there.
    - **The branch history:** this branch merged `feature/postgres-hybrid-search-demo` (merge commit `9a171bb9`). That
      branch's last 50 commits were never pushed, so the history here includes the demo spike's sample commits.
      Decide whether to keep that history or tidy it before proposing upstream.
@@ -168,10 +167,31 @@ The design asked for four kinds of proof:
 
 ## Evidence
 
+### CI on GitHub
+
+Run 47913509514 of "Client and Server tests", on `deeb699d`: this branch merged with upstream `main` at `2f30c403`,
+including the Postgres catch-up migration `SyncWithUpstream20261207`. Every job passed on its first try, so the
+known-flaky retry wasn't needed. The jobs ran in parallel, and the whole run took about 6½ minutes.
+
+| Job | Result | Job time | Tests |
+|---|---|---|---|
+| `server-unit-test` | passed | 3 m 33 s | `GuideAntsApi.Tests`: 3,010 passed, 1 skipped (of 3,011). `ScriptExecutionAgent.Tests`: 101 passed, 10 skipped (of 111) |
+| `server-integration-test (SqlServer)` | passed | 6 m 18 s | 357 passed, 10 skipped (of 367) |
+| `server-integration-test (Postgres)` | passed | 3 m 55 s | 365 passed, 2 skipped (of 367) |
+| `database-parity` | passed | 3 m 53 s | 35 passed (of 35) |
+| `migrations-in-sync` | passed | 1 m 46 s | "No changes" on both databases |
+| `client-test` | passed | 4 m 05 s | |
+| `database-speed` | skipped | | runs only when started by hand |
+
+The skipped tests are the same kinds as in the local runs below. Earlier runs of this branch on GitHub failed 3 tests
+after upstream merges: two tests that pin the tables with a row version, and an upstream seed row that hadn't been
+added to Postgres. `deeb699d` fixed them.
+
 ### Test results per provider
 
-These are the final verification runs, all local, on `c1a2defe` after a clean build (iCloud conflict copies removed
-from `bin/` and `obj/`, DLL timestamps checked). The only commit after them updates this report.
+These are the final local verification runs, on `c1a2defe` after a clean build (duplicate copies of build outputs
+removed from `bin/` and `obj/`, DLL timestamps checked). Later commits (the database copy, upstream merges and their
+Postgres catch-up migrations) were checked in [CI on GitHub](#ci-on-github).
 
 | Suite | SQL Server | Postgres | Run |
 |---|---|---|---|
@@ -311,16 +331,16 @@ Limits of this evidence:
 
 **No speed numbers yet.** The harness (`samples/database-speed`) is built, unit-tested, and has run every operation
 end to end on both databases. A valid comparison needs both the harness and Docker on x86-64, so the run has to
-happen on GitHub CI or an x86-64 Linux machine. That needs a push, or someone with such a machine; see
-[Decisions needed from you](#decisions-needed-from-you), item 2. No local numbers are reported, because SQL Server ran
+happen on GitHub CI or an x86-64 Linux machine. The branch is pushed, but GitHub can start the manual speed job only
+once its workflow is on the default branch; see [Decisions needed from you](#decisions-needed-from-you), item 2. No local numbers are reported, because SQL Server ran
 emulated here. [Speed](#speed) says how to run it, what it times and what to watch for.
 
 ### Checked by running vs. only by reading
 
 | Item | How it was checked | Still open |
 |---|---|---|
-| Integration, unit and parity tests | run locally, on both databases | runs on GitHub CI |
-| CI workflow (`.github/workflows/client-test.yml`) | `actionlint` passes; the retry script has 24 tests on made-up result files, and it was also run on 5 real local result files | has never run on a GitHub runner |
+| Integration, unit and parity tests | run locally and in CI on GitHub, on both databases | |
+| CI workflow (`.github/workflows/client-test.yml`) | `actionlint` passes, and every job passed on GitHub ([CI on GitHub](#ci-on-github)). The retry script has 24 tests on made-up result files and was run on 5 real local result files; on GitHub it has declined to retry real failures | a GitHub run that needs the retry itself |
 | Bash launchers (`start_macos.sh`, `start_linux.sh`, `installer/guideants.sh`, `installer/stop_guideants.sh`) | `bash -n` with bash 3.2 and 5.3, shellcheck, and `docker compose config` on all 18 stack files with and without the Postgres override. The installer's shared wizard script was run next to the old version on the same inputs. The `postgres` service also ran on its own: it was healthy, gave PostgreSQL 18.6 with pgvector 0.8.7, and kept its data across a recreate | `--db postgres` end to end (decision 4) |
 | Windows launchers (`start_windows.cmd`, `installer/guideants.cmd`, `installer/stop_guideants.cmd` and their PowerShell scripts) | read only; there's no `pwsh` on this machine | any run |
 | Docker Compose `!override` in `docker-compose.postgres.yml` | behavior checked on Compose v5.1.4 | the 2.24.4 minimum comes from Compose's release history, not from a run |
@@ -555,15 +575,16 @@ What carrying both databases costs, now and for every later change:
   - It doesn't pass through EF's value converters, so it has to handle `DateTime` kinds, NUL characters and
     microseconds itself (#32 to #35).
   - A hand-written `NpgsqlParameter` must not set `Size`, because Npgsql truncates to it (#36).
-- **CI time: unknown until the first GitHub run.** The new jobs:
+- **CI time.** The new jobs:
   - a second integration-test leg (Postgres);
   - `database-parity`;
   - `migrations-in-sync`;
   - `database-speed`, which runs only when started by hand.
 
-  The only local indication isn't comparable: the Postgres suite took about 1 m 35 s and the emulated SQL Server suite
-  about 3 m 24 s, and the integration tests' Postgres containers probably run with Testcontainers' `fsync=off`
-  defaults.
+  They run in parallel with the existing jobs. In the green run ([CI on GitHub](#ci-on-github)) the whole run took
+  about 6½ minutes, and its longest job was the existing SQL Server integration leg (6 m 18 s). The new jobs took
+  3 m 55 s (Postgres integration), 3 m 53 s (`database-parity`) and 1 m 46 s (`migrations-in-sync`): more runner
+  minutes, but no longer to wait.
 - **Known flaky tests and the CI retry.** #53 and #54 fail now and then on both databases. CI reruns exactly those
   tests once. The real fix is to rewrite those tests so they don't race the worker. Until then the retry list in
   `.github/workflows/client-test.yml` has to be kept up to date.
@@ -613,7 +634,9 @@ What the evidence doesn't cover, and what to know before relying on Postgres.
 - **Guid and string tie ordering differs**, and no test can make it equal. Where a Guid breaks a tie or is the only
   key, or where strings tie on case, the rows come back in a different order on each database. Within one database
   the order is consistent (#28, #31).
-- **Local runs only, on Apple Silicon** ([Checked by running vs. only by reading](#checked-by-running-vs-only-by-reading)).
+- **Test runs on development and CI machines only:** locally on Apple Silicon, and in CI on GitHub's x86-64 runners
+  ([Checked by running vs. only by reading](#checked-by-running-vs-only-by-reading)). Nothing has run on production
+  hardware.
 
 **Postgres requirements and deployment:**
 - **Postgres 18 or later is required.** Postgres 17 rejects `LIKE` and `strpos` on the case-insensitive collation
@@ -699,9 +722,6 @@ What the evidence doesn't cover, and what to know before relying on Postgres.
 
 **Development environment and other observations:**
 - **`ScriptExecutionAgent.Tests` need `pwsh`.** Without it, 6 tests fail locally. That's unrelated to the database.
-- **This repository's iCloud sync.** The working copy is under an iCloud-synced `~/Documents`. iCloud created conflict
-  copies of build outputs (e.g. `GuideAntsApi 24.dll`), which risk test runs against stale binaries. Exclude `bin/` and
-  `obj/` from iCloud, or move the repository. This applies to this machine only.
 - **SQL Server deadlocks under contention.** A local full-volume check (emulated, so not timing evidence) saw SQL
   Server's job claim produce deadlock victims (1205) under 8 concurrent workers: 4 in 26 drains of 1,000 jobs.
   Production already tolerates them: the claim logs a warning and reports no job. Postgres had none. This is
@@ -709,7 +729,7 @@ What the evidence doesn't cover, and what to know before relying on Postgres.
 
 ## Speed
 
-**Numbers pending.** They come from the first x86-64 CI run. After the branch is pushed, run the `database-speed` job of
+**Numbers pending.** They come from the first x86-64 CI run. Once the workflow is on the default branch, run the `database-speed` job of
 `.github/workflows/client-test.yml` by hand (Actions > "Client and Server tests" > Run workflow). It runs only on
 `workflow_dispatch`. Download the `database-speed-results` artifact into `samples/database-speed/RESULTS.md` and
 summarize it here: the summary table, plus the cause of each row flagged as more than 20% slower, where it's known.
@@ -722,7 +742,7 @@ GitHub requires a workflow with the `workflow_dispatch` trigger to exist on the 
 hand on an x86-64 Linux machine with Docker and the .NET 8 SDK (`docker info` must report `Architecture: x86_64`):
 
 ```bash
-git checkout feature/postgres-db-switch
+git checkout feature/sqlserver-to-postgres-copy
 cd samples/database-speed
 dotnet test DatabaseSpeed.sln
 dotnet run -c Release --project src/DatabaseSpeed   # writes samples/database-speed/RESULTS.md
