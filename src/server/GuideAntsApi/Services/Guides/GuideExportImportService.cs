@@ -387,6 +387,10 @@ public class GuideExportImportService : IGuideExportImportService
                     {
                         member["max_tool_calls_per_invocation"] = ga.MaxToolCallsPerInvocation;
                     }
+                    if (ga.ExcludeCurrentTurnToolContext)
+                    {
+                        member["exclude_current_turn_tool_context"] = true;
+                    }
 
                     return member;
                 })
@@ -1080,6 +1084,7 @@ public class GuideExportImportService : IGuideExportImportService
                             AssistantId = crewAssistantId.Value,
                             DisplayOrder = displayOrder++,
                             MaxToolCallsPerInvocation = TryReadOptionalIntProperty(crewMember, "max_tool_calls_per_invocation"),
+                            ExcludeCurrentTurnToolContext = TryReadOptionalBoolProperty(crewMember, "exclude_current_turn_tool_context") ?? false,
                             Created = DateTime.UtcNow
                         };
                         if (isUpdate)
@@ -1235,6 +1240,22 @@ public class GuideExportImportService : IGuideExportImportService
         {
             JsonValueKind.Null => null,
             JsonValueKind.Number when property.TryGetInt32(out var value) => value,
+            _ => null
+        };
+    }
+
+    private static bool? TryReadOptionalBoolProperty(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var property))
+        {
+            return null;
+        }
+
+        return property.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
             _ => null
         };
     }

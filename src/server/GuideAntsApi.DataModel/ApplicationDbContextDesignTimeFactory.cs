@@ -7,7 +7,7 @@ namespace GuideAntsApi.DataModel;
 public sealed class ApplicationDbContextDesignTimeFactory : IDesignTimeDbContextFactory<ApplicationDbContext>
 {
     private const string SqlServerDefaultConnection =
-        "Server=localhost,1434;Initial Catalog=guideants-dev-major-refactor-20260415;Persist Security Info=False;User ID=sa;Password=YourStrong!Passw0rd;Encrypt=False;TrustServerCertificate=True;Connection Timeout=30;ConnectRetryCount=3;ConnectRetryInterval=5;";
+        "Server=localhost,1434;Initial Catalog=guideants-dev-open-router-tests;User ID=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True";
 
     // Matches the local Postgres compose service (host port 5433). Generating migrations needs no connection.
     private const string PostgresDefaultConnection =

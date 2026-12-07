@@ -69,6 +69,7 @@ interface FormData {
   maxToolCallsPerTurn?: number;
   crewMemberLimitById: Record<string, number | null | undefined>;
   crewMemberInvocationLimits: Record<string, number | undefined>;
+  crewMemberExcludeTurnContext: Record<string, boolean>;
 }
 
 const defaultFormData: FormData = {
@@ -96,6 +97,7 @@ const defaultFormData: FormData = {
   sandboxWireApiConfig: {},
   crewMemberLimitById: {},
   crewMemberInvocationLimits: {},
+  crewMemberExcludeTurnContext: {},
 };
 
 function normalizeFormValue<K extends keyof FormData>(key: K, value: FormData[K]): FormData[K] {
@@ -154,10 +156,12 @@ function buildSkillsSavePayload(
 function buildCrewMemberLimitsPayload(
   crewMemberIds: string[],
   limits: Record<string, number | undefined>,
+  excludeTurnContext: Record<string, boolean>,
 ) {
   return crewMemberIds.map((assistantId) => ({
     assistantId,
     maxToolCallsPerInvocation: limits[assistantId] ?? null,
+    excludeCurrentTurnToolContext: excludeTurnContext[assistantId] ?? false,
   }));
 }
 
@@ -638,6 +642,28 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     setIsDirty(true);
   }, [isEditing, location.state]);
 
+  /**
+   * A store install writes its files server-side and returns the resulting skill with real file
+   * ids. Merging that DTO into formData.skills is what makes the next Save keep it: the guide save
+   * builds each skill's keep set from skill.files (toSkillSaveDto -> fileIdsToKeep), so the
+   * server-written rows are named and survive pruning. formData.existingFiles is deliberately NOT
+   * touched — the guide detail endpoint fills it with non-skill files only (GuidesService
+   * nonSkillFiles), so adding skill rows there would put them in the non-skill keep set instead.
+   */
+  const handleSkillInstalled = (installed: AssistantSkillDto) => {
+    setFormData((prev) => ({
+      ...prev,
+      skills: [
+        ...prev.skills.filter((skill) => skill.name !== installed.name),
+        installed,
+      ],
+      // Any draft staging for the same name is now superseded by the server-written package.
+      pendingSkillUploads: prev.pendingSkillUploads.filter(
+        (upload) => upload.name !== installed.name,
+      ),
+    }));
+  };
+
   const loadEntity = async (id: string) => {
     try {
       if (isGuide) {
@@ -686,6 +712,11 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               .flatMap((crew) => crew.members)
               .map((member) => [member.assistantId, member.maxToolCallsPerInvocation ?? undefined]),
           ),
+          crewMemberExcludeTurnContext: Object.fromEntries(
+            data.crews
+              .flatMap((crew) => crew.members)
+              .map((member) => [member.assistantId, member.excludeCurrentTurnToolContext ?? false]),
+          ),
         });
 
         if (data.guide.avatarUrl) {
@@ -726,6 +757,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           maxToolCallsPerTurn: data.maxToolCallsPerTurn ?? undefined,
           crewMemberLimitById: {},
           crewMemberInvocationLimits: {},
+          crewMemberExcludeTurnContext: {},
         });
 
         if (data.assistant.avatarUrl) {
@@ -894,6 +926,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             crewMemberLimits: buildCrewMemberLimitsPayload(
               formData.crewMemberIds,
               formData.crewMemberInvocationLimits,
+              formData.crewMemberExcludeTurnContext,
             ),
           };
 
@@ -969,6 +1002,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             crewMemberLimits: buildCrewMemberLimitsPayload(
               formData.crewMemberIds,
               formData.crewMemberInvocationLimits,
+              formData.crewMemberExcludeTurnContext,
             ),
           };
 
@@ -1098,6 +1132,26 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
         return {
           ...prev,
           crewMemberInvocationLimits,
+        };
+      });
+      setIsDirty(true);
+    },
+    [],
+  );
+
+  const handleCrewMemberExcludeTurnContextChange = useCallback(
+    (assistantId: string, excludeCurrentTurnToolContext: boolean) => {
+      setFormData((prev) => {
+        const crewMemberExcludeTurnContext = {
+          ...prev.crewMemberExcludeTurnContext,
+          [assistantId]: excludeCurrentTurnToolContext,
+        };
+        if (areFormValuesEqual(prev.crewMemberExcludeTurnContext, crewMemberExcludeTurnContext)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          crewMemberExcludeTurnContext,
         };
       });
       setIsDirty(true);
@@ -1286,6 +1340,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               }}
               onPreviewMarkdown={handlePreviewMarkdown}
               onDownloadFile={handleDownloadFile}
+              guideId={isEditing ? entityId : undefined}
             />
           )}
 
@@ -1302,6 +1357,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               toolAssignments={formData.toolAssignments}
               onSkillsChange={(skills) => updateForm({ skills })}
               onPendingSkillUploadsChange={(pendingSkillUploads) => updateForm({ pendingSkillUploads })}
+              onSkillInstalled={handleSkillInstalled}
               onDownloadFile={isEditing ? handleDownloadFile : undefined}
             />
           )}
@@ -1331,8 +1387,10 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               selectedAssistantIds={formData.crewMemberIds}
               crewMemberLimitById={formData.crewMemberLimitById}
               crewMemberInvocationLimits={formData.crewMemberInvocationLimits}
+              crewMemberExcludeTurnContext={formData.crewMemberExcludeTurnContext}
               onChange={(crewMemberIds) => updateForm({ crewMemberIds })}
               onInvocationLimitChange={handleCrewMemberInvocationLimitChange}
+              onExcludeTurnContextChange={handleCrewMemberExcludeTurnContextChange}
               onDirtyChange={() => setIsDirty(true)}
             />
           )}

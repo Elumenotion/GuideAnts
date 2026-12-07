@@ -6,14 +6,19 @@ using AntRunner.ToolCalling.AssistantDefinitions;
 namespace GuideAntsApi.Services;
 
 /// <summary>
-/// Native vision tool: retrieves an image from the current notebook and presents it
-/// to the model for visual inspection.
+/// Native vision tool: retrieves one to four images from the current notebook and presents
+/// them to the model for visual inspection.
 ///
 /// Delivery: Global Tools row only (user ruling: never auto-injected). The tool
 /// returns <see cref="VisionToolResult"/>; the run loop (ThreadRun) composes the
 /// calibrated [tool result, synthetic assistant bridge, synthetic user attachment]
 /// sequence from the Attachments side channel. Image bytes never enter tool-result
 /// text, which keeps the sequence valid for every routed provider.
+///
+/// Semantics are all-or-nothing (user ruling): every requested path must resolve to a
+/// supported, in-cap image before any attachment is produced; one bad path fails the
+/// whole call, and the error names every path that failed so a single retry can fix
+/// all of them.
 ///
 /// Source of truth is the filesystem, not the NotebookFiles table: a script that
 /// wrote the image earlier in this same turn is not in the index yet (the index is
@@ -24,8 +29,12 @@ public static class VisionTools
 {
     /// <summary>Hard cap for a single retrieved image. No resizing is performed (no image
     /// library is referenced by the server); oversize files are rejected with an error
-    /// tool result rather than silently truncated.</summary>
+    /// tool result rather than silently truncated. The cap applies per image even when
+    /// a call retrieves several images.</summary>
     internal const long MaxImageBytes = 8L * 1024 * 1024;
+
+    /// <summary>Maximum number of images a single call may retrieve (user ruling).</summary>
+    internal const int MaxImagesPerCall = 4;
 
     private static IServiceProvider? _provider;
     private static ILogger? _log;
@@ -41,15 +50,14 @@ public static class VisionTools
         "image/png", "image/jpeg", "image/webp", "image/gif"
     ];
 
-    /// <summary>Retrieves an image file from the current notebook for visual inspection.</summary>
+    /// <summary>Retrieves one to four image files from the current notebook for visual inspection.</summary>
     [Tool(
         OperationId = "GetImageForInspection",
-        Summary = "Retrieve an image from the current notebook and present it for visual inspection. The image is delivered as an attachment that follows this tool result."
+        Summary = "Retrieve up to four images from the current notebook and present them for visual inspection. The images are delivered as attachments that follow this tool result. All requested images must be retrievable or the call fails."
     )]
     [RequiresNotebookContext]
     public static async Task<VisionToolResult> GetImageForInspection(
-        [Parameter(Description = "Notebook-relative path of the image file, e.g. 'data/plot.png'. A bare filename is also accepted and resolved against the run's working folder.", Required = true)] string path,
-        [Parameter(Description = "One or two sentences describing why this image is being inspected. Shown to the model with the image.")] string? reason = null,
+        [Parameter(Description = "One to four notebook-relative paths of image files, e.g. ['data/plot.png', 'data/table.png']. Each bare filename is resolved against the run's working folder.", Required = true)] List<string> paths,
         [Parameter(Description = "Invocation context", Hidden = true)] InvocationContext? context = null)
     {
         if (_provider is null)
@@ -57,90 +65,124 @@ public static class VisionTools
             return Error("Vision tool is not initialized.");
         }
 
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return Error("path is required.");
-        }
-
         if (context is null)
         {
             return Error("Notebook context is required.");
         }
 
+        if (paths is null || paths.Count == 0 || paths.Any(p => string.IsNullOrWhiteSpace(p)))
+        {
+            return Error($"paths must contain one to {MaxImagesPerCall} image paths.");
+        }
+
+        if (paths.Count > MaxImagesPerCall)
+        {
+            return Error($"paths contains {paths.Count} entries; the maximum per call is {MaxImagesPerCall}.");
+        }
+
+        var cleanPaths = paths.ToList();
+
         using var scope = _provider.CreateScope();
 
-        if (!TryResolveLocalPath(scope.ServiceProvider, context, path, out var physicalPath, out var relativePath, out var failure))
+        var resolved = new List<(string RelativePath, string PhysicalPath)>(cleanPaths.Count);
+        var failures = new List<string>();
+        foreach (var path in cleanPaths)
         {
-            return Error(failure);
-        }
-
-        long size;
-        try
-        {
-            size = new FileInfo(physicalPath).Length;
-        }
-        catch (Exception ex)
-        {
-            _log?.LogWarning(ex, "VisionTools: failed to stat {Path}", relativePath);
-            return Error($"Failed to read '{relativePath}': {ex.Message}");
-        }
-
-        if (size > MaxImageBytes)
-        {
-            return Error($"Image '{relativePath}' is {size} bytes; the maximum is {MaxImageBytes} bytes.");
-        }
-
-        var contentType = SniffImageContentType(physicalPath, relativePath);
-        if (contentType is null)
-        {
-            return Error($"'{relativePath}' is not a supported image. Supported types: {string.Join(", ", SupportedImageContentTypes)}.");
-        }
-
-        try
-        {
-            await using var stream = new FileStream(physicalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
-                bufferSize: 81920, useAsync: true);
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            var bytes = ms.ToArray();
-
-            if (bytes.Length > MaxImageBytes)
+            if (TryResolveLocalPath(scope.ServiceProvider, context, path, out var physicalPath, out var relativePath, out var failure))
             {
-                return Error($"Image '{relativePath}' is {bytes.Length} bytes; the maximum is {MaxImageBytes} bytes.");
+                resolved.Add((relativePath, physicalPath));
+            }
+            else
+            {
+                failures.Add($"{path}: {failure}");
+            }
+        }
+
+        foreach (var (relativePath, physicalPath) in resolved)
+        {
+            long size = 0;
+            try
+            {
+                size = new FileInfo(physicalPath).Length;
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning(ex, "VisionTools: failed to stat {Path}", relativePath);
+                failures.Add($"'{relativePath}': failed to read ({ex.Message})");
+                continue;
             }
 
-            var caption = string.IsNullOrWhiteSpace(reason)
-                ? "Image retrieved from the notebook for inspection."
-                : reason.Trim();
-
-            return new VisionToolResult
+            if (size > MaxImageBytes)
             {
-                Output = JsonSerializer.Serialize(new
+                failures.Add($"'{relativePath}' is {size} bytes; the maximum is {MaxImageBytes} bytes.");
+            }
+        }
+
+        // All-or-nothing: a single unresolvable or invalid path fails the whole call
+        // before any image is read or presented.
+        if (failures.Count > 0)
+        {
+            return Error($"None of the images were presented because {failures.Count} of {cleanPaths.Count} could not be retrieved: {string.Join(" ", failures)}");
+        }
+
+        var attachments = new List<VisionAttachment>(resolved.Count);
+        var images = new List<object>(resolved.Count);
+        try
+        {
+            foreach (var (relativePath, physicalPath) in resolved)
+            {
+                var contentType = SniffImageContentType(physicalPath, relativePath);
+                if (contentType is null)
                 {
-                    status = "ok",
+                    return Error($"'{relativePath}' is not a supported image. Supported types: {string.Join(", ", SupportedImageContentTypes)}. No images were presented.");
+                }
+
+                await using var stream = new FileStream(physicalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                    bufferSize: 81920, useAsync: true);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                var bytes = ms.ToArray();
+
+                if (bytes.Length > MaxImageBytes)
+                {
+                    return Error($"Image '{relativePath}' is {bytes.Length} bytes; the maximum is {MaxImageBytes} bytes. No images were presented.");
+                }
+
+                images.Add(new
+                {
                     path = relativePath,
                     contentType,
-                    bytes = bytes.Length,
-                    presentedAs = "The image is presented in the attached user message that follows this tool result."
-                }),
-                Attachments =
-                [
-                    new VisionAttachment(
-                        DataUrl: $"data:{contentType};base64,{Convert.ToBase64String(bytes)}",
-                        Caption: caption,
-                        SourcePath: relativePath,
-                        SourceTool: "GetImageForInspection",
-                        // No NotebookFileId: the file is read straight from disk and may not be
-                        // indexed yet. The attachment persists by relative path, like host-mount rows.
-                        NotebookFileId: null)
-                ]
-            };
+                    bytes = bytes.Length
+                });
+                attachments.Add(new VisionAttachment(
+                    DataUrl: $"data:{contentType};base64,{Convert.ToBase64String(bytes)}",
+                    Caption: string.Empty,
+                    SourcePath: relativePath,
+                    SourceTool: "GetImageForInspection",
+                    // No NotebookFileId: the file is read straight from disk and may not be
+                    // indexed yet. The attachment persists by relative path, like host-mount rows.
+                    NotebookFileId: null));
+            }
         }
         catch (Exception ex)
         {
-            _log?.LogWarning(ex, "VisionTools: failed to read {Path}", relativePath);
-            return Error($"Failed to read '{relativePath}': {ex.Message}");
+            _log?.LogWarning(ex, "VisionTools: failed to read {Count} image(s)", resolved.Count);
+            return Error($"Failed to read one or more images: {ex.Message} No images were presented.");
         }
+
+        return new VisionToolResult
+        {
+            Output = JsonSerializer.Serialize(new
+            {
+                status = "ok",
+                count = images.Count,
+                images,
+                presentedAs = images.Count == 1
+                    ? "The image is (or was) presented in the attached user message that follows this tool result and will be (or was) trimmed from the message history immediately after the next assistant message in order to preserve context. Consider it fully before continuing and output your consideration as the assistant message to preserve your understanding or call GetImageForInspection to view it again."
+                    : "The images are (or were) presented in the attached user message that follows this tool result and will be (or were) trimmed from the message history immediately after the next assistant message in order to preserve context. Consider them fully before continuing and output your consideration as the assistant message to preserve your understanding or call GetImageForInspection to view them again."
+            }),
+            Attachments = attachments
+        };
     }
 
     /// <summary>

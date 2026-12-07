@@ -1,5 +1,7 @@
+import type { GuidesTab } from './GuidesTabs';
+
 interface GuidesHeaderProps {
-  activeTab: 'guides' | 'assistants';
+  activeTab: GuidesTab;
   onCreateGuide: () => void;
   onCreateAssistant: () => void;
   onImportGuide?: (file: File) => void;
@@ -49,7 +51,9 @@ export function GuidesHeader({
           </p>
         </div>
         <div className="flex gap-2">
-          {activeTab === 'guides' ? (
+          {/* The skill store tab lists catalog entries; Create/Import create entities, so neither
+              belongs there (publish and zip upload are not part of the global surface). */}
+          {activeTab === 'skillstore' ? null : activeTab === 'guides' ? (
             <>
               {onImportGuide && (
                 <button

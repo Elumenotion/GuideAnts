@@ -127,7 +127,8 @@ public sealed class GuidesServiceSqlTranslationTests
                 false,
                 gm.DisplayOrder ?? 0,
                 gm.MaxToolCallsPerInvocation,
-                gm.Assistant.MaxToolCallsPerTurn))
+                gm.Assistant.MaxToolCallsPerTurn,
+                gm.ExcludeCurrentTurnToolContext))
             .ToQueryString();
         Assert.Contains("[GuideMembers]", crewSql, StringComparison.OrdinalIgnoreCase);
     }

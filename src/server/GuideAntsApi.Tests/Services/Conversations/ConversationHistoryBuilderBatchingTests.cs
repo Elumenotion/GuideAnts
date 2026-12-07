@@ -413,4 +413,46 @@ public sealed class ConversationHistoryBuilderBatchingTests
 
         messages.Should().HaveCount(7);
     }
+    [TestMethod]
+    public async Task BuildOpenAiMessages_SyntheticVisionAttachmentReplaysWithUntransformedLabel()
+    {
+        // A synthetic vision row (path-only, ImageFile) must replay its stored path with NO
+        // transformation: the model references the file by the one string it used to
+        // retrieve it, in-run and across turns (the CWD-relative transform applies only to
+        // non-synthetic path-only rows such as host mounts).
+        var messageId = Guid.NewGuid();
+        _dbContext.NotebookConversationMessages.Add(new NotebookConversationMessage
+        {
+            Id = messageId,
+            NotebookConversationId = _conversationId,
+            TurnIndex = 4,
+            MessageSequence = 1,
+            Role = DataModelChatRole.User,
+            Content = "caption text",
+            IsSynthetic = true,
+            Created = DateTime.UtcNow.AddMinutes(10)
+        });
+        _dbContext.MessageAttachments.Add(new MessageAttachment
+        {
+            Id = Guid.NewGuid(),
+            MessageId = messageId,
+            NotebookFileId = null,
+            RelativePath = "data/plot.png",
+            UploadType = ContentUploadType.ImageFile,
+            Type = AttachmentType.Referenced,
+            OrderIndex = 0,
+            Created = DateTime.UtcNow.AddMinutes(10)
+        });
+        _dbContext.SaveChanges();
+
+        var messages = await _builder.BuildOpenAiMessagesAsync(LoadConversation(), "Claude");
+
+        var msg = messages.Single(m => m.Content.Any(c => c.IsText && c.Text == "Attachment: data/plot.png"));
+        msg.Role.Should().Be(ChatMessageRole.User);
+        msg.Content.Should().HaveCount(2);
+        msg.Content[0].Text.Should().Be("caption text");
+        msg.Content[1].Text.Should().Be("Attachment: data/plot.png");
+        // no transformed variant of the path anywhere in the replay
+        messages.Should().NotContain(m => m.GetText().Contains("../data/plot.png"));
+    }
 }

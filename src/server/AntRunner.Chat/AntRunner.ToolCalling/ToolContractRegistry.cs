@@ -265,8 +265,25 @@ public static class ToolContractRegistry
         var type = parameter.ParameterType;
         var schema = new Dictionary<string, object>();
         
+        // Collections: List<T> and T[] are emitted as JSON arrays of the element type.
+        // Without this branch they fall through to the string fallback below, which is
+        // a contract lie for a tool that accepts an array argument.
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)
+            || type.IsArray)
+        {
+            var elementType = type.IsArray ? type.GetElementType()! : type.GetGenericArguments()[0];
+            schema["type"] = "array";
+            schema["items"] = new Dictionary<string, object>
+            {
+                ["type"] = elementType == typeof(string) ? "string"
+                    : elementType == typeof(int) ? "integer"
+                    : elementType == typeof(bool) ? "boolean"
+                    : elementType == typeof(double) || elementType == typeof(float) ? "number"
+                    : "object"
+            };
+        }
         // Determine JSON schema type
-        if (type == typeof(string) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>) && Nullable.GetUnderlyingType(type) == typeof(string)))
+        else if (type == typeof(string) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>) && Nullable.GetUnderlyingType(type) == typeof(string)))
         {
             schema["type"] = "string";
         }

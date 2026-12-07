@@ -22,7 +22,7 @@ class LlamaCatalogServiceTests(unittest.TestCase):
         response = build_catalog_response()
         self.assertEqual(1, response["schemaVersion"])
         self.assertEqual("llama", response["task"])
-        self.assertEqual("2026-07-10", response["catalogVersion"])
+        self.assertEqual("2026-12-04", response["catalogVersion"])
         self.assertEqual(16, len(response["models"]))
         self.assertNotIn("selectedQuant", response)
         self.assertNotIn("defaultQuant", response)

@@ -27,6 +27,12 @@ namespace GuideAntsApi.DataModel.Models
         /// </summary>
         public int? MaxToolCallsPerInvocation { get; set; }
 
+        /// <summary>
+        /// When true, Agent.Invoke does not prepend the parent turn's tool calls and results
+        /// to this member's instructions. Default false = include them (existing behavior).
+        /// </summary>
+        public bool ExcludeCurrentTurnToolContext { get; set; }
+
         [Required]
         public DateTime Created { get; set; } = DateTime.UtcNow;
     }

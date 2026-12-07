@@ -66,13 +66,13 @@ public sealed class VisionToolsTests : IDisposable
     }
 
     [TestMethod]
-    public async Task ImageOnDisk_ReturnsVisionToolResultWithDataUrl()
+    public async Task SinglePathOnDisk_ReturnsVisionToolResultWithDataUrl()
     {
         Init();
         var bytes = Png();
         Write("data/plot.png", bytes);
 
-        var result = await VisionTools.GetImageForInspection("data/plot.png", "checking the plot", Context());
+        var result = await VisionTools.GetImageForInspection(["data/plot.png"], Context());
 
         result.Output.Should().Contain("data/plot.png");
         result.Output.Should().NotContain(Convert.ToBase64String(bytes)); // bytes only in the attachment
@@ -81,7 +81,113 @@ public sealed class VisionToolsTests : IDisposable
         att.DataUrl.Should().StartWith("data:image/png;base64,");
         att.SourcePath.Should().Be("data/plot.png");
         att.SourceTool.Should().Be("GetImageForInspection");
-        att.Caption.Should().Be("checking the plot");
+    }
+
+    [TestMethod]
+    public async Task FourPathsOnDisk_AllPresentedInRequestOrder()
+    {
+        Init();
+        var bytes = Png();
+        Write("a.png", bytes);
+        Write("b.png", bytes);
+        Write("c.png", bytes);
+        Write("d.png", bytes);
+
+        var result = await VisionTools.GetImageForInspection(["a.png", "b.png", "c.png", "d.png"], Context());
+
+        result.Output.Should().NotContain("error");
+        result.Attachments.Should().HaveCount(4);
+        result.Attachments.Select(a => a.SourcePath).Should().BeEquivalentTo(["a.png", "b.png", "c.png", "d.png"],
+            o => o.WithStrictOrdering());
+        // The per-image cap is per image, so four in-cap images are all accepted.
+        result.Output.Should().Contain("\"count\":4");
+    }
+
+    [TestMethod]
+    public async Task MoreThanFourPaths_ReturnsErrorWithNoAttachments()
+    {
+        Init();
+
+        var result = await VisionTools.GetImageForInspection(["a", "b", "c", "d", "e"], Context());
+
+        result.Output.Should().Contain("maximum per call is 4");
+        result.Attachments.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task EmptyPaths_ReturnsError()
+    {
+        Init();
+
+        var result = await VisionTools.GetImageForInspection([], Context());
+
+        result.Output.Should().Contain("paths must contain one to 4 image paths");
+        result.Attachments.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task OnlyWhitespacePaths_ReturnsError()
+    {
+        Init();
+
+        var result = await VisionTools.GetImageForInspection(["  "], Context());
+
+        result.Output.Should().Contain("paths must contain one to 4 image paths");
+        result.Attachments.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task OneMissingPath_FailsWholeCallAndNamesTheBadPath()
+    {
+        Init();
+        Write("data/plot.png", Png());
+
+        var result = await VisionTools.GetImageForInspection(["data/plot.png", "data/nope.png"], Context());
+
+        // All-or-nothing: the good image is NOT presented.
+        result.Output.Should().Contain("No image file found at").And.Contain("data/nope.png");
+        result.Output.Should().Contain("could not be retrieved");
+        result.Attachments.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task AllPathsMissing_FailsWholeCallAndNamesEveryBadPath()
+    {
+        Init();
+
+        var result = await VisionTools.GetImageForInspection(["a.png", "b.png"], Context());
+
+        result.Output.Should().Contain("a.png").And.Contain("b.png");
+        result.Output.Should().Contain("2 of 2");
+        result.Attachments.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task TextFileWithImageExtension_FailsWholeCall()
+    {
+        Init();
+        Write("data/plot.png", Png());
+        Write("notes.png", System.Text.Encoding.UTF8.GetBytes("not actually a png"));
+
+        var result = await VisionTools.GetImageForInspection(["data/plot.png", "notes.png"], Context());
+
+        result.Output.Should().Contain("notes.png").And.Contain("is not a supported image");
+        result.Output.Should().Contain("No images were presented");
+        result.Attachments.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task OversizeFileInBatch_FailsWholeCallWithPerImageCap()
+    {
+        Init();
+        Write("data/plot.png", Png());
+        Write("big.png", Png(padding: (int)VisionTools.MaxImageBytes));
+
+        var result = await VisionTools.GetImageForInspection(["data/plot.png", "big.png"], Context());
+
+        result.Output.Should().Contain("big.png").And.Contain("the maximum");
+        result.Output.Should().Contain("None of the images were presented");
+        result.Attachments.Should().BeEmpty();
     }
 
     [TestMethod]
@@ -93,57 +199,11 @@ public sealed class VisionToolsTests : IDisposable
         var bytes = Png();
         Write("Output/random-number-test.png", bytes);
 
-        var result = await VisionTools.GetImageForInspection("random-number-test.png", null, Context());
+        var result = await VisionTools.GetImageForInspection(["random-number-test.png"], Context());
 
         result.Output.Should().NotContain("error");
         result.Attachments.Should().ContainSingle().Which
             .DataUrl.Should().StartWith("data:image/png;base64,");
-    }
-
-    [TestMethod]
-    public async Task MissingPath_ReturnsErrorWithNoAttachments()
-    {
-        Init();
-
-        var result = await VisionTools.GetImageForInspection("data/nope.png", null, Context());
-
-        result.Output.Should().Contain("No image file found");
-        result.Attachments.Should().BeEmpty();
-    }
-
-    [TestMethod]
-    public async Task TextFileWithImageExtension_IsRejected()
-    {
-        Init();
-        Write("notes.png", System.Text.Encoding.UTF8.GetBytes("not actually a png"));
-
-        var result = await VisionTools.GetImageForInspection("notes.png", null, Context());
-
-        result.Output.Should().Contain("not a supported image");
-        result.Attachments.Should().BeEmpty();
-    }
-
-    [TestMethod]
-    public async Task OversizeFile_ReturnsError()
-    {
-        Init();
-        Write("big.png", Png(padding: (int)VisionTools.MaxImageBytes));
-
-        var result = await VisionTools.GetImageForInspection("big.png", null, Context());
-
-        result.Output.Should().Contain("maximum");
-        result.Attachments.Should().BeEmpty();
-    }
-
-    [TestMethod]
-    public async Task EmptyPath_ReturnsError()
-    {
-        Init();
-
-        var result = await VisionTools.GetImageForInspection("  ", null, Context());
-
-        result.Output.Should().Contain("path is required");
-        result.Attachments.Should().BeEmpty();
     }
 
     [TestMethod]
@@ -152,7 +212,7 @@ public sealed class VisionToolsTests : IDisposable
         Init();
         Write("data/plot.png", Png());
 
-        var result = await VisionTools.GetImageForInspection("data\\plot.png", null, Context());
+        var result = await VisionTools.GetImageForInspection(["data\\plot.png"], Context());
 
         result.Attachments.Should().ContainSingle().Which.SourcePath.Should().Be("data/plot.png");
     }
@@ -163,7 +223,7 @@ public sealed class VisionToolsTests : IDisposable
         Init();
         Write("data/plot.png", Png());
 
-        var result = await VisionTools.GetImageForInspection("../outside.png", null, Context());
+        var result = await VisionTools.GetImageForInspection(["../outside.png"], Context());
 
         result.Output.Should().Contain("No image file found");
         result.Attachments.Should().BeEmpty();
