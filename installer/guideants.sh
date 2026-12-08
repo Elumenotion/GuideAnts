@@ -17,6 +17,7 @@
 #   --doctor                 Run checks only; change nothing.
 #   --backend <none|cpu|cuda13|rocm|slim|vulkan>   Skip the AI backend prompt.
 #   --compose <ghcr|local>   Use GHCR images (default) or local build images.
+#   --db <sqlserver|postgres>  Database (default: the saved one, else sqlserver; env GA_DB_PROVIDER).
 #   --mount <path>           Mount a host folder into a project (requires prior login).
 #   --unmount                Interactively remove a host folder mount (requires prior login).
 #   --reconfigure            Re-prompt AI backend + optionals (DB layout is fixed from first install).
@@ -35,12 +36,14 @@ HEALTH_URL="http://localhost:5107/"
 HOST_MOUNT_OVERRIDE_FILE="docker-compose.host-mounts.generated.yml"
 ROCM_RUNTIME_OVERRIDE_FILE="docker-compose.rocm-runtime.generated.yml"
 VOICE_PACK_OVERRIDE_FILE="docker-compose.voice-pack.local.yml"
+LOCAL_IMAGES_OVERRIDE_FILE="docker-compose.local-images.generated.yml"
 DOCKER_DIRECTORY="docker"
 
 MODE="install"            # install | doctor
 BACKEND_OVERRIDE=""       # none | cpu | cuda13 | rocm | slim | vulkan
 AI_BACKEND_OVERRIDE=""
 DB_LAYOUT_OVERRIDE=""
+DB_PROVIDER_OVERRIDE="${GA_DB_PROVIDER:-}"  # sqlserver | postgres; --db wins
 COMPONENTS_OVERRIDE=()
 COMPOSE_MODE="ghcr"       # ghcr | local
 ASSUME_YES="0"            # 0 | 1
@@ -63,8 +66,11 @@ export ROCM_RUNTIME_WARN_FN=warn
 # shellcheck source=scripts/installer-wizard.sh
 . "$ROOT_DIR/scripts/installer-wizard.sh"
 
+# shellcheck source=scripts/local-images.sh
+. "$ROOT_DIR/scripts/local-images.sh"
+
 usage() {
-  sed -n '3,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # --- argument parsing --------------------------------------------------------
@@ -80,6 +86,9 @@ while [[ $# -gt 0 ]]; do
     --compose)
       [[ $# -ge 2 ]] || fail "Missing value for --compose"
       COMPOSE_MODE="$2"; shift ;;
+    --db)
+      [[ $# -ge 2 ]] || fail "Missing value for --db"
+      DB_PROVIDER_OVERRIDE="$2"; shift ;;
     --mount)
       [[ $# -ge 2 ]] || fail "Missing value for --mount"
       MOUNT_PATH="$2"; shift ;;
@@ -94,6 +103,9 @@ done
   || fail "--backend must be none, cpu, cuda13, rocm, slim, or vulkan"
 [[ "$COMPOSE_MODE" == "ghcr" || "$COMPOSE_MODE" == "local" ]] \
   || fail "--compose must be ghcr or local"
+DB_PROVIDER_OVERRIDE="$(printf '%s' "$DB_PROVIDER_OVERRIDE" | tr '[:upper:]' '[:lower:]')"
+[[ -z "$DB_PROVIDER_OVERRIDE" || "$DB_PROVIDER_OVERRIDE" =~ ^(sqlserver|postgres)$ ]] \
+  || fail "--db (or GA_DB_PROVIDER) must be sqlserver or postgres"
 
 # =============================================================================
 # 1. Detect OS / shell environment
@@ -986,7 +998,7 @@ open_browser() {
 save_state() {
   local components_csv; components_csv="$(IFS=,; echo "${SELECTED_COMPONENTS[*]}")"
   local fragments_csv; fragments_csv="$(IFS=,; echo "${SELECTED_COMPOSE_FRAGMENTS[*]}")"
-  installer_save_state "$SELECTED_DB_LAYOUT" "$SELECTED_AI_BACKEND" "$components_csv" "$fragments_csv" "$COMPOSE_MODE" "guideants.sh"
+  installer_save_state "$SELECTED_DB_LAYOUT" "$SELECTED_AI_BACKEND" "$components_csv" "$fragments_csv" "$COMPOSE_MODE" "guideants.sh" "$SELECTED_DB_PROVIDER"
 }
 
 # =============================================================================
@@ -1011,7 +1023,11 @@ report_resources
 AI_BACKEND_OVERRIDE="$BACKEND_OVERRIDE"
 installer_run_wizard
 SELECTED_BACKEND="$SELECTED_AI_BACKEND"
-log "DB layout: $SELECTED_DB_LAYOUT   AI: $SELECTED_AI_BACKEND   Optionals: ${SELECTED_COMPONENTS[*]:-none}"
+if [[ "$SELECTED_DB_PROVIDER" == "postgres" ]]; then
+  log "Database: Postgres   AI: $SELECTED_AI_BACKEND   Optionals: ${SELECTED_COMPONENTS[*]:-none}"
+else
+  log "DB layout: $SELECTED_DB_LAYOUT   AI: $SELECTED_AI_BACKEND   Optionals: ${SELECTED_COMPONENTS[*]:-none}"
+fi
 log "Compose fragments: ${SELECTED_COMPOSE_FRAGMENTS[*]}"
 
 select_vulkan_runtime
@@ -1024,24 +1040,25 @@ detect_prior_install
 
 if [[ "$MODE" == "doctor" ]]; then
   hr
+  [[ "$COMPOSE_MODE" == "local" ]] && installer_resolve_local_images
   log "Doctor mode complete. No changes were made."
   installer_compose_args
   would_start="docker compose ${COMPOSE_ARGS[*]}"
   [[ -f "$DOCKER_DIR/$HOST_MOUNT_OVERRIDE_FILE" ]] && would_start+=" -f docker/$HOST_MOUNT_OVERRIDE_FILE"
   [[ -f "$DOCKER_DIR/$VOICE_PACK_OVERRIDE_FILE" ]] && would_start+=" -f docker/$VOICE_PACK_OVERRIDE_FILE"
   [[ -f "$DOCKER_DIR/$ROCM_RUNTIME_OVERRIDE_FILE" && "$SELECTED_AI_BACKEND" == "rocm" ]] && would_start+=" -f docker/$ROCM_RUNTIME_OVERRIDE_FILE"
+  [[ "$COMPOSE_MODE" == "local" ]] && would_start+=" -f docker/$LOCAL_IMAGES_OVERRIDE_FILE"
   installer_compose_env_args
   log "Would start: $would_start ${COMPOSE_ENV_ARGS[*]} up -d"
   exit 0
 fi
 
-[[ "$OS" == "macos" && "$ARCH" == "arm64" && "$COMPOSE_MODE" != "local" ]] && export DOCKER_DEFAULT_PLATFORM=linux/amd64
+[[ "$OS" == "macos" && "$ARCH" == "arm64" && "$COMPOSE_MODE" != "local" ]] && export DOCKER_DEFAULT_PLATFORM=linux/amd64 GA_POSTGRES_PLATFORM=linux/arm64
 
 # Ensure shell scripts have LF endings for Linux containers.
 find "$DOCKER_DIR/build" -name '*.sh' -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 
 cd "$DOCKER_DIR"
-installer_set_local_image_env
 installer_compose_args
 installer_compose_env_args
 if [[ -f "$HOST_MOUNT_OVERRIDE_FILE" ]]; then
@@ -1068,6 +1085,7 @@ if [[ -f "$VOICE_PACK_OVERRIDE_FILE" ]]; then
     warn "Ignoring invalid voice pack override docker/$VOICE_PACK_OVERRIDE_FILE."
   fi
 fi
+installer_sync_local_images_override
 installer_start_stack
 cd "$ROOT_DIR"
 

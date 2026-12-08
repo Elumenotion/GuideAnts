@@ -1,4 +1,5 @@
 using System.Data;
+using GuideAntsApi.Database;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using Microsoft.EntityFrameworkCore;
@@ -82,8 +83,8 @@ public interface IAdminUserService
 
 public sealed class AdminUserService : IAdminUserService
 {
-    private const string AdminMutationLockSql =
-        "EXEC sp_getapplock @Resource = N'GuideAnts.Auth.AdminUsers', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;";
+    internal const string AdminMutationLockResource = "GuideAnts.Auth.AdminUsers";
+    internal static readonly TimeSpan AdminMutationLockTimeout = TimeSpan.FromSeconds(10);
 
     private readonly ApplicationDbContext _db;
     private readonly IUserPasswordHasher _passwordHasher;
@@ -352,21 +353,37 @@ public sealed class AdminUserService : IAdminUserService
         var executionStrategy = _db.Database.CreateExecutionStrategy();
         return await executionStrategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await _db.Database
-                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
-                .ConfigureAwait(false);
-
-            await _db.Database.ExecuteSqlRawAsync(AdminMutationLockSql, cancellationToken).ConfigureAwait(false);
-
-            var result = await mutation(DateTime.UtcNow).ConfigureAwait(false);
-            if (!result.IsSuccess)
+            try
             {
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                await using var transaction = await _db.Database
+                    .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+                    .ConfigureAwait(false);
+
+                await DatabaseAppLock.AcquireTransactionLockAsync(
+                        _db.Database, AdminMutationLockResource, AdminMutationLockTimeout, cancellationToken)
+                    .ConfigureAwait(false);
+
+                var result = await mutation(DateTime.UtcNow).ConfigureAwait(false);
+                if (!result.IsSuccess)
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return result;
+                }
+
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return result;
             }
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return result;
+            catch (Exception) when (_db.Database.IsNpgsql())
+            {
+                // Postgres only. The execution strategy reruns the mutation after any transient Npgsql error: a
+                // serialization failure (40001: a mutation that waited for the lock read a snapshot from before the
+                // other mutation committed), a deadlock, a lock timeout or a broken connection, at SaveChanges or at
+                // the commit. Clear the tracker first, or the retry would read back this attempt's modified entities
+                // instead of the committed rows, and could report success with nothing saved. A non-transient error
+                // isn't retried and fails the request either way.
+                _db.ChangeTracker.Clear();
+                throw;
+            }
         }).ConfigureAwait(false);
     }
 

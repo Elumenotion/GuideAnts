@@ -110,6 +110,19 @@ The installer builds a custom stack from compose fragments. You choose:
 
 After first install, `DB_LAYOUT` is fixed and is not prompted or changed on rerun/`--reconfigure`.
 
+**Postgres instead of SQL Server:** `./guideants.sh --db postgres` (or `GA_DB_PROVIDER=postgres`) uses
+`compose/postgres-separate.yml` in place of the SQL Server layout: `guideants-webapi-ui-slim` plus a
+`guideants-postgres` container (`pgvector/pgvector:pg19-trixie`, volume `postgres_data`). The layout prompt is
+skipped. The choice is saved as `DB_PROVIDER` in `.installer_state.env`, so later runs and the stop scripts use it;
+pass `--db sqlserver` to go back. Each provider has its own database, so switching starts on an empty one and
+nothing is migrated. Optional env: `GA_POSTGRES_IMAGE`, `GA_POSTGRES_PASSWORD`. The password goes into the
+connection string unquoted, so it must not contain `;`, `=` or quotes.
+
+To switch, stop the current stack first (`./stop_guideants.sh` or `stop_guideants.cmd`), then run
+`./guideants.sh --db postgres`. To go back, stop again and run `./guideants.sh --db sqlserver`. The SQL Server
+volumes (`mssql_*`, or `guideants_slim_runtime_state` for the bundled layout) and `postgres_data` are left as they
+are, so the other provider's data is still there when you switch back.
+
 ### AI backend
 
 | Backend | Approx. size | What you get |
@@ -256,7 +269,8 @@ Use `--doctor` to run all checks read-only and print the exact
 |------|--------------|
 | `--doctor` | Run all checks, change nothing. Prints the compose command that would be used. |
 | `--backend <none\|cpu\|cuda13\|rocm\|slim\|vulkan>` | Skip the interactive AI backend prompt. |
-| `--compose <ghcr\|local>` | Use GHCR pre-built images (default) or local build images. |
+| `--compose <ghcr\|local>` | Use GHCR pre-built images (default) or your local builds. Local mode writes docker/docker-compose.local-images.generated.yml; it stops if the API or AI image isn't built and falls back to published images for SearXNG, PlantUML and SQL Server. |
+| `--db <sqlserver\|postgres>` | Database provider. Default: the saved one, else `sqlserver` (env `GA_DB_PROVIDER`). |
 | `--mount /path/to/folder` | Mount a host folder into a project on startup (requires browser login). |
 | `--unmount` | Interactively remove a host folder mount (requires browser login). |
 | `--reconfigure` | Re-prompt AI backend and optionals only. `DB_LAYOUT` remains fixed from first install. |
@@ -344,6 +358,7 @@ stop_guideants.cmd
 ```
 
 Reads saved `COMPOSE_FILES` from `.installer_state.env` and runs `docker compose down`.
+`--db sqlserver|postgres` (or `GA_DB_PROVIDER`) overrides the saved database provider.
 
 ## Services
 
@@ -352,7 +367,8 @@ Containers are included only when selected:
 | Container | When included |
 |-----------|----------------|
 | `guideants-webapi-ui` | Always (bundled or slim image depending on DB layout) |
-| `mssql-express` | `DB_LAYOUT=separate` |
+| `mssql-express` | `DB_LAYOUT=separate` (and `DB_PROVIDER=sqlserver`) |
+| `guideants-postgres` | `DB_PROVIDER=postgres` (`--db postgres`) |
 | `guideants-ai` | `AI_BACKEND` is not `none` |
 | `docling-serve` | DocLing optional selected |
 | `documentserver` | DocumentServer optional selected |
@@ -397,6 +413,7 @@ installer/
     │   ├── base.yml
     │   ├── core-bundled.yml
     │   ├── core-separate.yml
+    │   ├── postgres-separate.yml   # --db postgres (in place of core-*.yml)
     │   ├── ai-*.yml
     │   └── *.yml                   # optional service fragments
     ├── docker-compose.ghcr-*.yml   # Legacy monolith compose (compatibility)

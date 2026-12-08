@@ -1,5 +1,6 @@
 using GuideAntsApi.Configuration;
 using GuideAntsApi.Database;
+using GuideAntsApi.DataModel.Database;
 using GuideAntsApi.Services.Migrations;
 using GuideAntsApi.Services.Mcp;
 using GuideAntsApi.Endpoints;
@@ -183,8 +184,17 @@ public class Program
                 });
             });
             var dbInitLogger = dbInitLoggerFactory.CreateLogger("Database");
-            SqlServerDatabaseInitializer.EnsureCatalogAndMigrate(defaultConnectionString, dbInitLogger);
-            LogPhase("EnsureCatalogAndMigrate");
+            var databaseProvider = DatabaseProviderSettings.Parse(bootstrapConfiguration[DatabaseProviderSettings.ConfigurationKey]);
+            if (databaseProvider == DatabaseProvider.Postgres)
+            {
+                PostgresDatabaseInitializer.EnsureDatabaseAndMigrate(defaultConnectionString, dbInitLogger);
+                LogPhase("EnsureDatabaseAndMigrate");
+            }
+            else
+            {
+                SqlServerDatabaseInitializer.EnsureCatalogAndMigrate(defaultConnectionString, dbInitLogger);
+                LogPhase("EnsureCatalogAndMigrate");
+            }
         }
 
         // Add DB-backed settings after schema exists so Build() and later config reads can load this provider safely.
@@ -192,6 +202,7 @@ public class Program
         {
             ((IConfigurationBuilder)builder.Configuration).Add(new ApplicationSettingsConfigurationSource(
                 defaultConnectionString,
+                DatabaseProviderSettings.Parse(bootstrapConfiguration[DatabaseProviderSettings.ConfigurationKey]),
                 new SettingsSectionRegistry(),
                 builder.Environment.ContentRootPath,
                 settingsSecrets));
@@ -531,7 +542,8 @@ public class Program
         });
 
         var logger = loggerFactory.CreateLogger<NamedStorageMigrationRunner>();
-        var runner = new NamedStorageMigrationRunner(connectionString, storageRoot, logger);
+        var provider = DatabaseProviderSettings.Parse(builder.Configuration[DatabaseProviderSettings.ConfigurationKey]);
+        var runner = new NamedStorageMigrationRunner(provider, connectionString, storageRoot, logger);
         var apply = args.Contains(NamedStorageMigrationApplySwitch, StringComparer.OrdinalIgnoreCase);
         runner.RunAsync(apply).GetAwaiter().GetResult();
     }
@@ -571,7 +583,8 @@ public class Program
         });
 
         var logger = loggerFactory.CreateLogger<AsciiSlugNormalizationRunner>();
-        var runner = new AsciiSlugNormalizationRunner(connectionString, storageRoot, logger);
+        var provider = DatabaseProviderSettings.Parse(builder.Configuration[DatabaseProviderSettings.ConfigurationKey]);
+        var runner = new AsciiSlugNormalizationRunner(provider, connectionString, storageRoot, logger);
         var apply = args.Contains(NamedStorageMigrationApplySwitch, StringComparer.OrdinalIgnoreCase);
         runner.RunAsync(apply).GetAwaiter().GetResult();
     }

@@ -17,6 +17,7 @@ Flags:
   --doctor                 Run checks only; change nothing.
   --backend <none|cpu|cuda13|rocm|slim|vulkan>   Skip the AI backend prompt.
   --compose <ghcr|local>   Use GHCR images (default) or local build images.
+  --db <sqlserver|postgres>  Database (default: the saved one, else sqlserver; env GA_DB_PROVIDER).
   --mount <path>           Mount a host folder into a project (requires prior login).
   --unmount                Interactively remove a host folder mount (requires prior login).
   --reconfigure            Re-prompt AI backend and optionals (DB layout stays fixed after first install).
@@ -32,6 +33,7 @@ $script:ScriptDir = $PSScriptRoot
 $script:RootDir = Split-Path -Parent $script:ScriptDir
 . (Join-Path $script:ScriptDir 'rocm-probe.ps1')
 . (Join-Path $script:ScriptDir 'installer-wizard.ps1')
+. (Join-Path $script:ScriptDir 'local-images.ps1')
 $script:InstallerLogFn = ${function:Write-Log}
 $script:InstallerWarnFn = ${function:Write-WarnLog}
 $script:InstallerDockerInvokeFn = ${function:Invoke-External}
@@ -50,17 +52,20 @@ $script:ApiBase = 'http://localhost:5107'
 $script:HostMountOverrideFile = 'docker-compose.host-mounts.generated.yml'
 $script:RocmRuntimeOverrideFile = 'docker-compose.rocm-runtime.generated.yml'
 $script:VoicePackOverrideFile = 'docker-compose.voice-pack.local.yml'
+$script:LocalImagesOverrideFile = 'docker-compose.local-images.generated.yml'
 $script:DockerDirectory = 'docker'
 
 $script:Mode = 'install'
 $script:BackendOverride = ''
 $script:ComposeMode = 'ghcr'
+$script:DbProviderOverride = if ([string]::IsNullOrWhiteSpace($env:GA_DB_PROVIDER)) { '' } else { [string]$env:GA_DB_PROVIDER }
 $script:AssumeYes = $false
 $script:Reconfigure = $false
 $script:InstallRocmWsl = $false
 $script:MountPath = ''
 $script:Unmount = $false
 $script:SelectedDbLayout = 'bundled'
+$script:SelectedDbProvider = 'sqlserver'
 $script:SelectedAiBackend = 'slim'
 $script:SelectedComponents = @()
 $script:SelectedComposeFragments = @()
@@ -117,6 +122,7 @@ Flags:
   --doctor                 Run checks only; change nothing.
   --backend <none|cpu|cuda13|rocm|slim|vulkan>   Skip the AI backend prompt.
   --compose <ghcr|local>   Use GHCR images (default) or local build images.
+  --db <sqlserver|postgres>  Database (default: the saved one, else sqlserver; env GA_DB_PROVIDER).
   --mount <path>           Mount a host folder into a project (requires prior login).
   --unmount                Interactively remove a host folder mount (requires prior login).
   --reconfigure            Re-prompt AI backend and optionals (DB layout stays fixed after first install).
@@ -204,6 +210,11 @@ function Parse-Arguments {
                 $script:ComposeMode = [string]$rawArgs[$i + 1]
                 $i++
             }
+            '--db' {
+                if ($i + 1 -ge $rawArgs.Count) { Stop-WithError 'Missing value for --db' }
+                $script:DbProviderOverride = [string]$rawArgs[$i + 1]
+                $i++
+            }
             '--mount' {
                 if ($i + 1 -ge $rawArgs.Count) { Stop-WithError 'Missing value for --mount' }
                 $script:MountPath = [string]$rawArgs[$i + 1]
@@ -230,6 +241,11 @@ function Parse-Arguments {
 
     if ($script:ComposeMode -notin @('ghcr', 'local')) {
         Stop-WithError '--compose must be ghcr or local'
+    }
+
+    $script:DbProviderOverride = $script:DbProviderOverride.ToLowerInvariant()
+    if ($script:DbProviderOverride -ne '' -and $script:DbProviderOverride -notin @('sqlserver', 'postgres')) {
+        Stop-WithError '--db (or GA_DB_PROVIDER) must be sqlserver or postgres'
     }
 }
 
@@ -821,6 +837,11 @@ function Build-ComposeArgs {
     $args = Add-ComposeOverrideIfValid -ComposeArgs $args -OverrideFile $script:HostMountOverrideFile
     $args = Add-ComposeOverrideIfValid -ComposeArgs $args -OverrideFile $script:RocmRuntimeOverrideFile
     $args = Add-ComposeOverrideIfValid -ComposeArgs $args -OverrideFile $script:VoicePackOverrideFile
+    if ($script:ComposeMode -eq 'local') {
+        # Appended last: the checks above run `compose config` on the args so far, and the generated file may not exist yet (doctor).
+        # Assert-InstallerLocalImagesOverride validates it strictly once written.
+        $args = @($args + @('-f', (Join-Path $script:DockerDir $script:LocalImagesOverrideFile)))
+    }
     return $args
 }
 
@@ -1401,7 +1422,8 @@ function Save-State {
         -Components $script:SelectedComponents `
         -ComposeFiles $script:SelectedComposeFragments `
         -ComposeMode $script:ComposeMode `
-        -StartCommand 'guideants.cmd'
+        -StartCommand 'guideants.cmd' `
+        -DbProvider $script:SelectedDbProvider
 }
 
 function Ensure-ShellScriptsUseLf {
@@ -1466,21 +1488,29 @@ function Fix-CrlfContainers {
 function Start-GuideAntsStack {
     if ($script:OsName -eq 'macos' -and $script:Arch -eq 'arm64' -and $script:ComposeMode -ne 'local') {
         $env:DOCKER_DEFAULT_PLATFORM = 'linux/amd64'
+        $env:GA_POSTGRES_PLATFORM = 'linux/arm64'
     }
 
     Ensure-ShellScriptsUseLf
-    Set-InstallerLocalImageEnv -ComposeMode $script:ComposeMode
+    $null = Sync-InstallerLocalImagesOverride `
+        -ComposeMode $script:ComposeMode `
+        -DockerDir $script:DockerDir `
+        -FileName $script:LocalImagesOverrideFile `
+        -DbKey (Get-InstallerDbKey -DbLayout $script:SelectedDbLayout -DbProvider $script:SelectedDbProvider) `
+        -AiBackend $script:SelectedAiBackend `
+        -Components $script:SelectedComponents `
+        -EnvFile $script:EnvFile
     $script:ComposeArgs = @(Build-ComposeArgs)
+    if ($script:ComposeMode -eq 'local') {
+        Assert-InstallerLocalImagesOverride -ComposeArgs $script:ComposeArgs -EnvFile $script:EnvFile -FileName $script:LocalImagesOverrideFile
+    }
 
     Push-Location $script:DockerDir
     try {
-        if ($script:ComposeMode -eq 'local') {
-            Write-Log 'Local compose mode — pulling only images missing locally.'
-        }
         Invoke-InstallerStartStack `
             -ComposeArgs $script:ComposeArgs `
             -EnvFile $script:EnvFile `
-            -DbLayout $script:SelectedDbLayout `
+            -DbLayout (Get-InstallerDbKey -DbLayout $script:SelectedDbLayout -DbProvider $script:SelectedDbProvider) `
             -AiBackend $script:SelectedAiBackend `
             -Components $script:SelectedComponents `
             -ComposeMode $script:ComposeMode `
@@ -1514,10 +1544,16 @@ function Invoke-Main {
     Invoke-InstallerWizard `
         -StateFile $script:StateFile `
         -Reconfigure:$script:Reconfigure `
+        -DbProviderOverride $script:DbProviderOverride `
         -AiBackendOverride $aiOverride `
         -AssumeYes:$script:AssumeYes
 
-    Write-Log "DB layout: $($script:SelectedDbLayout)   AI: $($script:SelectedAiBackend)   Optionals: $($script:SelectedComponents -join ', ')"
+    if ($script:SelectedDbProvider -eq 'postgres') {
+        Write-Log "Database: Postgres   AI: $($script:SelectedAiBackend)   Optionals: $($script:SelectedComponents -join ', ')"
+    }
+    else {
+        Write-Log "DB layout: $($script:SelectedDbLayout)   AI: $($script:SelectedAiBackend)   Optionals: $($script:SelectedComponents -join ', ')"
+    }
     Write-Log "Compose fragments: $($script:SelectedComposeFragments -join ', ')"
 
     Select-VulkanRuntime
@@ -1527,6 +1563,13 @@ function Invoke-Main {
     Detect-PriorInstall
 
     if ($script:Mode -eq 'doctor') {
+        if ($script:ComposeMode -eq 'local') {
+            $null = Resolve-InstallerLocalImages `
+                -DbKey (Get-InstallerDbKey -DbLayout $script:SelectedDbLayout -DbProvider $script:SelectedDbProvider) `
+                -AiBackend $script:SelectedAiBackend `
+                -Components $script:SelectedComponents `
+                -EnvFile $script:EnvFile
+        }
         Write-HRule
         Write-Log 'Doctor mode complete. No changes were made.'
         $wouldArgs = @(Build-ComposeArgs)

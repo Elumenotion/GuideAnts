@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using GuideAntsApi.DataModel.Database;
 using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.DataModel
@@ -10,11 +11,7 @@ namespace GuideAntsApi.DataModel
             var builder = new DbContextOptionsBuilder<ApplicationDbContext>();
             var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings:DefaultConnection")
                 ?? throw new Exception("Connection string 'ConnectionStrings:DefaultConnection' not found in environment.");
-            builder.UseSqlServer(connectionString, sql =>
-            {
-                sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null);
-                sql.CommandTimeout(60);
-            });
+            ApplicationDbContextOptions.Configure(builder, DatabaseProviderSettings.FromEnvironment(), connectionString, new DbProviderTuning(60, false, false));
             return new ApplicationDbContext(builder.Options);
         }
 
@@ -346,7 +343,7 @@ namespace GuideAntsApi.DataModel
 
             modelBuilder.Entity<ConversationTurn>()
                 .HasIndex(t => new { t.NotebookConversationId, t.TurnIndex })
-                .IncludeProperties(t => t.AssistantName);
+                .SqlServerIncludeProperties(t => t.AssistantName);
 
             // Configure default values for ConversationTurn columns
             modelBuilder.Entity<ConversationTurn>()
@@ -371,7 +368,7 @@ namespace GuideAntsApi.DataModel
             // Index for efficient polling by observers
             modelBuilder.Entity<ConversationTurn>()
                 .HasIndex(t => new { t.NotebookConversationId, t.LastUpdated })
-                .IncludeProperties(t => new { t.Status, t.TurnIndex });
+                .SqlServerIncludeProperties(t => new { t.Status, t.TurnIndex });
 
             // Check constraint for valid status values
             modelBuilder.Entity<ConversationTurn>()
@@ -438,19 +435,19 @@ namespace GuideAntsApi.DataModel
             {
                 // Covering index recommended by Azure for queries filtering by Created and selecting ProjectId and cost/charge columns
                 b.HasIndex(x => x.Created)
-                    .IncludeProperties(x => new { x.ProjectId, x.CostUsd, x.MarkupPercent, x.ChargeUsd });
+                    .SqlServerIncludeProperties(x => new { x.ProjectId, x.CostUsd, x.MarkupPercent, x.ChargeUsd });
 
                 // For published guide cost limit checks: filter by NotebookId + Created range and sum ChargeUsd.
                 // UsageEvent.NotebookId is nullable, but limit checks use NotebookId != null.
                 b.HasIndex(x => new { x.NotebookId, x.Created })
-                    .IncludeProperties(x => new { x.ChargeUsd })
+                    .SqlServerIncludeProperties(x => new { x.ChargeUsd })
                     .HasDatabaseName("IX_UsageEvents_NotebookId_Created_ForCostLimits");
 
                 // Covering index for guide usage report consolidated query:
                 // Filters: AssistantId, ProjectId, AgentInvocationId, Created
                 // Selects: Category, Operation, ConversationId, ValueInput, ValueCachedInput, ValueReasoning, ValueOutput, ChargeUsd
                 b.HasIndex(x => new { x.AssistantId, x.ProjectId, x.AgentInvocationId, x.Created })
-                    .IncludeProperties(x => new { 
+                    .SqlServerIncludeProperties(x => new { 
                         x.Category, x.Operation, x.ConversationId, 
                         x.ValueInput, x.ValueCachedInput, x.ValueReasoning, x.ValueOutput, x.ChargeUsd 
                     })
@@ -458,7 +455,7 @@ namespace GuideAntsApi.DataModel
 
                 // Covering index for crew totals by invoking guide (no joins)
                 b.HasIndex(x => new { x.InvokingAssistantId, x.ProjectId, x.Created })
-                    .IncludeProperties(x => new {
+                    .SqlServerIncludeProperties(x => new {
                         x.Category, x.Operation, x.ConversationId,
                         x.ValueInput, x.ValueCachedInput, x.ValueReasoning, x.ValueOutput, x.ChargeUsd
                     })
@@ -466,7 +463,7 @@ namespace GuideAntsApi.DataModel
 
                 // Covering index for crew usage queries (by AgentInvocationId)
                 b.HasIndex(x => x.AgentInvocationId)
-                    .IncludeProperties(x => new {
+                    .SqlServerIncludeProperties(x => new {
                         x.Created, x.Category, x.ConversationId,
                         x.ValueInput, x.ValueCachedInput, x.ValueReasoning, x.ValueOutput, x.ChargeUsd
                     })
@@ -475,7 +472,7 @@ namespace GuideAntsApi.DataModel
                 // Covering index for project details "last activity per notebook" aggregation:
                 // WHERE ProjectId = X AND NotebookId IS NOT NULL GROUP BY NotebookId SELECT MAX(Created)
                 b.HasIndex(x => new { x.ProjectId, x.NotebookId })
-                    .IncludeProperties(x => new { x.Created })
+                    .SqlServerIncludeProperties(x => new { x.Created })
                     .HasDatabaseName("IX_UsageEvents_ProjectId_NotebookId_ForLastActivity");
 
                 // NotebookConversationMessageId is intentionally NOT a FK constraint.
@@ -1314,6 +1311,8 @@ namespace GuideAntsApi.DataModel
                     .HasFilter("[Status] IN (0, 1, 2)")
                     .HasDatabaseName("IX_HostFolderMountLinks_NotebookId_LinkRelativePath_ActiveUnique");
             });
+
+            if (Database.IsNpgsql()) PostgresModelAdapter.Apply(modelBuilder);
         }
 
         /// <summary>
@@ -1387,11 +1386,14 @@ namespace GuideAntsApi.DataModel
         ///   SaveChanges throws so the offending write site is fixed.
         /// - DateTimeKind.Unspecified is the shape values arrive in from EF reads and
         ///   JSON parsing; by convention it is a UTC instant and is marked Kind = Utc.
+        /// - On Postgres, values are also cut to whole microseconds (timestamptz keeps no
+        ///   more; datetime2(7) keeps 100 ns), so the tracked value equals the stored one.
         /// Added entities are scanned fully; Modified entities only for the properties
         /// that actually changed (unrelated stored values are never touched).
         /// </summary>
         private void EnforceUtcOnDateTimeProperties()
         {
+            var truncateToMicroseconds = StoresWholeMicroseconds;
             foreach (var entry in ChangeTracker.Entries())
             {
                 if (entry.State is not (EntityState.Added or EntityState.Modified))
@@ -1405,23 +1407,23 @@ namespace GuideAntsApi.DataModel
                     if (property.Metadata.ClrType == typeof(DateTime))
                     {
                         var value = (DateTime)property.CurrentValue!;
-                        property.CurrentValue = NormalizeDateTimeToUtc(property.Metadata.Name, value);
+                        property.CurrentValue = NormalizeDateTimeToUtc(property.Metadata.Name, value, truncateToMicroseconds);
                     }
                     else if (property.Metadata.ClrType == typeof(DateTime?))
                     {
                         var value = (DateTime?)property.CurrentValue;
                         if (value is not null)
                         {
-                            property.CurrentValue = NormalizeDateTimeToUtc(property.Metadata.Name, value.Value);
+                            property.CurrentValue = NormalizeDateTimeToUtc(property.Metadata.Name, value.Value, truncateToMicroseconds);
                         }
                     }
                 }
             }
         }
 
-        private static DateTime NormalizeDateTimeToUtc(string propertyName, DateTime value)
+        private static DateTime NormalizeDateTimeToUtc(string propertyName, DateTime value, bool truncateToMicroseconds)
         {
-            return value.Kind switch
+            var utc = value.Kind switch
             {
                 DateTimeKind.Utc => value,
                 DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
@@ -1429,7 +1431,19 @@ namespace GuideAntsApi.DataModel
                     $"Local DateTime '{value:o}' (Kind=Local) in property '{propertyName}': the API stores UTC instants only. " +
                     "Use DateTime.UtcNow (or convert to UTC explicitly) before saving.")
             };
+            return truncateToMicroseconds ? PostgresModelAdapter.TruncateToMicroseconds(utc) : utc;
         }
+
+        /// <summary>
+        /// True on Postgres, whose timestamptz keeps whole microseconds; SQL Server's datetime2(7) keeps 100 ns ticks.
+        /// </summary>
+        private bool StoresWholeMicroseconds => _storesWholeMicroseconds ??= Database.IsNpgsql();
+
+        private bool? _storesWholeMicroseconds;
+
+        /// <summary>A DateTime as the database stores it (see <see cref="StoresWholeMicroseconds"/>).</summary>
+        private DateTime AtStoredPrecision(DateTime value)
+            => StoresWholeMicroseconds ? PostgresModelAdapter.TruncateToMicroseconds(value) : value;
 
         /// <summary>
         /// Enforces the UTC-at-rest invariant (see <see cref="EnforceUtcOnDateTimeProperties"/>)
@@ -1533,8 +1547,10 @@ namespace GuideAntsApi.DataModel
                         var allHigherSequence = existingHigherSequence.Concat(newHigherSequence).ToList();
                         var minHigherSequenceTimestamp = allHigherSequence.Min(m => m.Created);
 
-                        // If the new message has a newer timestamp than the minimum of higher-sequence messages, it's invalid
-                        if (newMsg.Created > minHigherSequenceTimestamp)
+                        // If the new message has a newer timestamp than the minimum of higher-sequence messages, it's invalid.
+                        // Compared as stored: on Postgres a stored value has lost its sub-microsecond ticks, and so will
+                        // this message's (EnforceUtcOnDateTimeProperties runs after this check).
+                        if (AtStoredPrecision(newMsg.Created) > AtStoredPrecision(minHigherSequenceTimestamp))
                         {
                             throw new InvalidOperationException(
                                 $"Cannot create message with TurnIndex={turnIndex}, MessageSequence={newMsg.MessageSequence}, " +
