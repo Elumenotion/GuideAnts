@@ -40,5 +40,4 @@ public record HostMountListingDto(
     bool Truncated);
 
 public record RenameItemDto(string SourcePath, string NewName);
-public record MoveItemDto(string SourcePath, string DestinationPath);
 public record NotebookCreateFolderDto(string Path);
