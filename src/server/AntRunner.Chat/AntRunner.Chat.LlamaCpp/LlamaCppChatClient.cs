@@ -109,6 +109,7 @@ public sealed class LlamaCppChatClient : IChatCompletionClient
             .ConfigureAwait(false);
 
         var accumulator = new StreamingAccumulator(_assistantOutputStripRules);
+        var sawDoneSentinel = false;
         try
         {
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -135,6 +136,7 @@ public sealed class LlamaCppChatClient : IChatCompletionClient
                 var payload = rawLine[5..].Trim();
                 if (string.Equals(payload, "[DONE]", StringComparison.Ordinal))
                 {
+                    sawDoneSentinel = true;
                     break;
                 }
 
@@ -161,6 +163,37 @@ public sealed class LlamaCppChatClient : IChatCompletionClient
                 upstreamDetail: ex.Message,
                 partialResponse: accumulator.ToResponse(),
                 innerException: ex);
+        }
+
+        // EOF without the terminal data: [DONE] sentinel and without any real finish_reason is a
+        // dropped runtime connection, not a completed answer: llama-server cancels an in-flight task
+        // when its client read fails (log pair "http client error: Failed to read connection" /
+        // "cancel task") and then closes the proxied stream cleanly. ToResponse() would otherwise
+        // invent finish_reason "stop" and the round loop would silently accept a truncated reply
+        // as the model's final answer. Classify like the mid-stream IOException arm above, and open
+        // the recovery circuit the same way the inference deadline does: the abort is proven runtime
+        // damage, so the alias must fail fast while forceful recovery owns it.
+        if (!sawDoneSentinel && !accumulator.SawTerminalFinishReason)
+        {
+            accumulator.FlushPendingAssistantText(onChunk);
+
+            var routerModelId = string.IsNullOrWhiteSpace(_deploymentId)
+                ? "(unknown)"
+                : _deploymentId;
+
+            _logger.LogError(
+                "llama.cpp stream closed without a terminal event. RouterModelId={RouterModelId} {DiagnosticInfo}",
+                LogValueSanitizer.Sanitize(routerModelId),
+                LogValueSanitizer.Sanitize(diagnosticInfo));
+
+            _ = _timeoutObserver.RequestRecoveryAsync(routerModelId, _config.TimeoutSeconds);
+
+            throw new LlamaRuntimeCrashedException(
+                LlamaRuntimeCrashReason.Crashed,
+                "The local model ended the response stream before finishing. The runtime likely dropped the request and must be restarted.",
+                response.StatusCode,
+                upstreamDetail: "SSE stream closed at EOF without finish_reason or [DONE]",
+                partialResponse: accumulator.ToResponse());
         }
 
         accumulator.FlushPendingAssistantText(onChunk);
@@ -1252,6 +1285,9 @@ public sealed class LlamaCppChatClient : IChatCompletionClient
         private string? _finishReason;
         private int _assistantFilteredLength;
         private int _thinkingFilteredLength;
+
+        /// <summary>True once a chunk carried a real terminal finish_reason (stop / length / tool_calls / ...).</summary>
+        public bool SawTerminalFinishReason => _finishReason is not null;
 
         public StreamingAccumulator(IReadOnlyList<OutputStripRule> assistantOutputStripRules)
         {

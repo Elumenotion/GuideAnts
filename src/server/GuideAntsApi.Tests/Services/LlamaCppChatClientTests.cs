@@ -901,6 +901,75 @@ public sealed class LlamaCppChatClientTests
     }
 
     [TestMethod]
+    public async Task StreamCompletionAsync_StreamEndsAtEof_WithoutTerminalEvent_ClassifiesAsCrashed()
+    {
+        // llama-server cancels an in-flight task when its client read fails
+        // ("Failed to read connection" + "cancel task") and closes the proxied SSE stream at
+        // EOF with no finish_reason and no [DONE]. That must NOT be accepted as a completed
+        // answer with the invented finish_reason "stop" - it is a dropped runtime connection.
+        const string sse = """
+            data: {"choices":[{"delta":{"role":"assistant","content":"Partial answer "}}]}
+
+            """;
+
+        var handler = new StaticResponseHandler(_ => SseResponse(sse));
+        var client = CreateClient(handler);
+        var chunks = new List<ChatCompletionChunk>();
+
+        var act = async () => await client.StreamCompletionAsync(BuildRequest(), chunk => chunks.Add(chunk));
+
+        var ex = await act.Should().ThrowAsync<LlamaRuntimeCrashedException>();
+        ex.Which.Reason.Should().Be(LlamaRuntimeCrashReason.Crashed);
+        ex.Which.PartialResponse.Should().NotBeNull(
+            "tokens already produced must ride the exception for partial-completion handling");
+        ex.Which.PartialResponse!.FirstChoice!.Message.GetText().Should().Contain("Partial answer");
+    }
+
+    [TestMethod]
+    public async Task StreamCompletionAsync_StreamEndsAtEof_WithoutTerminalEvent_OpensRecoveryCircuit()
+    {
+        // The EOF-without-terminal abort is proven runtime damage, so it must open the same
+        // recovery circuit the inference deadline uses: the alias fails fast while forceful
+        // recovery owns it, instead of every later request re-hitting a dead runtime.
+        const string sse = """
+            data: {"choices":[{"delta":{"role":"assistant","content":"Partial answer "}}]}
+
+            """;
+
+        var observer = new RecordingTimeoutObserver();
+        var handler = new StaticResponseHandler(_ => SseResponse(sse));
+        var client = CreateClient(handler, timeoutObserver: observer);
+
+        var act = async () => await client.StreamCompletionAsync(BuildRequest(), _ => { });
+
+        var ex = await act.Should().ThrowAsync<LlamaRuntimeCrashedException>();
+        ex.Which.Reason.Should().Be(LlamaRuntimeCrashReason.Crashed);
+        observer.RecoveryRequests.Should().ContainSingle();
+        observer.RecoveryRequests[0].RouterModelId.Should().Be("qwen3.5-27b");
+    }
+
+    [TestMethod]
+    public async Task StreamCompletionAsync_TerminalFinishReasonWithoutDoneSentinel_CompletesNormally()
+    {
+        // A stream that carried a real finish_reason is complete even if the [DONE] sentinel
+        // is missing; only a terminal-less EOF is the crash path.
+        const string sse = """
+            data: {"choices":[{"delta":{"role":"assistant","content":"Full answer"}}]}
+
+            data: {"choices":[{"finish_reason":"stop","delta":{}}]}
+
+            """;
+
+        var handler = new StaticResponseHandler(_ => SseResponse(sse));
+        var client = CreateClient(handler);
+
+        var response = await client.StreamCompletionAsync(BuildRequest(), _ => { });
+
+        response.FirstChoice!.FinishReason.Should().Be("stop");
+        response.FirstChoice.Message.GetText().Should().Be("Full answer");
+    }
+
+    [TestMethod]
     public async Task GetCompletionAsync_InternalDeadline_QueuesForcefulRecovery()
     {
         var observer = new RecordingTimeoutObserver();

@@ -13,7 +13,7 @@ public sealed class ThreadRunLastRoundUsageTests
     [TestMethod]
     public void FirstRound_RecordsLastRoundValues()
     {
-        var result = ThreadRun.MergeRoundUsage(null, Usage(1_000, 50), roundPromptChars: 4_000);
+        var result = RoundUsageAccumulator.MergeRoundUsage(null, Usage(1_000, 50), roundPromptChars: 4_000);
 
         result.LastRoundPromptTokens.Should().Be(1_000);
         result.LastRoundPromptChars.Should().Be(4_000);
@@ -22,8 +22,8 @@ public sealed class ThreadRunLastRoundUsageTests
     [TestMethod]
     public void LaterRound_OverwritesLastRound_ButStillSumsTotals()
     {
-        var first = ThreadRun.MergeRoundUsage(null, Usage(1_000, 50), 4_000);
-        var second = ThreadRun.MergeRoundUsage(first, Usage(1_200, 30), 4_900);
+        var first = RoundUsageAccumulator.MergeRoundUsage(null, Usage(1_000, 50), 4_000);
+        var second = RoundUsageAccumulator.MergeRoundUsage(first, Usage(1_200, 30), 4_900);
 
         second.LastRoundPromptTokens.Should().Be(1_200);
         second.LastRoundPromptChars.Should().Be(4_900);
@@ -34,8 +34,8 @@ public sealed class ThreadRunLastRoundUsageTests
     [TestMethod]
     public void RoundWithoutPromptTokens_KeepsPreviousLastRoundPair()
     {
-        var first = ThreadRun.MergeRoundUsage(null, Usage(1_000, 50), 4_000);
-        var second = ThreadRun.MergeRoundUsage(first, Usage(0, 30), 5_000);
+        var first = RoundUsageAccumulator.MergeRoundUsage(null, Usage(1_000, 50), 4_000);
+        var second = RoundUsageAccumulator.MergeRoundUsage(first, Usage(0, 30), 5_000);
 
         second.LastRoundPromptTokens.Should().Be(1_000);
         second.LastRoundPromptChars.Should().Be(4_000);
@@ -44,7 +44,7 @@ public sealed class ThreadRunLastRoundUsageTests
     [TestMethod]
     public void FirstRoundWithoutPromptTokens_LeavesLastRoundNull()
     {
-        var result = ThreadRun.MergeRoundUsage(null, Usage(0, 30), 5_000);
+        var result = RoundUsageAccumulator.MergeRoundUsage(null, Usage(0, 30), 5_000);
 
         result.LastRoundPromptTokens.Should().BeNull();
         result.LastRoundPromptChars.Should().BeNull();
@@ -53,7 +53,7 @@ public sealed class ThreadRunLastRoundUsageTests
     [TestMethod]
     public void RoundWithZeroChars_KeepsTokensButNoCharPair()
     {
-        var result = ThreadRun.MergeRoundUsage(null, Usage(1_000, 50), roundPromptChars: 0);
+        var result = RoundUsageAccumulator.MergeRoundUsage(null, Usage(1_000, 50), roundPromptChars: 0);
 
         result.LastRoundPromptTokens.Should().Be(1_000);
         result.LastRoundPromptChars.Should().BeNull();
@@ -63,7 +63,7 @@ public sealed class ThreadRunLastRoundUsageTests
     public void CopyLastRoundUsage_NoPair_LeavesUsageNull()
     {
         var output = new ChatRunOutput();
-        ThreadRun.CopyLastRoundUsage(new UsageResponse { PromptTokens = 5 }, output);
+        RoundUsageAccumulator.CopyLastRoundUsage(new UsageResponse { PromptTokens = 5 }, output);
         output.Usage.Should().BeNull();
     }
 
@@ -71,7 +71,7 @@ public sealed class ThreadRunLastRoundUsageTests
     public void CopyLastRoundUsage_WithPair_CopiesPairOnly()
     {
         var output = new ChatRunOutput { Usage = new UsageResponse { PromptTokens = 7, CompletionTokens = 3 } };
-        ThreadRun.CopyLastRoundUsage(
+        RoundUsageAccumulator.CopyLastRoundUsage(
             new UsageResponse { PromptTokens = 99, LastRoundPromptTokens = 10, LastRoundPromptChars = 40 }, output);
         output.Usage!.LastRoundPromptTokens.Should().Be(10);
         output.Usage.LastRoundPromptChars.Should().Be(40);

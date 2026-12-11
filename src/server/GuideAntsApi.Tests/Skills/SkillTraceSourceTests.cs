@@ -1,4 +1,3 @@
-using System.Reflection;
 using AntRunner.Chat;
 using AntRunner.ToolCalling.AssistantDefinitions;
 using FluentAssertions;
@@ -11,14 +10,9 @@ public sealed class SkillTraceSourceTests
     [TestMethod]
     public void ResolveToolTraceSource_TagsSkillsTools()
     {
-        var method = typeof(ThreadRun).GetMethod(
-            "ResolveToolTraceSource",
-            BindingFlags.Static | BindingFlags.NonPublic);
-
-        method.Should().NotBeNull();
-        method!.Invoke(null, ["skills_list"]).Should().Be("skills");
-        method.Invoke(null, ["skills_read"]).Should().Be("skills");
-        method.Invoke(null, ["WebSearch"]).Should().Be("guide");
+        ChatRunToolAdvertiser.ResolveToolTraceSource("skills_list").Should().Be("skills");
+        ChatRunToolAdvertiser.ResolveToolTraceSource("skills_read").Should().Be("skills");
+        ChatRunToolAdvertiser.ResolveToolTraceSource("WebSearch").Should().Be("guide");
     }
 
     [TestMethod]

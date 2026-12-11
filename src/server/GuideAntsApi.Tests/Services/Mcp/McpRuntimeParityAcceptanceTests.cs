@@ -45,21 +45,32 @@ public sealed class McpRuntimeParityAcceptanceTests
         """;
 
     [TestMethod]
-    public void ThreadRun_exposes_mcp_bridge_entrypoints_for_api_and_sandbox()
+    public void ToolExecutionPath_exposes_mcp_bridge_entrypoints_without_reflection()
     {
-        var threadRunType = typeof(AntRunner.Chat.ThreadRun);
-        var methods = threadRunType.GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+        // Step 3/4 rewrite (refactor plan v2, §6.1): the reflection entrypoints on ThreadRun
+        // are deleted; StaticToolBridgeResolver is the new bridge surface, the MCP dispatch
+        // arms live in ToolCallExecutor, and the bridge wiring reference lives in
+        // StaticToolBridgeResolver (its docs name the McpToolExecutionBridge contract).
+        var resolverType = typeof(AntRunner.Chat.StaticToolBridgeResolver);
+        var methods = resolverType.GetMethods()
             .Select(m => m.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        methods.Should().Contain("ExecuteMcpApiToolStaticAsync");
-        methods.Should().Contain("ExecuteMcpSandboxToolStaticAsync");
+        methods.Should().Contain("ExecuteMcpApiToolAsync");
+        methods.Should().Contain("ExecuteMcpSandboxToolAsync");
 
-        var source = ReadRepoFile("src", "server", "AntRunner.Chat", "AntRunner.Chat", "ThreadRun.cs");
-        source.Should().Contain("ActionType.McpApi");
-        source.Should().Contain("ActionType.McpSandbox");
-        source.Should().Contain("McpToolExecutionBridge");
-        source.Should().NotContain("client://mcp-bridge");
+        var executorSource = ReadRepoFile("src", "server", "AntRunner.Chat", "AntRunner.Chat", "ToolCallExecutor.cs");
+        executorSource.Should().Contain("ActionType.McpApi");
+        executorSource.Should().Contain("ActionType.McpSandbox");
+
+        // The wiring reference lives in the composition root: the adapter forwards to the
+        // public static McpToolExecutionBridge (plan v2 §4.10).
+        var adapterSource = ReadRepoFile("src", "server", "GuideAntsApi", "Services", "Mcp", "McpToolBridgeAdapter.cs");
+        adapterSource.Should().Contain("McpToolExecutionBridge");
+
+        var threadRunSource = ReadRepoFile("src", "server", "AntRunner.Chat", "AntRunner.Chat", "ThreadRun.cs");
+        threadRunSource.Should().NotContain("Type.GetType");
+        threadRunSource.Should().NotContain("client://mcp-bridge");
     }
 
     [TestMethod]
