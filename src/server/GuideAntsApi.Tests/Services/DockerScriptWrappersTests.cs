@@ -20,7 +20,7 @@ public sealed class DockerScriptWrappersTests
         result!.ExitCode.Should().Be(1);
         result.StandardOutput.Should().BeEmpty();
         result.StandardError.Should().StartWith("ERROR:");
-        result.StandardError.Should().Contain("Nothing was executed");
+        result.StandardError.Should().Contain("Call this tool again");
     }
 
     [TestMethod]
