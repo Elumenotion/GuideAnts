@@ -102,29 +102,6 @@ export const notebookFilesApi = {
     });
   },
 
-  // Rename file or folder
-  rename: async (projectId: string, notebookId: string, path: string, newName: string): Promise<void> => {
-    // Clear cache for the old path before renaming
-    const oldCacheKey = `${notebookId}:${path}`;
-    deleteCachedFile(projectId, oldCacheKey).catch(() => {/*noop*/});
-    
-    return callNotebookApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files/rename`, {
-      method: 'PATCH',
-      body: JSON.stringify({ path, newName }),
-    });
-  },
-
-  // Move file or folder
-  move: async (projectId: string, notebookId: string, path: string, destFolderPath: string): Promise<void> => {
-    // Clear cache for the old path before moving
-    const oldCacheKey = `${notebookId}:${path}`;
-    deleteCachedFile(projectId, oldCacheKey).catch(() => {/*noop*/});
-    
-    return callNotebookApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files/move`, {
-      method: 'PATCH',
-      body: JSON.stringify({ path, destFolderPath }),
-    });
-  },
 
   // Delete file or folder
   delete: async (projectId: string, notebookId: string, path: string): Promise<void> => {

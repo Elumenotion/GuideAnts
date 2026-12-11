@@ -386,7 +386,6 @@ describe('api.projects.notebooks file ops', () => {
     { name: 'getNotebookFolderTree', call: () => api.projects.notebooks.getNotebookFolderTree(projectId, notebookId), urlPart: `/notebooks/${notebookId}/files/tree` },
     { name: 'createNotebookFolder', call: () => api.projects.notebooks.createNotebookFolder(projectId, notebookId, '/docs'), urlPart: '/files/create-folder', method: 'POST' },
     { name: 'renameNotebookItem', call: () => api.projects.notebooks.renameNotebookItem(projectId, notebookId, '/a', 'b'), urlPart: '/files/rename', method: 'PATCH' },
-    { name: 'moveNotebookItem', call: () => api.projects.notebooks.moveNotebookItem(projectId, notebookId, '/a', '/b'), urlPart: '/files/move', method: 'PATCH' },
     { name: 'syncFiles', call: () => api.projects.notebooks.syncFiles(projectId, notebookId), urlPart: '/files/sync', method: 'POST' },
     { name: 'getNotebook', call: () => api.projects.notebooks.getNotebook(projectId, notebookId), urlPart: `/notebooks/${notebookId}` },
   ];

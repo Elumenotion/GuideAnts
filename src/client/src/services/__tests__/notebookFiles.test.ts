@@ -160,18 +160,6 @@ describe('notebookFilesApi', () => {
       );
     });
 
-    it('move clears cache for old path', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue(undefined),
-      });
-
-      await notebookFilesApi.move('project-1', 'notebook-1', 'old/path.txt', 'new-folder');
-
-      expect(mockedDeleteCached).toHaveBeenCalledWith('project-1', 'notebook-1:old/path.txt');
-    });
-
     it('copyFromProject clears cache for copied file', async () => {
       mockFetch.mockResolvedValue({
         ok: true,
@@ -517,19 +505,6 @@ describe('notebookFilesApi', () => {
       await notebookFilesApi.uploadFiles('project-1', 'notebook-1', files, 'folder', false);
 
       expect(mockedDeleteCached).toHaveBeenCalledWith('project-1', 'notebook-1:folder/test.txt');
-    });
-
-    it('should clear cache when renaming files', async () => {
-      const mockResponse = {
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue(undefined)
-      };
-      mockFetch.mockResolvedValue(mockResponse);
-
-      await notebookFilesApi.rename('project-1', 'notebook-1', 'old.txt', 'new.txt');
-
-      expect(mockedDeleteCached).toHaveBeenCalledWith('project-1', 'notebook-1:old.txt');
     });
 
     it('clearNotebookFileCache deletes specific cache key', async () => {

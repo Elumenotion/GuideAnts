@@ -1129,12 +1129,6 @@ export const api = {
                     method: 'DELETE',
                 }),
             
-            moveNotebookItem: (projectId: string, notebookId: string, sourcePath: string, destinationPath: string) =>
-                callApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files/move`, {
-                    method: 'PATCH',
-                    body: JSON.stringify({ sourcePath, destinationPath }),
-                }),
-            
             deleteNotebookFileById: (projectId: string, notebookId: string, fileId: string) =>
                 callApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files/${fileId}`, {
                     method: 'DELETE',
