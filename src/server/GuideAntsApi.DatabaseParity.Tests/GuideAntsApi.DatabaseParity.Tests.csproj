@@ -13,6 +13,7 @@
     <PackageReference Include="FluentAssertions" Version="8.8.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="MSTest" Version="3.10.4" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <PackageReference Include="Testcontainers.MsSql" Version="4.9.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.9.0" />
   </ItemGroup>

@@ -140,8 +140,6 @@ public static async Task<IResult> PostMessagesAsync(
         {
             var streamMessageId = $"msg_{Guid.NewGuid():N}";
             var streamState = new WireStreamAdapter.AnthropicMessagesStreamState();
-            var conversationId = streamHandle.ConversationId;
-            var createdConversation = streamHandle.CreatedConversation;
 
             return Results.Stream(async outputStream =>
             {
@@ -157,14 +155,6 @@ public static async Task<IResult> PostMessagesAsync(
                     await outputStream.WriteAsync(bytes, httpContext.RequestAborted);
                     await outputStream.FlushAsync(httpContext.RequestAborted);
                 }
-
-                if (createdConversation)
-                {
-                    await WireConversationExecutor.TryGenerateWireConversationTitleAsync(
-                        db,
-                        conversationId,
-                        httpContext.RequestAborted);
-                }
             }, contentType: "text/event-stream");
         }
 
@@ -173,14 +163,6 @@ public static async Task<IResult> PostMessagesAsync(
             db,
             streamHandle.ConversationId,
             httpContext.RequestAborted);
-
-        if (streamHandle.CreatedConversation)
-        {
-            await WireConversationExecutor.TryGenerateWireConversationTitleAsync(
-                db,
-                streamHandle.ConversationId,
-                httpContext.RequestAborted);
-        }
 
         if (!string.IsNullOrWhiteSpace(conversation.ErrorPayload))
         {

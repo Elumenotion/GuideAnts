@@ -10,7 +10,13 @@ namespace GuideAntsApi.Endpoints.PublishedWire;
 
 internal static class WireConversationExecutor
 {
-internal const string DefaultConversationTitle = "New Conversation";
+/// <summary>
+/// Published-API conversations are titled from the creation instant (UTC, "f" format), matching the
+/// convention already used by McpPublishedGuideInvokeService and PublishedGuidesEndpoints. A
+/// date-time title is never a default title, so no title-generation model call is ever triggered.
+/// </summary>
+internal static string CreateDefaultConversationTitle() =>
+    DateTime.UtcNow.ToString("f", System.Globalization.CultureInfo.InvariantCulture);
 
     internal sealed record WireConversationStreamHandle(
         Guid ConversationId,
@@ -42,7 +48,7 @@ internal static async Task<WireConversationStreamHandle> StartConversationStream
     var conversationId = existingConversationId ??
         (await publishedConversationService.CreateConversationAsync(
             context.NotebookId,
-            DefaultConversationTitle)).Id;
+            CreateDefaultConversationTitle())).Id;
     var request = new SendMessageRequest
     {
         Instructions = instructions,
@@ -101,13 +107,7 @@ internal static async Task<WireConversationResult> ExecuteConversationAsync(
         clientToolDefinitions,
         attachments);
 
-    var result = await CollectWireConversationResultAsync(streamHandle.Events, db, streamHandle.ConversationId, ct);
-    if (streamHandle.CreatedConversation)
-    {
-        await TryGenerateWireConversationTitleAsync(db, streamHandle.ConversationId, ct);
-    }
-
-    return result;
+    return await CollectWireConversationResultAsync(streamHandle.Events, db, streamHandle.ConversationId, ct);
 }
 
 internal static async Task<WireConversationResult> ResumeConversationAfterToolResultsAsync(
@@ -202,21 +202,6 @@ internal static async Task<WireConversationResult> CollectWireConversationResult
         ResponseId: responseId,
         AssistantMessageId: latestAssistantMessageId,
         ExternalToolCalls: externalToolCalls);
-}
-
-internal static async Task TryGenerateWireConversationTitleAsync(
-    ApplicationDbContext db,
-    Guid conversationId,
-    CancellationToken ct)
-{
-    try
-    {
-        await ConversationTitleGenerator.GenerateAndApplyAsync(db, conversationId, ct);
-    }
-    catch
-    {
-        // best effort
-    }
 }
 
 internal static IReadOnlyList<ChatToolCall> ParseExternalToolCallsFromPayload(string payload)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AntRunner.ToolCalling.Attributes;
 using GuideAntsApi.Services;
 
@@ -19,7 +20,7 @@ public static class DockerScriptWrappers
     )]
     [RequiresNotebookContext]
     public static async Task<object> RunPython(
-        [Parameter(Description = "The script to be executed.")]
+        [Parameter(Description = "The pyton to run as plain text")]
         string arguments,
 
         [Parameter(Description = "guideants-ai")]
@@ -31,6 +32,12 @@ public static class DockerScriptWrappers
         [Parameter(Description = "Invocation context", Hidden = true)]
         InvocationContext? context = null)
     {
+        var rejection = RejectJsonScriptPayload(arguments);
+        if (rejection is not null)
+        {
+            return rejection;
+        }
+
         return await CallDockerScriptService(arguments, containerName, scriptType, context);
     }
 
@@ -43,7 +50,7 @@ public static class DockerScriptWrappers
     )]
     [RequiresNotebookContext]
     public static async Task<object> RunBash(
-        [Parameter(Description = "The script to be executed.")]
+        [Parameter(Description = "The bash script as plain text")]
         string arguments,
 
         [Parameter(Description = "guideants-ai")]
@@ -55,6 +62,12 @@ public static class DockerScriptWrappers
         [Parameter(Description = "Invocation context", Hidden = true)]
         InvocationContext? context = null)
     {
+        var rejection = RejectJsonScriptPayload(arguments);
+        if (rejection is not null)
+        {
+            return rejection;
+        }
+
         return await CallDockerScriptService(arguments, containerName, scriptType, context);
     }
 
@@ -106,6 +119,45 @@ public static class DockerScriptWrappers
         }
 
         return result ?? "No output";
+    }
+
+    /// <summary>
+    /// Detects the double-wrapping failure mode: the model sends the script parameter as a
+    /// JSON document (often {"arguments": {"script": ...}}) instead of raw script text.
+    /// Python evaluates such a payload as a dict-literal expression statement and exits 0
+    /// with no output, so the tool reports success while nothing runs. Reject it with
+    /// steering text instead of executing.
+    /// </summary>
+    /// <returns>A non-success result describing the misuse, or null when the script is
+    /// not a whole JSON document and must be executed as supplied.</returns>
+    internal static ScriptExecutionResult? RejectJsonScriptPayload(string script)
+    {
+        var trimmed = script?.TrimStart();
+        if (string.IsNullOrEmpty(trimmed) || (trimmed[0] != '{' && trimmed[0] != '['))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(trimmed);
+        }
+        catch (JsonException)
+        {
+            // Starts with a brace but is not a whole JSON document (for example
+            // "{ echo hi; }"): treat it as script text and execute it.
+            return null;
+        }
+
+        return new ScriptExecutionResult
+        {
+            StandardOutput = string.Empty,
+            StandardError =
+                "ERROR: Rejected before execution: The input must be the script to exceute" +
+                " as a plain string. You wrapped it in a json envelope. Call this tool again with the " +
+                "script text only.",
+            ExitCode = 1
+        };
     }
 
     /// <summary>

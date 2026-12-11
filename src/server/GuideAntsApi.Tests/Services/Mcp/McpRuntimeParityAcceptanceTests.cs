@@ -91,7 +91,9 @@ public sealed class McpRuntimeParityAcceptanceTests
         var now = DateTime.UtcNow;
         var conversationService = new Mock<IPublishedConversationService>();
         conversationService
-            .Setup(s => s.CreateConversationAsync(notebookId, WireConversationExecutor.DefaultConversationTitle))
+            // The wire title is a creation-instant timestamp, so match any title rather than
+            // recomputing an instant that will differ by the time the handler runs.
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
