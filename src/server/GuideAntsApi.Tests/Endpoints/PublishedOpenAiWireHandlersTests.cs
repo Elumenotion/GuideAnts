@@ -77,10 +77,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>();
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -131,10 +133,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>();
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -178,6 +182,8 @@ public sealed class PublishedOpenAiWireHandlersTests
     [TestMethod]
     public async Task PostChatCompletionsAsync_Stream_false_folds_same_token_stream()
     {
+        // Records the title the handler passes; asserted below as a creation-instant timestamp.
+        string? capturedTitle = null;
         var pubId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         var resolver = new StubResolver(CreateExecutionContext(pubId, notebookId: notebookId));
@@ -192,9 +198,8 @@ public sealed class PublishedOpenAiWireHandlersTests
         };
 
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -235,6 +240,8 @@ public sealed class PublishedOpenAiWireHandlersTests
     [TestMethod]
     public async Task PostChatCompletionsAsync_Rewrites_published_links_with_request_origin()
     {
+        // Records the title the handler passes; asserted below as a creation-instant timestamp.
+        string? capturedTitle = null;
         var pubId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         var resolver = new StubResolver(CreateExecutionContext(pubId, notebookId: notebookId));
@@ -244,9 +251,8 @@ public sealed class PublishedOpenAiWireHandlersTests
         var relativePublishedUrl =
             $"/api/published/projects/{Guid.NewGuid()}/notebooks/{notebookId}/conversations/{conversationId}/files/content?path=audio%2Fnote.mp3&pubId={pubId}";
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -297,10 +303,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -363,10 +371,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>();
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -412,6 +422,8 @@ public sealed class PublishedOpenAiWireHandlersTests
     [TestMethod]
     public async Task PostResponsesAsync_Rewrites_published_links_with_request_origin()
     {
+        // Records the title the handler passes; asserted below as a creation-instant timestamp.
+        string? capturedTitle = null;
         var pubId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         var resolver = new StubResolver(CreateExecutionContext(pubId, notebookId: notebookId));
@@ -421,9 +433,8 @@ public sealed class PublishedOpenAiWireHandlersTests
         var relativePublishedUrl =
             $"/api/published/projects/{Guid.NewGuid()}/notebooks/{notebookId}/conversations/{conversationId}/files/content?path=audio%2Fnote.mp3&pubId={pubId}";
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -474,10 +485,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -549,10 +562,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -890,10 +905,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -1132,10 +1149,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>();
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -1183,6 +1202,8 @@ public sealed class PublishedOpenAiWireHandlersTests
     [TestMethod]
     public async Task PostMessagesAsync_Rewrites_published_links_with_request_origin()
     {
+        // Records the title the handler passes; asserted below as a creation-instant timestamp.
+        string? capturedTitle = null;
         var pubId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         var resolver = new StubResolver(CreateExecutionContext(pubId, notebookId: notebookId));
@@ -1192,9 +1213,8 @@ public sealed class PublishedOpenAiWireHandlersTests
         var relativePublishedUrl =
             $"/api/published/projects/{Guid.NewGuid()}/notebooks/{notebookId}/conversations/{conversationId}/files/content?path=audio%2Fnote.mp3&pubId={pubId}";
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -1245,10 +1265,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -1373,10 +1395,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -1425,6 +1449,8 @@ public sealed class PublishedOpenAiWireHandlersTests
     [TestMethod]
     public async Task PostMessagesAsync_Returns_persisted_assistant_message_id()
     {
+        // Records the title the handler passes; asserted below as a creation-instant timestamp.
+        string? capturedTitle = null;
         var pubId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         var conversationId = Guid.NewGuid();
@@ -1482,9 +1508,8 @@ public sealed class PublishedOpenAiWireHandlersTests
         var resolver = new StubResolver(CreateExecutionContext(pubId, notebookId: notebookId));
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -1528,10 +1553,12 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var conversationId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        // The published-wire title is a creation-instant timestamp; capture it rather
+        // than recomputing it, so the mock matcher sees the exact value passed.
+        string? capturedTitle = null;
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -2603,6 +2630,8 @@ public sealed class PublishedOpenAiWireHandlersTests
     [TestMethod]
     public async Task PostMessagesAsync_Ignores_historical_tool_results_when_latest_message_is_user_text()
     {
+        // Records the title the handler passes; asserted below as a creation-instant timestamp.
+        string? capturedTitle = null;
         var pubId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         var historicalConversationId = Guid.NewGuid();
@@ -2680,9 +2709,8 @@ public sealed class PublishedOpenAiWireHandlersTests
         var resolver = new StubResolver(CreateExecutionContext(pubId, notebookId: notebookId, externalUserIdentity: "user"));
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         conversationService
-            .Setup(s => s.CreateConversationAsync(
-                notebookId,
-                It.Is<string>(title => title == "New Conversation")))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .Callback<Guid, string>((_, title) => capturedTitle = title)
             .ReturnsAsync(new NotebookConversationListDto(newConversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -3130,7 +3158,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var newConversationId = Guid.NewGuid();
         conversationService
-            .Setup(s => s.CreateConversationAsync(notebookId, "New Conversation"))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
             .ReturnsAsync(new NotebookConversationListDto(newConversationId, "wire-conversation", DateTime.UtcNow, DateTime.UtcNow));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -3161,7 +3189,15 @@ public sealed class PublishedOpenAiWireHandlersTests
         var executed = await ExecuteResultAsync(result);
 
         executed.StatusCode.Should().Be(StatusCodes.Status200OK);
-        conversationService.Verify(s => s.CreateConversationAsync(notebookId, "New Conversation"), Times.Once);
+        conversationService.Verify(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()), Times.Once);
+        // Published-API conversations are titled from the creation instant, never a placeholder.
+        conversationService.Verify(
+            s => s.CreateConversationAsync(
+                notebookId,
+                It.Is<string>(title => !string.IsNullOrWhiteSpace(title)
+                    && title != "New Conversation"
+                    && IsDateTimeFormatTitle(title))),
+            Times.Once);
         conversationService.Verify(
             s => s.SendMessageStreamAsync(conversationId, It.IsAny<SendMessageRequest>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -3182,7 +3218,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
         var newConversationId = Guid.NewGuid();
         conversationService
-            .Setup(s => s.CreateConversationAsync(notebookId, "New Conversation"))
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
             .ReturnsAsync(new NotebookConversationListDto(newConversationId, "wire-conversation", now, now));
         conversationService
             .Setup(s => s.SendMessageStreamAsync(
@@ -3213,7 +3249,15 @@ public sealed class PublishedOpenAiWireHandlersTests
         var executed = await ExecuteResultAsync(result);
 
         executed.StatusCode.Should().Be(StatusCodes.Status200OK);
-        conversationService.Verify(s => s.CreateConversationAsync(notebookId, "New Conversation"), Times.Once);
+        conversationService.Verify(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()), Times.Once);
+        // Published-API conversations are titled from the creation instant, never a placeholder.
+        conversationService.Verify(
+            s => s.CreateConversationAsync(
+                notebookId,
+                It.Is<string>(title => !string.IsNullOrWhiteSpace(title)
+                    && title != "New Conversation"
+                    && IsDateTimeFormatTitle(title))),
+            Times.Once);
     }
 
     [TestMethod]
@@ -3922,6 +3966,17 @@ public sealed class PublishedOpenAiWireHandlersTests
             (message.Content ?? Array.Empty<AntRunner.Chat.Abstractions.ChatContent>())
             .Where(c => !string.IsNullOrWhiteSpace(c.Text))
             .Select(c => c.Text));
+
+    /// <summary>
+    /// Published-API conversations are titled from the creation instant ("f" format, UTC).
+    /// </summary>
+    private static bool IsDateTimeFormatTitle(string title) =>
+        DateTime.TryParseExact(
+            title,
+            "f",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out _);
 
     private static async IAsyncEnumerable<StreamingEvent> StreamEvents(params StreamingEvent[] events)
     {

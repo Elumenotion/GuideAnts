@@ -133,8 +133,6 @@ public static async Task<IResult> PostChatCompletionsAsync(
             var createdStream = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var completionId = $"chatcmpl_{Guid.NewGuid():N}";
             var streamState = new WireStreamAdapter.OpenAiChatStreamState();
-            var conversationId = streamHandle.ConversationId;
-            var createdConversation = streamHandle.CreatedConversation;
 
             return Results.Stream(async outputStream =>
             {
@@ -151,11 +149,6 @@ public static async Task<IResult> PostChatCompletionsAsync(
                     await outputStream.WriteAsync(bytes, httpContext.RequestAborted);
                     await outputStream.FlushAsync(httpContext.RequestAborted);
                 }
-
-                if (createdConversation)
-                {
-                    await WireConversationExecutor.TryGenerateWireConversationTitleAsync(db, conversationId, httpContext.RequestAborted);
-                }
             }, contentType: "text/event-stream");
         }
 
@@ -164,14 +157,6 @@ public static async Task<IResult> PostChatCompletionsAsync(
             db,
             streamHandle.ConversationId,
             httpContext.RequestAborted);
-
-        if (streamHandle.CreatedConversation)
-        {
-            await WireConversationExecutor.TryGenerateWireConversationTitleAsync(
-                db,
-                streamHandle.ConversationId,
-                httpContext.RequestAborted);
-        }
 
         if (!string.IsNullOrWhiteSpace(conversation.ErrorPayload))
         {
@@ -364,8 +349,6 @@ public static async Task<IResult> PostResponsesAsync(
             var streamCreated = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var streamResponseId = $"resp_{Guid.NewGuid():N}";
             var streamState = new WireStreamAdapter.OpenAiResponsesStreamState();
-            var conversationId = streamHandle.ConversationId;
-            var createdConversation = streamHandle.CreatedConversation;
             var conversationWireId = WireIdCodec.FormatConversationId(streamHandle.ConversationId);
 
             return Results.Stream(async outputStream =>
@@ -384,14 +367,6 @@ public static async Task<IResult> PostResponsesAsync(
                     await outputStream.WriteAsync(bytes, httpContext.RequestAborted);
                     await outputStream.FlushAsync(httpContext.RequestAborted);
                 }
-
-                if (createdConversation)
-                {
-                    await WireConversationExecutor.TryGenerateWireConversationTitleAsync(
-                        db,
-                        conversationId,
-                        httpContext.RequestAborted);
-                }
             }, contentType: "text/event-stream");
         }
 
@@ -400,14 +375,6 @@ public static async Task<IResult> PostResponsesAsync(
             db,
             streamHandle.ConversationId,
             httpContext.RequestAborted);
-
-        if (streamHandle.CreatedConversation)
-        {
-            await WireConversationExecutor.TryGenerateWireConversationTitleAsync(
-                db,
-                streamHandle.ConversationId,
-                httpContext.RequestAborted);
-        }
 
         if (!string.IsNullOrWhiteSpace(conversation.ErrorPayload))
         {

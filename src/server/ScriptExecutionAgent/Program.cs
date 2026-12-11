@@ -4,6 +4,23 @@ public class Program
 {
     public static void Main(string[] args)
     {
+        // WebApplication.CreateBuilder's default reload-on-change host builder arms a
+        // PhysicalFileProvider watcher rooted at the content root. When 9p/drvfs host
+        // mounts (HostMounts/ContentFiles) live under it, the recursive watch sweep
+        // costs ~23k syscalls over the Windows-backed filesystem and stalls startup
+        // for minutes. The agent has no runtime config-file reload contract (every
+        // setting resolves from the environment at startup), so config watching is
+        // disabled unconditionally. An explicitly set
+        // DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE still wins: we only set it when unset.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE")))
+        {
+            Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE", "false");
+            AgentLogEvent.Emit("script_agent_config_watch_disabled", new Dictionary<string, object?>
+            {
+                ["reason"] = "config watching disabled unconditionally; content-root 9p watcher sweep stalls startup",
+            });
+        }
+
         var builder = WebApplication.CreateBuilder(args);
 
         // Announce startup before any env is read, exactly as the original top-level
@@ -24,7 +41,12 @@ public class Program
         options.Validate();
         options.LogStartupConfiguration(startupLogger);
 
-        StartupFilesystemHardening.ApplyAsync(options.FileStorageRoot, startupLogger).GetAwaiter().GetResult();
+        // Fire the filesystem hardening in the background instead of blocking startup on it:
+        // the chmod/chown chain walks FILE_STORAGE_ROOT, which in compose is a 9p/drvfs bind
+        // whose round-trips can stall for minutes, and the listener must not wait on it.
+        // Hardening is best-effort by design (ApplyAsync only logs failures), so deferring it
+        // past the listener bind is consistent with its contract.
+        _ = Task.Run(() => StartupFilesystemHardening.ApplyAsync(options.FileStorageRoot, startupLogger));
         Directory.CreateDirectory(options.ScopeOptions.StateRootPath);
         if (options.AdminOptions.Enabled)
         {
