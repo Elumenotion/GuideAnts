@@ -4,7 +4,7 @@ namespace AntRunner.Chat;
 
 /// <summary>
 /// Builds the immutable trace snapshots (messages / tool calls) captured for diagnostics.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class RunTraceSnapshots
 {
@@ -57,3 +57,4 @@ internal static class RunTraceSnapshots
         return list;
     }
 }
+

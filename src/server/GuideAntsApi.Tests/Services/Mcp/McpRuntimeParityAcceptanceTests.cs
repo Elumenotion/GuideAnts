@@ -47,7 +47,7 @@ public sealed class McpRuntimeParityAcceptanceTests
     [TestMethod]
     public void ToolExecutionPath_exposes_mcp_bridge_entrypoints_without_reflection()
     {
-        // Step 3/4 rewrite (refactor plan v2, §6.1): the reflection entrypoints on ThreadRun
+        // The reflection entrypoints on ThreadRun
         // are deleted; StaticToolBridgeResolver is the new bridge surface, the MCP dispatch
         // arms live in ToolCallExecutor, and the bridge wiring reference lives in
         // StaticToolBridgeResolver (its docs name the McpToolExecutionBridge contract).
@@ -64,7 +64,7 @@ public sealed class McpRuntimeParityAcceptanceTests
         executorSource.Should().Contain("ActionType.McpSandbox");
 
         // The wiring reference lives in the composition root: the adapter forwards to the
-        // public static McpToolExecutionBridge (plan v2 §4.10).
+        // public static McpToolExecutionBridge.
         var adapterSource = ReadRepoFile("src", "server", "GuideAntsApi", "Services", "Mcp", "McpToolBridgeAdapter.cs");
         adapterSource.Should().Contain("McpToolExecutionBridge");
 
@@ -221,3 +221,4 @@ public sealed class McpRuntimeParityAcceptanceTests
         }
     }
 }
+

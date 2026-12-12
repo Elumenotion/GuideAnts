@@ -9,7 +9,7 @@ namespace AntRunner.Chat;
 /// Builds the evaluator prompt and evaluates a completed run. Recursion control: the injected
 /// engine delegate is bound to the engine entry (RunCoreAsync), never to the public facade,
 /// so there is no facade → engine → runner → facade cycle. The turn counter stays loop-owned.
-/// Extracted from ThreadRun (refactor plan v2, step 2).
+/// Extracted from ThreadRun.
 /// </summary>
 internal sealed class EvaluatorRunner
 {
@@ -67,3 +67,4 @@ internal sealed class EvaluatorRunner
         return (await _runEngine(evaluatorOptions))?.LastMessage ?? string.Empty;
     }
 }
+

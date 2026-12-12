@@ -4,7 +4,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(2): ConversationFileAnnouncements.ClaimFresh claim-once semantics.
+/// ConversationFileAnnouncements.ClaimFresh claim-once semantics.
 /// Each test uses a unique conversation Guid so the static Announced dictionary cannot
 /// leak state across tests.
 /// </summary>
@@ -43,7 +43,7 @@ public sealed class ConversationFileAnnouncementsTests
     {
         // HEAD (ThreadRun.cs:46 + :2090-2092) used the default ordinal comparer, so
         // "Notes.MD" and "notes.md" were two distinct claims. The extraction preserves
-        // that exactly; plan v2 S4.21's "OrdinalIgnoreCase" parenthetical was wrong
+        // that exactly; the "OrdinalIgnoreCase" alternative was wrong
         // about HEAD. If case-insensitivity is ever wanted, it is a behavior change.
         var conversationId = Guid.NewGuid();
 
@@ -78,3 +78,4 @@ public sealed class ConversationFileAnnouncementsTests
             "a path announced as new is not re-announced as modified");
     }
 }
+

@@ -6,7 +6,7 @@ namespace AntRunner.Chat;
 
 /// <summary>
 /// Loop control + accumulation. Private to the round loop in ThreadRun. NOT shared with
-/// the extracted types: they take explicit parameters instead (refactor plan v2, §3).
+/// the extracted types: they take explicit parameters instead.
 /// </summary>
 internal sealed class RoundState
 {
@@ -33,3 +33,4 @@ internal sealed record ToolCallScope(
     IReadOnlyDictionary<string, string>? ExternalAuthTokens,
     string? OAuthUserAccessToken,
     HttpClient? HttpClient);
+

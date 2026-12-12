@@ -12,7 +12,7 @@ namespace AntRunner.Chat;
 /// Advertises tools to the model for one run: the assistant's persisted function tools,
 /// run-scoped registry-discovered tools, client-handled tools, the skills discovery block,
 /// and the conversation_recall tool.
-/// Extracted from ThreadRun (refactor plan v2, step 2). The constructor takes the three
+/// Extracted from ThreadRun. The constructor takes the three
 /// collections it writes plus the collector - it does not receive the run.
 /// </summary>
 internal sealed class ChatRunToolAdvertiser
@@ -170,3 +170,4 @@ internal sealed class ChatRunToolAdvertiser
         }
     }
 }
+

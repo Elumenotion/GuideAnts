@@ -7,8 +7,8 @@ namespace AntRunner.Chat;
 
 /// <summary>
 /// Builds and terminalizes <see cref="ChatRunOutput"/> results for a run.
-/// Extracted from ThreadRun (refactor plan v2, step 1). All logging uses the
-/// ThreadRun diagnostics category (see constraint 1 of the plan).
+/// Extracted from ThreadRun. All logging uses the
+/// ThreadRun diagnostics category.
 /// </summary>
 internal static class ChatRunResultFactory
 {
@@ -192,3 +192,4 @@ internal static class ChatRunResultFactory
         return partial;
     }
 }
+

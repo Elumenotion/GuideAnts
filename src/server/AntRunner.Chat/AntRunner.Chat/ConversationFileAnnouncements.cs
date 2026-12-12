@@ -5,7 +5,7 @@ namespace AntRunner.Chat;
 /// <summary>
 /// Tracks which files have already been announced in a conversation to avoid duplicates.
 /// Case-insensitive (OrdinalIgnoreCase), per-conversation, claim-once semantics.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class ConversationFileAnnouncements
 {
@@ -24,3 +24,4 @@ internal static class ConversationFileAnnouncements
         return (freshNew, freshModified);
     }
 }
+

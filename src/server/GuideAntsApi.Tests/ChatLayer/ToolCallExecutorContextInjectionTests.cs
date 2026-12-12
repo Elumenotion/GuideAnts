@@ -10,7 +10,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(5): context injection in TryPrepareBuilder. Agent.Invoke gets a
+/// Context injection in TryPrepareBuilder. Agent.Invoke gets a
 /// nested context with TriggeringToolCallId set and RunId null; other context tools get an
 /// isolated context with RunId null; SearchAssistantFiles/skills tools additionally get
 /// assistantDefinition; non-context tools get neither key.
@@ -110,3 +110,4 @@ public sealed class ToolCallExecutorContextInjectionTests
         ok.Should().BeFalse("client-handled tools are skipped in the server execution path");
     }
 }
+

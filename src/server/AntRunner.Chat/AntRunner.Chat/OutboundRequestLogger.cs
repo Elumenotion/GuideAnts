@@ -10,7 +10,7 @@ namespace AntRunner.Chat;
 /// Emits the full provider-bound chat request (messages, tools, sampling) when
 /// Telemetry raises <c>AntRunner.Chat</c> to Debug/Trace (Chat providers → Investigating/Verbose).
 /// The message text is asserted verbatim in ThreadRunTests and must keep the ThreadRun prefix.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class OutboundRequestLogger
 {
@@ -57,3 +57,4 @@ internal static class OutboundRequestLogger
         return root.ToJsonString(OutboundRequestLogJsonOptions);
     }
 }
+

@@ -7,7 +7,7 @@ namespace GuideAntsApi.Services.Mcp;
 /// <summary>
 /// Instance-facing IMcpToolBridge over the public static McpToolExecutionBridge.
 /// Required because McpToolExecutionBridge is a public static class and cannot host
-/// instance methods or be registered as an instance (refactor plan v2, §4.10).
+/// instance methods or be registered as an instance.
 /// The IMcpToolExecutor DI resolution inside the bridge's statics is not touched.
 /// </summary>
 public sealed class McpToolBridgeAdapter : IMcpToolBridge
@@ -38,3 +38,4 @@ public sealed class McpToolBridgeAdapter : IMcpToolBridge
             assistantName, operationId, mcpServerUrl, toolPath, methodSchema,
             arguments, context, cancellationToken);
 }
+

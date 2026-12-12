@@ -7,7 +7,7 @@ namespace GuideAntsApi.Services;
 /// <summary>
 /// Instance-facing ISandboxToolBridge over the public static SandboxToolService.ExecuteSandboxTool.
 /// Chosen over implementing the interface on SandboxToolService itself so neither bridge
-/// class's declaration changes (refactor plan v2, §4.11): symmetric adapters, smaller diff.
+/// class's declaration changes: symmetric adapters, smaller diff.
 /// </summary>
 public sealed class SandboxToolBridgeAdapter : ISandboxToolBridge
 {
@@ -23,3 +23,4 @@ public sealed class SandboxToolBridgeAdapter : ISandboxToolBridge
             toolName, functionName, parameters, initializationScriptFilename,
             assistantName, context, cancellationToken);
 }
+

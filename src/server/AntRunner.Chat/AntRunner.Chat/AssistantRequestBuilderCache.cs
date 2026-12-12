@@ -11,7 +11,7 @@ namespace AntRunner.Chat;
 /// Caches the per-assistant request builders (OpenAPI-derived, registry-annotated,
 /// conversation_recall, and crew-bridge tools) with a generation guard so a concurrent
 /// Clear during a build prevents a stale commit.
-/// Extracted from ThreadRun (refactor plan v2, step 4). Held as a single private static
+/// Extracted from ThreadRun. Held as a single private static
 /// instance inside ThreadRun so the two public clear methods and all external call sites
 /// (AssistantUtility, AssistantDefinitionCacheInvalidator) are untouched. DI-singleton
 /// conversion is explicitly out of scope.
@@ -263,3 +263,4 @@ public sealed class AssistantRequestBuilderCache
         }
     }
 }
+

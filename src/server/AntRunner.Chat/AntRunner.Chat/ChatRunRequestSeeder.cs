@@ -7,7 +7,7 @@ namespace AntRunner.Chat;
 /// <summary>
 /// Seeds the message list for a run: system prompts, knowledge hint, context options,
 /// previous (attachment) messages, and the user turn.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class ChatRunRequestSeeder
 {
@@ -114,3 +114,4 @@ internal static class ChatRunRequestSeeder
         return def.ContextOptions.Any(kv => kv.Value != null && kv.Value.Contains("[@files]", StringComparison.OrdinalIgnoreCase));
     }
 }
+

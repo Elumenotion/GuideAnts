@@ -7,7 +7,7 @@ namespace AntRunner.Chat;
 /// <summary>
 /// Deterministic parameter resolution for a run: execution-policy bag, string params,
 /// sampling parameters, and the reasoning-effort lookup.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class RunParameterResolver
 {
@@ -58,3 +58,4 @@ internal static class RunParameterResolver
         return await DatabaseStorage.ResolveModelReasoningEffortAsync(modelId, reasoningEffort, token);
     }
 }
+

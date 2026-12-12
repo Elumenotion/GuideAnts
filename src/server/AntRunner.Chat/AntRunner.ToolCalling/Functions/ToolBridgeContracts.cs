@@ -7,8 +7,8 @@ namespace AntRunner.ToolCalling.Functions;
 /// <summary>
 /// The bridge surface AntRunner.Chat's tool-execution path requires from the host application
 /// (GuideAntsApi). Replaces the reflection-based Type.GetType bridges that previously lived in
-/// ThreadRun (refactor plan v2, step 4; review finding 3: the sandbox and MCP fault contracts
-/// are NOT identical and each path keeps its own).
+/// ThreadRun. The sandbox and MCP fault contracts
+/// are NOT identical and each path keeps its own.
 /// </summary>
 public interface IToolBridgeResolver
 {
@@ -50,3 +50,4 @@ public interface IMcpToolBridge
         string toolPath, JsonElement methodSchema, Dictionary<string, object>? arguments,
         InvocationContext? context, CancellationToken cancellationToken);
 }
+

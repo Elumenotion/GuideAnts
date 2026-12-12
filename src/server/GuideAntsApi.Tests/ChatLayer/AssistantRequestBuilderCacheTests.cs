@@ -6,7 +6,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(3): the generation guard extracted with the cache (TryCommit /
+/// The generation guard extracted with the cache (TryCommit /
 /// Clear / TryGet). BuildAsync itself needs a reachable assistant catalog - see the note
 /// on the W7/D7 coverage below.
 /// </summary>
@@ -70,3 +70,4 @@ public sealed class AssistantRequestBuilderCacheTests
             default(System.Text.Json.JsonElement), "application/json", [], []);
 
 }
+

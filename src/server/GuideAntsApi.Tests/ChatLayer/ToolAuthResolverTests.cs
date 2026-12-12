@@ -6,7 +6,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(1): ToolAuthResolver.ResolveOAuthAccessTokenForTool was untested
+/// ToolAuthResolver.ResolveOAuthAccessTokenForTool was untested
 /// before the split. Authority match wins; host-only fallback; empty/absent token map returns
 /// the default; a non-OAuth builder ignores the map entirely.
 /// </summary>
@@ -80,3 +80,4 @@ public sealed class ToolAuthResolverTests
         result.Should().Be("Bearer default-token");
     }
 }
+

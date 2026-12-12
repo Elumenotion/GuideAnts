@@ -4,7 +4,7 @@ namespace AntRunner.Chat;
 
 /// <summary>
 /// Accumulates per-round usage across a run's rounds.
-/// Extracted from ThreadRun (refactor plan v2, step 1); has its own test file
+/// Extracted from ThreadRun; has its own test file
 /// (ThreadRunLastRoundUsageTests.cs) plus reflection-driven coverage in ThreadRunTests.
 /// </summary>
 internal static class RoundUsageAccumulator
@@ -59,3 +59,4 @@ internal static class RoundUsageAccumulator
         };
     }
 }
+

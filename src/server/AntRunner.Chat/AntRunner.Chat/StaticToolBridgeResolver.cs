@@ -8,10 +8,10 @@ namespace AntRunner.Chat;
 /// <summary>
 /// Resolves tool-execution calls to the host application's bridges (sandbox + MCP), replacing
 /// the Type.GetType/GetMethod/TargetInvocationException reflection that lived in ThreadRun
-/// (refactor plan v2, §4.9/§4.22). All reflection is deleted; wiring happens once at the
+/// All reflection is deleted; wiring happens once at the
 /// GuideAntsApi composition root via <see cref="Initialize"/>.
 ///
-/// Per-path fault/cancel contracts (review finding 3 — these are NOT identical):
+/// Per-path fault/cancel contracts — these are NOT identical:
 /// - Sandbox: rethrow OperationCanceledException when the token is cancelled; all other faults
 ///   become a ScriptExecutionResult with StandardError = "ERROR: Failed to invoke sandbox tool: …".
 /// - MCP, both arms: a single catch-all returning "ERROR: Failed to invoke MCP tool: …" /
@@ -122,7 +122,7 @@ public sealed class StaticToolBridgeResolver : IToolBridgeResolver
         }
         catch (Exception ex)
         {
-            // Contract: MCP never throws — including on cancellation (review finding 3).
+            // Contract: MCP never throws — including on cancellation.
             return $"ERROR: Failed to invoke MCP tool: {ex.InnerException?.Message ?? ex.Message}";
         }
     }
@@ -157,8 +157,9 @@ public sealed class StaticToolBridgeResolver : IToolBridgeResolver
         }
         catch (Exception ex)
         {
-            // Contract: MCP never throws — including on cancellation (review finding 3).
+            // Contract: MCP never throws — including on cancellation.
             return $"ERROR: Failed to invoke MCP sandbox tool: {ex.InnerException?.Message ?? ex.Message}";
         }
     }
 }
+

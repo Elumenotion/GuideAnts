@@ -12,7 +12,7 @@ namespace AntRunner.Chat
     /// <summary>
     /// Internal execution engine for running assistant threads.
     /// Extracted from ChatRunner to centralize execution logic.
-    /// Refactored (plan v2) into a facade + round loop; the heavy lifting lives in the
+    /// Refactored into a facade + round loop; the heavy lifting lives in the
     /// single-responsibility types next to this file (ChatRunRequestSeeder,
     /// StreamingCompletionRunner, ToolCallExecutor, ToolLimitCoordinator, ...).
     /// </summary>
@@ -269,7 +269,7 @@ namespace AntRunner.Chat
                         RunTraceSnapshots.BuildMessageSnapshots(messages),
                         advertiser.TraceTools);
 
-                    // Context overflow fails cleanly (D5) -- no unwind, no retry, no message
+                    // Context overflow fails cleanly -- no unwind, no retry, no message
                     // content ever mutated. ChatContextOverflowException propagates like any other
                     // exception; ConversationStreamEngine's outer catch surfaces it to the client as
                     // chat_context_overflow and still records the learned context window from it.
@@ -620,3 +620,4 @@ namespace AntRunner.Chat
         }
     }
 }
+

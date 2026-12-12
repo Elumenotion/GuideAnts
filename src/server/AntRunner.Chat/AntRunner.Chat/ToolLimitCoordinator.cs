@@ -8,7 +8,7 @@ namespace AntRunner.Chat;
 /// Coordinates the per-turn tool-call limit: evaluates batch sizes against the budget,
 /// injects the limit tool results / system nudge, and handles tier-3 force-complete
 /// (including the tier-4 summarize attempt).
-/// Extracted from ThreadRun (refactor plan v2, step 2). HandleLimitHitAsync RETURNS the
+/// Extracted from ThreadRun. HandleLimitHitAsync RETURNS the
 /// next state and outcomes instead of writing loop state: the loop keeps ownership of
 /// ContinueChat and Tier3ForceCompleted. ToolLimitState message wording is frozen
 /// (NoiseFilter derives its scaffolding markers from it).
@@ -230,3 +230,4 @@ internal sealed class ToolLimitCoordinator
         }
     }
 }
+

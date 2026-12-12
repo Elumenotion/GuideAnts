@@ -8,7 +8,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(7): SeedMessages across the three shapes (agent invocation /
+/// SeedMessages across the three shapes (agent invocation /
 /// existing history / fresh), asserting system-prompt ordering, the knowledge-hint variants,
 /// and the tracedMessageAdded seeding calls.
 /// </summary>
@@ -117,3 +117,4 @@ public sealed class ChatRunRequestSeederTests
             "an agent invocation without instructions, knowledge tools, or context options carries only the user turn");
     }
 }
+

@@ -5,7 +5,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(6): the stream recovery path, reachable only through
+/// The stream recovery path, reachable only through
 /// InvokeCompletionAsync's streaming machinery. After content has streamed and a transient
 /// failure hits, recovery (a non-streaming GetCompletionAsync) is attempted once: a response
 /// that does not start with the streamed prefix aborts recovery, and a second transient
@@ -115,3 +115,4 @@ public sealed class StreamingCompletionRunnerRecoveryTests
             new([new ChatChoice(new ChatMessage(ChatRole.Assistant, text), "stop")], usage: null);
     }
 }
+

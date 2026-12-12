@@ -7,7 +7,7 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Refactor plan v2, 6.2(4): the fault-contract table becomes testable for the first time.
+/// The fault-contract table becomes testable for the first time.
 /// ResetForTests is the seam added with the split so the uninitialized contract is exercisable.
 /// </summary>
 [TestClass]
@@ -99,7 +99,7 @@ public sealed class StaticToolBridgeResolverTests
         spy.LastCall!.Value.parameters!.Keys.Should().ContainSingle().Which.Should().Be("q");
     }
 
-    // ---- Review finding 3 regression guard: MCP never throws, including on cancellation ----
+    // ---- Regression guard: MCP never throws, including on cancellation ----
 
     [TestMethod]
     public async Task McpApi_CancelledToken_ReturnsErrorString_DoesNotThrow()
@@ -114,7 +114,7 @@ public sealed class StaticToolBridgeResolverTests
             default(JsonElement), null, Ctx, cts.Token);
 
         result.Should().Be("ERROR: Failed to invoke MCP tool: cancelled",
-            "review finding 3: MCP arms swallow cancellation; if this propagated, the dead " +
+            "MCP arms swallow cancellation; if this propagated, the dead " +
             "cancel arms in ToolCallExecutor would emit different tool-result text");
     }
 
@@ -223,3 +223,4 @@ public sealed class StaticToolBridgeResolverTests
         }
     }
 }
+

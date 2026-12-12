@@ -11,10 +11,10 @@ namespace AntRunner.Chat;
 /// Executes tool calls for one batch: prepares builders, dispatches one method per ActionType
 /// arm, collects outputs (with bounded drain on cancellation), truncates, appends tool-result
 /// messages, composes synthetic attachment sequences, and extracts file changes.
-/// Extracted from ThreadRun (refactor plan v2, step 3). The MCP cancel arms
+/// Extracted from ThreadRun. The MCP cancel arms
 /// (catch OperationCanceledException when token cancelled) are dead code today because
 /// StaticToolBridgeResolver's MCP methods never throw on cancellation -- they stay, dead and
-/// commented, to preserve the exact tool-result text contract (review finding 3).
+/// commented, to preserve the exact tool-result text contract.
 /// </summary>
 internal sealed class ToolCallExecutor
 {
@@ -125,7 +125,7 @@ internal sealed class ToolCallExecutor
                     {
                         // Dead code today by contract: StaticToolBridgeResolver's MCP arms never
                         // throw (including on cancellation). Kept so the cancel text contract is
-                        // unchanged if that contract ever changes (review finding 3).
+                        // unchanged if that contract ever changes.
                         return CreateCancelledToolOutput(requiredOutput.Id);
                     }
                     catch (Exception ex)
@@ -669,3 +669,4 @@ internal sealed class ToolCallExecutor
             TaskScheduler.Default);
     }
 }
+

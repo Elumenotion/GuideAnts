@@ -4,7 +4,7 @@ namespace AntRunner.Chat;
 
 /// <summary>
 /// Resolves the OAuth access token to use for a tool call and the URI helpers behind it.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class ToolAuthResolver
 {
@@ -72,3 +72,4 @@ internal static class ToolAuthResolver
         return false;
     }
 }
+

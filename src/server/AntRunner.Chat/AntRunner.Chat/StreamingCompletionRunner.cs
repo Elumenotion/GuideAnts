@@ -8,10 +8,10 @@ namespace AntRunner.Chat;
 /// <summary>
 /// Issues a completion to a chat provider: streaming with retry/recovery, non-streaming,
 /// and the context-overflow classification chokepoint.
-/// Declared shape (review finding 7): all members stay static with the api passed per call,
-/// exactly as in the pre-refactor ThreadRun. Overflow classification keeps the D5 contract:
+/// Declared shape: all members stay static with the api passed per call,
+/// exactly as in the pre-refactor ThreadRun. Overflow classification contract:
 /// propagate, never unwind, never retry.
-/// Extracted from ThreadRun (refactor plan v2, step 3).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class StreamingCompletionRunner
 {
@@ -30,7 +30,7 @@ internal static class StreamingCompletionRunner
     /// provider surfaces the same typed exception, regardless of which chat provider is in use.
     /// Raw-HTTP clients that strip their body (e.g. llama-server) already throw the typed
     /// exception; SDK-based clients (OpenAI, Anthropic) surface the marker text in their thrown
-    /// exception and are translated here. The caller lets it propagate uncaught (D5) -- no
+    /// exception and are translated here. The caller lets it propagate uncaught -- no
     /// unwind, no retry.
     /// </summary>
     internal static async Task<ChatCompletionResponse> InvokeCompletionAsync(
@@ -51,7 +51,7 @@ internal static class StreamingCompletionRunner
         }
         catch (ChatContextOverflowException)
         {
-            // Already classified at the source (e.g. llama client) — let it propagate (D5).
+            // Already classified at the source (e.g. llama client) — let it propagate.
             throw;
         }
         catch (Exception ex) when (ChatContextOverflowClassifier.Matches(ex))
@@ -292,3 +292,4 @@ internal static class StreamingCompletionRunner
             usage: null);
     }
 }
+

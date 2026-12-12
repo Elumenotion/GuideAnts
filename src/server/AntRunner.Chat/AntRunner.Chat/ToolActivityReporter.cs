@@ -5,7 +5,7 @@ namespace AntRunner.Chat;
 /// <summary>
 /// Reports tool activity to the parent conversation stream. Swallow-everything semantics:
 /// activity metadata must never affect tool execution.
-/// Extracted from ThreadRun (refactor plan v2, step 1).
+/// Extracted from ThreadRun.
 /// </summary>
 internal static class ToolActivityReporter
 {
@@ -35,3 +35,4 @@ internal static class ToolActivityReporter
             : toolName;
     }
 }
+
