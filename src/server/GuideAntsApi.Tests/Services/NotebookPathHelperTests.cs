@@ -125,5 +125,11 @@ public sealed class NotebookPathHelperTests
         public void InvalidateNotebook(Guid notebookId)
         {
         }
+
+        public string GetProjectSharedRoot(Guid projectId) => string.Empty;
+
+        public string GetSharedFolderRoot(Guid projectId, string folderKey) => string.Empty;
+
+        public bool IsPathUnderStorageRoot(string candidate) => false;
     }
 }

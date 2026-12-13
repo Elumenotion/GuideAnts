@@ -75,6 +75,7 @@ public sealed class HostFolderMountLeafValidator
         IReadOnlyList<Guid> targetNotebookIds,
         string leafName,
         Guid? excludeMountId = null,
+        Guid? excludeSharedFolderId = null,
         CancellationToken cancellationToken = default)
     {
         var formatResult = ValidateFormat(leafName);
@@ -129,6 +130,30 @@ public sealed class HostFolderMountLeafValidator
             var hasActiveLinkCollision = await activeLinkQuery.AnyAsync(cancellationToken);
 
             if (hasActiveLinkCollision)
+            {
+                return HostFolderMountValidationResult.Fail(
+                    "leaf_active_mapping_collision",
+                    $"Leaf name '{leafName}' collides with another active mapping in notebook {notebookId}.");
+            }
+
+            // Shared working folders share the same leaf-name space (single collision
+            // rule, two callers — plan §5). excludeSharedFolderId lets a shared-folder
+            // rename exclude its own existing link instead of colliding with itself.
+            var sharedLinkQuery = db.SharedWorkingFolderLinks
+                .AsNoTracking()
+                .Where(l => l.NotebookId == notebookId
+                            && (l.Status == SharedWorkingFolderLinkStatus.PendingLink
+                                || l.Status == SharedWorkingFolderLinkStatus.Linked)
+                            && l.LinkRelativePath.ToLower() == leafLower);
+
+            if (excludeSharedFolderId is Guid excludedSharedFolderId)
+            {
+                sharedLinkQuery = sharedLinkQuery.Where(l => l.SharedWorkingFolderId != excludedSharedFolderId);
+            }
+
+            var hasSharedLinkCollision = await sharedLinkQuery.AnyAsync(cancellationToken);
+
+            if (hasSharedLinkCollision)
             {
                 return HostFolderMountValidationResult.Fail(
                     "leaf_active_mapping_collision",

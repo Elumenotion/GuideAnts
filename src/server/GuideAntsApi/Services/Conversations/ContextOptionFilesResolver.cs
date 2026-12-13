@@ -97,7 +97,7 @@ internal static class ContextOptionFilesResolver
         HashSet<string> paths,
         CancellationToken ct)
     {
-        var mountRoots = await GetLinkedMountRootsAsync(db, notebookId, ct);
+        var mountRoots = await GetLinkedMountRootsAsync(db, notebookId, isPublished, ct);
         foreach (var mountRoot in mountRoots)
         {
             AppendMountRootShallowListing(mountRoot.LinkRelativePath, mountRoot.LinkPhysicalPath, isPublished, paths);
@@ -152,9 +152,16 @@ internal static class ContextOptionFilesResolver
         }
     }
 
+    /// <summary>
+    /// Linked roots for the @files context listing (G1/B1). Shared working folder
+    /// roots are unioned in for AUTHENTICATED conversations so shared files are not
+    /// invisible to the model while visible in the tree; when <paramref name="isPublished"/>
+    /// the shared roots are excluded entirely (published content never exposes shares).
+    /// </summary>
     private static async Task<List<LinkedMountRoot>> GetLinkedMountRootsAsync(
         ApplicationDbContext db,
         Guid notebookId,
+        bool isPublished,
         CancellationToken ct)
     {
         var roots = await db.HostFolderMountLinks
@@ -170,6 +177,25 @@ internal static class ContextOptionFilesResolver
                 row.Link.LinkRelativePath.Replace("\\", "/").Trim('/'),
                 row.Link.LinkPhysicalPath))
             .ToListAsync(ct);
+
+        if (!isPublished)
+        {
+            var sharedRoots = await db.SharedWorkingFolderLinks
+                .AsNoTracking()
+                .Where(link => link.NotebookId == notebookId && link.Status == SharedWorkingFolderLinkStatus.Linked)
+                .Join(
+                    db.SharedWorkingFolders.AsNoTracking(),
+                    link => link.SharedWorkingFolderId,
+                    folder => folder.Id,
+                    (link, folder) => new { Link = link, Folder = folder })
+                .Where(row => row.Folder.Status == SharedWorkingFolderStatus.Active)
+                .Select(row => new LinkedMountRoot(
+                    row.Link.LinkRelativePath.Replace("\\", "/").Trim('/'),
+                    row.Link.LinkPhysicalPath))
+                .ToListAsync(ct);
+
+            roots.AddRange(sharedRoots);
+        }
 
         var deduped = new Dictionary<string, LinkedMountRoot>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)

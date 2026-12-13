@@ -80,6 +80,8 @@ namespace GuideAntsApi.DataModel
         public DbSet<ServiceLocalModelInstallation> ServiceLocalModelInstallations { get; set; } = null!;
         public DbSet<HostFolderMount> HostFolderMounts { get; set; } = null!;
         public DbSet<HostFolderMountLink> HostFolderMountLinks { get; set; } = null!;
+        public DbSet<SharedWorkingFolder> SharedWorkingFolders { get; set; } = null!;
+        public DbSet<SharedWorkingFolderLink> SharedWorkingFolderLinks { get; set; } = null!;
         public DbSet<ProjectScheduledJob> ProjectScheduledJobs { get; set; } = null!;
         public DbSet<ProjectScheduledJobRun> ProjectScheduledJobRuns { get; set; } = null!;
 
@@ -1310,6 +1312,49 @@ namespace GuideAntsApi.DataModel
                     .IsUnique()
                     .HasFilter("[Status] IN (0, 1, 2)")
                     .HasDatabaseName("IX_HostFolderMountLinks_NotebookId_LinkRelativePath_ActiveUnique");
+            });
+
+            // ------------------------------------------------------------
+            // Shared working folders (metadata only — never cascade shared bytes;
+            // bytes live under {FileStorage:Path}/projects/shared/{projectId}/{folderKey})
+            // ------------------------------------------------------------
+            modelBuilder.Entity<SharedWorkingFolder>(b =>
+            {
+                b.Property(m => m.Status).HasConversion<int>();
+                b.Property(m => m.CreatedUtc).HasDefaultValueSql("GETUTCDATE()");
+                b.Property(m => m.UpdatedUtc).HasDefaultValueSql("GETUTCDATE()");
+
+                b.HasOne(m => m.Project)
+                    .WithMany()
+                    .HasForeignKey(m => m.ProjectId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(m => m.CreatedByUser)
+                    .WithMany()
+                    .HasForeignKey(m => m.CreatedByUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SharedWorkingFolderLink>(b =>
+            {
+                b.Property(l => l.Status).HasConversion<int>();
+
+                b.HasOne(l => l.SharedWorkingFolder)
+                    .WithMany(m => m.Links)
+                    .HasForeignKey(l => l.SharedWorkingFolderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(l => l.Notebook)
+                    .WithMany()
+                    .HasForeignKey(l => l.NotebookId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // At most one active link per leaf per notebook. Raw-integer filter
+                // (PendingLink=0, Linked=1) so the Postgres model-guard passes (plan §5/E3).
+                b.HasIndex(l => new { l.NotebookId, l.LinkRelativePath })
+                    .IsUnique()
+                    .HasFilter("[Status] IN (0, 1)")
+                    .HasDatabaseName("IX_SharedWorkingFolderLinks_NotebookId_LinkRelativePath_ActiveUnique");
             });
 
             if (Database.IsNpgsql()) PostgresModelAdapter.Apply(modelBuilder);

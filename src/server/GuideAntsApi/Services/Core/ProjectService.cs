@@ -301,6 +301,22 @@ using var scope = CreateDbScope();
             }
         }
 
+        // Shared working folders die with their project (D2/G2): delete
+        // projects/shared/{projectId}/ so orphaned shared bytes cannot exist.
+        // DB rows cascade via the SharedWorkingFolders.ProjectId FK.
+        var sharedRoot = _pathResolver.GetProjectSharedRoot(project.Id);
+        if (Directory.Exists(sharedRoot))
+        {
+            try
+            {
+                Directory.Delete(sharedRoot, recursive: true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to delete shared working folders root at {SharedRoot}", sharedRoot);
+            }
+        }
+
         context.Notebooks.RemoveRange(project.Notebooks);
         context.ContentFiles.RemoveRange(project.ContentFiles);
         context.ProjectFolders.RemoveRange(project.Folders);

@@ -32,7 +32,10 @@ public record FolderTreeDto(
     bool IsHostMount = false,
     Guid? MountId = null,
     HostFolderMountStatus? MountStatus = null,
-    bool IsLinked = false
+    bool IsLinked = false,
+    bool IsShared = false,
+    Guid? SharedFolderId = null,
+    SharedWorkingFolderStatus? SharedStatus = null
 );
 
 public record MoveFileDto(

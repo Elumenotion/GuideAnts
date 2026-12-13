@@ -227,6 +227,10 @@ export interface NotebookFileDto {
   index: boolean;
   isIndexed: boolean;
   isLinked?: boolean;
+  // Shared working folder membership (plan §14.4 E1): true when this child
+  // sits under a shared working folder root; sharedFolderId identifies it.
+  isShared?: boolean;
+  sharedFolderId?: string;
 }
 
 export interface NotebookFolderDto {
@@ -242,6 +246,10 @@ export interface NotebookFolderTreeDto {
   relativePath: string;
   subFolders: NotebookFolderTreeDto[];
   files: NotebookFileDto[];
+  // Shared working folder roots (plan §14.4 E1): true on the root node whose
+  // leaf name is the shared folder; children are matched by path context.
+  isShared?: boolean;
+  sharedFolderId?: string;
 }
 
 export interface HostMountListingFolderDto {

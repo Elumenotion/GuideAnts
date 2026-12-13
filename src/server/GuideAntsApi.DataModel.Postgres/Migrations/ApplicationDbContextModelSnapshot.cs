@@ -3097,6 +3097,111 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.ToTable("ServiceLocalModelInstallations");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("FolderKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("FolderKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectId", "Status");
+
+                    b.ToTable("SharedWorkingFolders");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolderLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime?>("LastCheckedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastLinkedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LinkPhysicalPath")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("LinkRelativePath")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid>("NotebookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SharedWorkingFolderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotebookId", "LinkRelativePath")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SharedWorkingFolderLinks_NotebookId_LinkRelativePat_49e7b57b")
+                        .HasFilter("\"Status\" IN (0, 1)");
+
+                    b.HasIndex("SharedWorkingFolderId", "NotebookId")
+                        .IsUnique();
+
+                    b.ToTable("SharedWorkingFolderLinks");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Skill", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4550,6 +4655,45 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolder", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolderLink", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Notebook", "Notebook")
+                        .WithMany()
+                        .HasForeignKey("NotebookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.SharedWorkingFolder", "SharedWorkingFolder")
+                        .WithMany("Links")
+                        .HasForeignKey("SharedWorkingFolderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_SharedWorkingFolderLinks_SharedWorkingFolders_Share_3506e52d");
+
+                    b.Navigation("Notebook");
+
+                    b.Navigation("SharedWorkingFolder");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillFile", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.SkillVersion", "SkillVersion")
@@ -4755,6 +4899,11 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.SemiStructuredProjectData", b =>
                 {
                     b.Navigation("NotebookSemiStructuredDatas");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolder", b =>
+                {
+                    b.Navigation("Links");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Skill", b =>

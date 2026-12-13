@@ -34,6 +34,28 @@ public sealed class VisionToolsTests : IDisposable
         public string GetNotebookMarkdownShadowPath(Guid projectId, Guid notebookId, string contentHash) => Path.Combine(_root, "shadow", contentHash);
         public void InvalidateProject(Guid projectId) { }
         public void InvalidateNotebook(Guid notebookId) { }
+
+        public string GetProjectSharedRoot(Guid projectId) =>
+            Path.Combine(GetStorageRoot(), "projects", "shared", projectId.ToString());
+
+        public string GetSharedFolderRoot(Guid projectId, string folderKey) =>
+            Path.Combine(GetProjectSharedRoot(projectId), folderKey);
+
+        public bool IsPathUnderStorageRoot(string candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return false;
+            }
+
+            var root = Path.GetFullPath(GetStorageRoot())
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var full = Path.GetFullPath(candidate)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            return string.Equals(full, root, StringComparison.Ordinal)
+                || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        }
     }
 
     private void Init()

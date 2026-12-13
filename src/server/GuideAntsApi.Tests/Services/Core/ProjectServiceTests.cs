@@ -85,6 +85,28 @@ public sealed class ProjectServiceTests
 
         public string GetNotebookMarkdownShadowPath(Guid projectId, Guid notebookId, string contentHash) =>
             Path.Combine(root, contentHash + ".md");
+
+        public string GetProjectSharedRoot(Guid projectId) =>
+            Path.Combine(root, "projects", "shared", projectId.ToString());
+
+        public string GetSharedFolderRoot(Guid projectId, string folderKey) =>
+            Path.Combine(GetProjectSharedRoot(projectId), folderKey);
+
+        public bool IsPathUnderStorageRoot(string candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return false;
+            }
+
+            var r = Path.GetFullPath(root)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var full = Path.GetFullPath(candidate)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            return string.Equals(full, r, StringComparison.Ordinal)
+                || full.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        }
     }
 
     [TestMethod]
@@ -215,6 +237,34 @@ public sealed class ProjectServiceTests
             ok.Should().BeTrue();
             Directory.Exists(root).Should().BeFalse();
             (await ctx.Projects.FindAsync(project.Id)).Should().BeNull();
+        }
+        finally
+        {
+            if (Directory.Exists(storage)) Directory.Delete(storage, true);
+        }
+    }
+
+    [TestMethod]
+    public async Task DeleteProjectAsync_RemovesSharedWorkingFoldersRoot()
+    {
+        var storage = NewTmpDir();
+        try
+        {
+            await using var ctx = CreateContext();
+            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p", Description = "D" };
+            ctx.Projects.Add(project);
+            await ctx.SaveChangesAsync();
+
+            // D2/G2: project deletion deletes projects/shared/{projectId}/.
+            var sharedRoot = Path.Combine(storage, "projects", "shared", project.Id.ToString());
+            Directory.CreateDirectory(sharedRoot);
+            await File.WriteAllTextAsync(Path.Combine(sharedRoot, "shared.txt"), "x");
+
+            var svc = CreateService(ctx, storage, new SlugPathResolver(ctx, storage));
+            var ok = await svc.DeleteProjectAsync(project.Id);
+
+            ok.Should().BeTrue();
+            Directory.Exists(sharedRoot).Should().BeFalse();
         }
         finally
         {

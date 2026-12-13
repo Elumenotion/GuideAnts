@@ -2860,6 +2860,105 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.ToTable("ServiceLocalModelInstallations");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("FolderKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("FolderKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectId", "Status");
+
+                    b.ToTable("SharedWorkingFolders");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolderLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime?>("LastCheckedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastLinkedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LinkPhysicalPath")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("LinkRelativePath")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<Guid>("NotebookId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SharedWorkingFolderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotebookId", "LinkRelativePath")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SharedWorkingFolderLinks_NotebookId_LinkRelativePath_ActiveUnique")
+                        .HasFilter("[Status] IN (0, 1)");
+
+                    b.HasIndex("SharedWorkingFolderId", "NotebookId")
+                        .IsUnique();
+
+                    b.ToTable("SharedWorkingFolderLinks");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Skill", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4265,6 +4364,44 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolder", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolderLink", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Notebook", "Notebook")
+                        .WithMany()
+                        .HasForeignKey("NotebookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.SharedWorkingFolder", "SharedWorkingFolder")
+                        .WithMany("Links")
+                        .HasForeignKey("SharedWorkingFolderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notebook");
+
+                    b.Navigation("SharedWorkingFolder");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.SkillFile", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.SkillVersion", "SkillVersion")
@@ -4469,6 +4606,11 @@ namespace GuideAntsApi.DataModel.Migrations
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.SemiStructuredProjectData", b =>
                 {
                     b.Navigation("NotebookSemiStructuredDatas");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.SharedWorkingFolder", b =>
+                {
+                    b.Navigation("Links");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Skill", b =>

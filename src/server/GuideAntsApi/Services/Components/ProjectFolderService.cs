@@ -379,6 +379,18 @@ using var scope = CreateDbScope();
             tree.SubFolders.AddRange(mountFolders);
         }
 
+        // Overlay shared working folders as first-class root nodes (R7).
+        var sharedFolders = await context.SharedWorkingFolders
+            .AsNoTracking()
+            .Where(f => f.ProjectId == projectId && f.Status == SharedWorkingFolderStatus.Active)
+            .ToListAsync();
+
+        if (sharedFolders.Count > 0)
+        {
+            var sharedNodes = BuildSharedOverlayNodes(sharedFolders);
+            tree.SubFolders.AddRange(sharedNodes);
+        }
+
         return tree;
     }
 
@@ -536,7 +548,7 @@ using var scope = CreateDbScope();
 
     // ---- Mounted-file read/write by relativePath ----
 
-    private async Task<(HostFolderMount Mount, string PhysicalPath, string ContentType, string FileName)?> ResolveMountedFilePhysicalPathAsync(Guid projectId, string relativePath)
+    private async Task<(HostFolderMount? Mount, SharedWorkingFolder? SharedFolder, string PhysicalPath, string ContentType, string FileName)?> ResolveMountedFilePhysicalPathAsync(Guid projectId, string relativePath)
     {
         var normalized = relativePath.Replace("\\", "/").TrimStart('/');
         if (string.IsNullOrWhiteSpace(normalized))
@@ -560,14 +572,42 @@ using var scope = CreateDbScope();
 
         var mount = mounts.FirstOrDefault(m =>
             string.Equals(m.LeafName, leafName, StringComparison.OrdinalIgnoreCase));
-        if (mount == null)
-            return null;
+
+        string fullRoot;
+        if (mount != null)
+        {
+            fullRoot = Path.GetFullPath(mount.ContainerSourcePath);
+        }
+        else
+        {
+            // Shared working folder fallback (plan §8.2): the same leaf-name space,
+            // resolved against projects/shared/{projectId}/{folderKey}.
+            var sharedFolder = await context.SharedWorkingFolders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(f => f.ProjectId == projectId
+                    && f.Status == SharedWorkingFolderStatus.Active
+                    && f.Name.Equals(leafName, StringComparison.OrdinalIgnoreCase));
+            if (sharedFolder == null)
+                return null;
+
+            fullRoot = Path.GetFullPath(_pathResolver.GetSharedFolderRoot(projectId, sharedFolder.FolderKey));
+            var restShared = normalized[(leafName.Length + 1)..];
+            if (string.IsNullOrWhiteSpace(restShared))
+                return null;
+
+            var candidateShared = Path.GetFullPath(Path.Combine(fullRoot, restShared));
+            var sepShared = Path.DirectorySeparatorChar;
+            if (!candidateShared.StartsWith(fullRoot + sepShared, StringComparison.Ordinal) && candidateShared != fullRoot)
+                return null;
+
+            _contentTypeProvider.TryGetContentType(Path.GetFileName(candidateShared), out var ctShared);
+            return (null, sharedFolder, candidateShared, ctShared ?? "application/octet-stream", Path.GetFileName(candidateShared));
+        }
 
         var rest = normalized[(leafName.Length + 1)..];
         if (string.IsNullOrWhiteSpace(rest))
             return null;
 
-        var fullRoot = Path.GetFullPath(mount.ContainerSourcePath);
         var candidate = Path.GetFullPath(Path.Combine(fullRoot, rest));
 
         var sep = Path.DirectorySeparatorChar;
@@ -575,7 +615,7 @@ using var scope = CreateDbScope();
             return null;
 
         _contentTypeProvider.TryGetContentType(Path.GetFileName(candidate), out var ct);
-        return (mount, candidate, ct ?? "application/octet-stream", Path.GetFileName(candidate));
+        return (mount, null, candidate, ct ?? "application/octet-stream", Path.GetFileName(candidate));
     }
 
     public async Task<(Stream Stream, string ContentType, string FileName)?> GetMountedFileContentAsync(Guid projectId, string relativePath)
@@ -595,8 +635,11 @@ using var scope = CreateDbScope();
             return null;
 
         var info = new FileInfo(resolved.Value.PhysicalPath);
+        var virtualId = resolved.Value.Mount != null
+            ? CreateMountVirtualFileId(resolved.Value.Mount.Id, relativePath)
+            : CreateSharedVirtualFileId(resolved.Value.SharedFolder!.Id, relativePath);
         return new ContentFileDetailsDto(
-            Id: CreateMountVirtualFileId(resolved.Value.Mount.Id, relativePath),
+            Id: virtualId,
             FileName: resolved.Value.FileName,
             Path: "",
             RelativePath: relativePath.Replace("\\", "/"),
@@ -626,6 +669,11 @@ using var scope = CreateDbScope();
 
         await using var fs = new FileStream(resolved.Value.PhysicalPath, FileMode.Create);
         await content.CopyToAsync(fs);
+
+        // B2/G4: a shared write must be visible in every notebook on the next
+        // listing — invalidate the affected leaf's cache keys now, not after the
+        // 120 s TTL.
+        InvalidateMountedCaches(resolved.Value);
         return true;
     }
 
@@ -652,8 +700,10 @@ using var scope = CreateDbScope();
 
         var newPhysicalPath = Path.GetFullPath(Path.Combine(sourceDir, safeName));
 
-        // Validate the new path stays under the mount root
-        var fullRoot = Path.GetFullPath(resolved.Value.Mount.ContainerSourcePath);
+        // Validate the new path stays under the mount root (host mount or shared root)
+        var fullRoot = resolved.Value.Mount != null
+            ? Path.GetFullPath(resolved.Value.Mount.ContainerSourcePath)
+            : Path.GetFullPath(_pathResolver.GetSharedFolderRoot(projectId, resolved.Value.SharedFolder!.FolderKey));
         var sep = Path.DirectorySeparatorChar;
         if (!newPhysicalPath.StartsWith(fullRoot + sep, StringComparison.Ordinal) && newPhysicalPath != fullRoot)
             return false;
@@ -671,7 +721,65 @@ using var scope = CreateDbScope();
         else
             return false;
 
+        // B2/G4: the leaf name changed — invalidate the affected keys.
+        InvalidateMountedCaches(resolved.Value);
         return true;
+    }
+
+    /// <summary>
+    /// Deletes a file or subfolder inside a SHARED working folder root (v1 scoped to
+    /// shared roots; extending the same endpoint to project-scoped host mounts is
+    /// follow-up F4 — D5). Delete deletes: no .trash, no purge ceremony (D1).
+    /// </summary>
+    public async Task<bool> DeleteMountedEntryAsync(Guid projectId, string relativePath)
+    {
+        var resolved = await ResolveMountedFilePhysicalPathAsync(projectId, relativePath);
+        if (resolved == null)
+            return false;
+
+        // v1 scope: shared roots only (D5). Host-mount deletes remain a separate feature.
+        if (resolved.Value.SharedFolder == null)
+            return false;
+
+        var target = resolved.Value.PhysicalPath;
+
+        if (File.Exists(target))
+        {
+            File.Delete(target);
+        }
+        else if (Directory.Exists(target))
+        {
+            Directory.Delete(target, recursive: true);
+        }
+        else
+        {
+            return false;
+        }
+
+        // B2: the deletion must be visible on the next listing everywhere.
+        InvalidateMountedCaches(resolved.Value);
+        return true;
+    }
+
+    /// <summary>
+    /// Invalidates the HostMountListingCache keys for a mounted/shared entry after a
+    /// write or rename (plan §8.2/B2). The mount key is the mount id (host mounts) or
+    /// the folder id (shared folders) — the same keys both the project and notebook
+    /// sides read through.
+    /// </summary>
+    private static void InvalidateMountedCaches(
+        (HostFolderMount? Mount, SharedWorkingFolder? SharedFolder, string PhysicalPath, string ContentType, string FileName) resolved)
+    {
+        if (resolved.Mount != null)
+        {
+            HostMountListingCache.InvalidateMount(resolved.Mount.Id.ToString("N"));
+            return;
+        }
+
+        if (resolved.SharedFolder != null)
+        {
+            HostMountListingCache.InvalidateMount(resolved.SharedFolder.Id.ToString("N"));
+        }
     }
 
     private List<FolderTreeDto> BuildMountOverlayNodes(List<HostFolderMount> mounts)
@@ -686,6 +794,132 @@ using var scope = CreateDbScope();
         }
 
         return mountNodes;
+    }
+
+    // ---- Shared working folder overlay (plan §8.2/R7) ----
+
+    private List<FolderTreeDto> BuildSharedOverlayNodes(List<SharedWorkingFolder> folders)
+    {
+        var nodes = new List<FolderTreeDto>();
+
+        foreach (var folder in folders)
+        {
+            var contentsRoot = _pathResolver.GetSharedFolderRoot(folder.ProjectId, folder.FolderKey);
+            var scanResult = HostMountListingCache.GetOrAdd(
+                HostMountListingCache.ShallowKey(folder.Id.ToString("N")),
+                () => HostMountDirectoryScanner.Scan(
+                    [new HostMountDirectoryScanner.MountRoot(folder.Name, contentsRoot)],
+                    _linkedMountTreeMaxFiles,
+                    _linkedMountTreeMaxDepth,
+                    _linkedMountTreeScanBudget,
+                    _logger),
+                _projectMountTreeCacheTtl);
+
+            nodes.Add(BuildSharedFolderTree(folder, scanResult.Files, scanResult.Directories));
+        }
+
+        return nodes;
+    }
+
+    private FolderTreeDto BuildSharedFolderTree(
+        SharedWorkingFolder folder,
+        IReadOnlyList<HostMountDirectoryScanner.ScannedFile> files,
+        IReadOnlyList<HostMountDirectoryScanner.ScannedDirectory> directories)
+    {
+        var folderChildren = new Dictionary<string, List<FolderTreeDto>>(StringComparer.OrdinalIgnoreCase);
+        var fileChildren = new Dictionary<string, List<ContentFileDetailsDto>>(StringComparer.OrdinalIgnoreCase);
+
+        folderChildren[folder.Name] = [];
+        fileChildren[folder.Name] = [];
+
+        foreach (var directory in directories)
+        {
+            EnsureFolderPath(directory.RelativePath, folder.Name, folderChildren, fileChildren);
+        }
+
+        foreach (var file in files)
+        {
+            var dirPath = Path.GetDirectoryName(file.RelativePath)?.Replace("\\", "/") ?? folder.Name;
+            if (string.IsNullOrEmpty(dirPath)) dirPath = folder.Name;
+
+            EnsureFolderPath(dirPath, folder.Name, folderChildren, fileChildren);
+
+            if (!fileChildren.ContainsKey(dirPath))
+                fileChildren[dirPath] = [];
+
+            _contentTypeProvider.TryGetContentType(file.FileName, out var ct);
+
+            fileChildren[dirPath].Add(new ContentFileDetailsDto(
+                Id: CreateSharedVirtualFileId(folder.Id, file.RelativePath),
+                FileName: file.FileName,
+                Path: "",
+                RelativePath: file.RelativePath,
+                ContentType: ct ?? "application/octet-stream",
+                Index: false,
+                DocumentId: "",
+                Created: file.LastModifiedUtc,
+                FileSize: file.FileSize,
+                FolderId: null,
+                FolderPath: dirPath,
+                LatestVersion: 0,
+                IsSnapshot: false,
+                HasMarkdownShadow: false,
+                MarkdownStatus: null,
+                MarkdownProcessedAt: null));
+        }
+
+        return BuildSharedSubTree(folder, folder.Name, folderChildren, fileChildren);
+    }
+
+    private static FolderTreeDto BuildSharedSubTree(
+        SharedWorkingFolder folder,
+        string folderPath,
+        Dictionary<string, List<FolderTreeDto>> folderChildren,
+        Dictionary<string, List<ContentFileDetailsDto>> fileChildren)
+    {
+        var name = Path.GetFileName(folderPath);
+        if (string.IsNullOrEmpty(name)) name = folderPath;
+
+        var childFolderPaths = folderChildren.Keys
+            .Where(k => !string.Equals(k, folderPath, StringComparison.OrdinalIgnoreCase)
+                && IsDirectChild(folderPath, k))
+            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var subFolders = childFolderPaths
+            .Select(p => BuildSharedSubTree(folder, p, folderChildren, fileChildren))
+            .ToList();
+
+        var files = fileChildren.TryGetValue(folderPath, out var f) ? f : [];
+
+        var isRoot = string.Equals(folderPath, folder.Name, StringComparison.OrdinalIgnoreCase);
+
+        return new FolderTreeDto(
+            Id: CreateSharedVirtualFolderId(folder.Id, folderPath),
+            Name: name,
+            RelativePath: folderPath,
+            SubFolders: subFolders,
+            Files: files,
+            IsLinked: !isRoot,
+            IsShared: isRoot,
+            SharedFolderId: isRoot ? folder.Id : null,
+            SharedStatus: isRoot ? folder.Status : null);
+    }
+
+    private static Guid CreateSharedVirtualFolderId(Guid folderId, string folderPath)
+    {
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"shared:{folderId:N}:{folderPath.ToLowerInvariant()}"));
+        var guidBytes = new byte[16];
+        Buffer.BlockCopy(digest, 0, guidBytes, 0, guidBytes.Length);
+        return new Guid(guidBytes);
+    }
+
+    private static Guid CreateSharedVirtualFileId(Guid folderId, string relativePath)
+    {
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"shared:{folderId:N}:{relativePath.Replace('\\', '/').ToLowerInvariant()}"));
+        var guidBytes = new byte[16];
+        Buffer.BlockCopy(digest, 0, guidBytes, 0, guidBytes.Length);
+        return new Guid(guidBytes);
     }
 
     public async Task<HostMountListingDto?> ListHostMountLevelAsync(Guid projectId, string relativePath)
@@ -708,7 +942,8 @@ using var scope = CreateDbScope();
             || normalizedPath.StartsWith(m.LeafName + "/", StringComparison.OrdinalIgnoreCase));
         if (mount == null)
         {
-            return null;
+            // Shared working folder fallback by leaf (plan §8.2).
+            return await ListSharedLevelAsync(projectId, normalizedPath);
         }
 
         var withinMount = normalizedPath.Equals(mount.LeafName, StringComparison.OrdinalIgnoreCase)
@@ -745,6 +980,62 @@ using var scope = CreateDbScope();
         var files = scanResult.Files
             .Select(f => new HostMountListingFileDto(
                 Id: CreateMountVirtualFileId(mount.Id, f.RelativePath),
+                FileName: f.FileName,
+                RelativePath: f.RelativePath,
+                FileSize: f.FileSize,
+                LastModifiedUtc: f.LastModifiedUtc,
+                FileHash: $"{f.FileSize:x}-{f.LastModifiedUtc.Ticks:x}",
+                IsLinked: true))
+            .ToList();
+
+        return new HostMountListingDto(normalizedPath, folders, files, scanResult.WasTruncated);
+    }
+
+    /// <summary>
+    /// Lazy per-level listing for a shared working folder (plan §8.2): resolved by
+    /// leaf name, scanned with the shared HostMountListingCache keyed by folder id,
+    /// and returned with shared-salted virtual ids (AD4).
+    /// </summary>
+    private async Task<HostMountListingDto?> ListSharedLevelAsync(Guid projectId, string normalizedPath)
+    {
+        using var scope = CreateDbScope();
+        var context = GetDbContext(scope);
+
+        var leafName = normalizedPath.Split('/')[0];
+        var folder = await context.SharedWorkingFolders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(f => f.ProjectId == projectId
+                && f.Status == SharedWorkingFolderStatus.Active
+                && f.Name.Equals(leafName, StringComparison.OrdinalIgnoreCase));
+        if (folder == null)
+        {
+            return null;
+        }
+
+        var withinFolder = normalizedPath.Equals(folder.Name, StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : normalizedPath[(folder.Name.Length + 1)..];
+
+        var mountKey = folder.Id.ToString("N");
+        var cacheKey = HostMountListingCache.LevelKey(mountKey, normalizedPath);
+        var contentsRoot = _pathResolver.GetSharedFolderRoot(projectId, folder.FolderKey);
+        var scanResult = HostMountListingCache.GetOrAdd(
+            cacheKey,
+            () => HostMountDirectoryScanner.ListLevel(
+                contentsRoot,
+                folder.Name,
+                withinFolder,
+                _linkedMountTreeMaxFiles,
+                _linkedMountTreeScanBudget,
+                _logger),
+            _projectMountTreeCacheTtl);
+
+        var folders = scanResult.Directories
+            .Select(d => new HostMountListingFolderDto(d.Name, d.RelativePath))
+            .ToList();
+        var files = scanResult.Files
+            .Select(f => new HostMountListingFileDto(
+                Id: CreateSharedVirtualFileId(folder.Id, f.RelativePath),
                 FileName: f.FileName,
                 RelativePath: f.RelativePath,
                 FileSize: f.FileSize,

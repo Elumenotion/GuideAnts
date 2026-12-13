@@ -20,7 +20,7 @@ public sealed class HostFolderMountService : IHostFolderMountService
     private readonly IStoragePathResolver _pathResolver;
     private readonly string _hostMountsRoot;
     private readonly HostFolderMountLeafValidator _leafValidator = new();
-    private readonly NotebookMountsRegistryWriter _registryWriter = new();
+    private readonly MountsRegistryComposer _registryComposer;
 
     public HostFolderMountService(
         IServiceScopeFactory scopeFactory,
@@ -31,6 +31,7 @@ public sealed class HostFolderMountService : IHostFolderMountService
         _pathResolver = pathResolver;
         _hostMountsRoot = configuration["FileStorage:HostMountsRoot"]
             ?? HostFolderMountKeyDeriver.ContainerMountRoot;
+        _registryComposer = new MountsRegistryComposer(pathResolver);
     }
 
     public async Task<HostFolderMountCreateResult> CreateMountAsync(
@@ -394,6 +395,7 @@ public sealed class HostFolderMountService : IHostFolderMountService
             targetNotebookIds,
             leafName,
             excludeMountId,
+            excludeSharedFolderId: null,
             cancellationToken);
     }
 
@@ -1125,48 +1127,10 @@ public sealed class HostFolderMountService : IHostFolderMountService
         Guid notebookId,
         CancellationToken cancellationToken)
     {
-        var notebook = await db.Notebooks.AsNoTracking()
-            .Where(n => n.Id == notebookId)
-            .Select(n => new { n.ProjectId })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (notebook == null)
-        {
-            throw new KeyNotFoundException($"Notebook {notebookId} was not found.");
-        }
-
-        var linkedMounts = (await db.HostFolderMountLinks
-            .AsNoTracking()
-            .Where(l => l.NotebookId == notebookId && l.Status == HostFolderMountLinkStatus.Linked)
-            .Join(
-                db.HostFolderMounts.AsNoTracking(),
-                link => link.HostFolderMountId,
-                mount => mount.Id,
-                (link, mount) => new
-                {
-                    mount.Id,
-                    mount.LeafName,
-                    link.LinkRelativePath,
-                    mount.ContainerSourcePath
-                })
-            .ToListAsync(cancellationToken))
-            .OrderBy(entry => entry.LeafName, StringComparer.OrdinalIgnoreCase)
-            .Select(entry => new NotebookMountsRegistryEntry
-            {
-                MountId = entry.Id,
-                LeafName = entry.LeafName,
-                LinkRelativePath = entry.LinkRelativePath,
-                ContainerSourcePath = entry.ContainerSourcePath,
-                Writable = true
-            })
-            .ToList();
-
-        var notebookRoot = _pathResolver.GetNotebookRootPath(notebook.ProjectId, notebookId);
-        _registryWriter.WriteRegistry(
-            notebookRoot,
-            new NotebookMountsRegistry
-            {
-                SchemaVersion = NotebookMountsRegistry.CurrentSchemaVersion,
-                Mounts = linkedMounts
-            });
+        // Plan AD3/B4: the composer is the single writer of .guideants/mounts.json.
+        // It preserves this service's registry content (host-mount Linked entries,
+        // Writable=true, leaf-name ordered) and adds the two fixes: skip notebooks
+        // whose root is absent, and serialize recompute+write per notebook.
+        await _registryComposer.ComposeAndWriteAsync(db, notebookId, cancellationToken);
     }
 }

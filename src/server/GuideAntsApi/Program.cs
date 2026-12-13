@@ -476,6 +476,7 @@ public class Program
         app.MapNotebookEndpoints();
         app.MapProjectExternalAuthEndpoints();
         app.MapHostFolderMountEndpoints();
+        app.MapSharedWorkingFolderEndpoints();
         app.MapHostFolderMountInternalEndpoints();
         app.MapProjectScheduledJobEndpoints();
         app.MapNotebookFileMarkdownEndpoints();

@@ -80,6 +80,11 @@ export interface FolderTreeDto {
     mountId?: string;
     mountStatus?: string;
     isLinked?: boolean;
+    // Shared working folders (plan §14.4): root nodes carry these; children
+    // inherit the context in the tree via parentInsideShared.
+    isShared?: boolean;
+    sharedFolderId?: string;
+    sharedStatus?: string;
 }
 
 export interface MoveFolderDto {

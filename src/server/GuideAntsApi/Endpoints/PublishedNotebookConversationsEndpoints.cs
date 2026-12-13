@@ -233,7 +233,8 @@ public static class PublishedNotebookConversationsEndpoints
 
 			try
 			{
-				var res = await fileService.GetFileContentStreamAsync(projectId, notebookId, normalizedPath);
+				// B1: shared working folder content is NOT reachable through published guides.
+				var res = await fileService.GetFileContentStreamAsync(projectId, notebookId, normalizedPath, includeShared: false);
 				return Results.Stream(res.stream, res.contentType);
 			}
 			catch (FileNotFoundException)

@@ -40,4 +40,34 @@ public sealed class LegacyStoragePathResolver(string storageRoot) : IStoragePath
         var subdir = contentHash[2..4];
         return Path.Combine(_storageRoot, "projects", projectId.ToString(), "notebooks", notebookId.ToString(), "markdown", prefix, subdir, $"{contentHash}.md");
     }
+
+    public string GetProjectSharedRoot(Guid projectId)
+    {
+        var path = Path.Combine(_storageRoot, "projects", "shared", projectId.ToString());
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public string GetSharedFolderRoot(Guid projectId, string folderKey)
+    {
+        var path = Path.Combine(GetProjectSharedRoot(projectId), folderKey);
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public bool IsPathUnderStorageRoot(string candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
+        var root = Path.GetFullPath(_storageRoot)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(candidate)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(full, root, StringComparison.Ordinal)
+            || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
 }
