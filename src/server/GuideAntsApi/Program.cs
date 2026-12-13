@@ -324,6 +324,13 @@ public class Program
         // Initialize static service provider for MCP API tool execution
         McpToolExecutionBridge.InitializeServiceProvider(app.Services);
 
+        // Wire the AntRunner.Chat tool-execution bridges (sandbox + MCP) to the adapters above.
+        // Ordering constraint: this must run after the two InitializeServiceProvider calls whose
+        // statics the adapters forward to.
+        AntRunner.Chat.StaticToolBridgeResolver.Initialize(
+            new GuideAntsApi.Services.SandboxToolBridgeAdapter(),
+            new GuideAntsApi.Services.Mcp.McpToolBridgeAdapter());
+
         // Initialize static service provider for MemoryTools (KM queries)
         GuideAntsApi.Services.MemoryTools.InitializeServiceProvider(app.Services);
 

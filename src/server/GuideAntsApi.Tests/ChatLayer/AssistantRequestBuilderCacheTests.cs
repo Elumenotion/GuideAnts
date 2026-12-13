@@ -1,0 +1,73 @@
+using AntRunner.Chat;
+using AntRunner.ToolCalling;
+using AntRunner.ToolCalling.Functions;
+using FluentAssertions;
+
+namespace GuideAntsApi.Tests.ChatLayer;
+
+/// <summary>
+/// The generation guard extracted with the cache (TryCommit /
+/// Clear / TryGet). BuildAsync itself needs a reachable assistant catalog - see the note
+/// on the W7/D7 coverage below.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class AssistantRequestBuilderCacheTests
+{
+    [TestInitialize]
+    public void SetUp()
+    {
+        AssistantUtility.ClearAllCache();
+        ToolContractRegistry.RefreshContracts();
+    }
+
+    [TestCleanup]
+    public void TearDown() => AssistantUtility.ClearAllCache();
+
+    [TestMethod]
+    public void TryGet_UnknownKey_ReturnsFalse()
+    {
+        var cache = new AssistantRequestBuilderCache();
+
+        cache.TryGet("no-such-assistant-" + Guid.NewGuid(), out _).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void TryCommit_CurrentGeneration_Commits()
+    {
+        var cache = new AssistantRequestBuilderCache();
+        var key = "cache-commit-" + Guid.NewGuid();
+
+        cache.TryCommit(key, cache.GetGeneration(key), new Dictionary<string, ToolCaller> { ["t"] = Caller() })
+            .Should().BeTrue();
+        cache.TryGet(key, out var builders).Should().BeTrue();
+        builders.Should().ContainKey("t");
+    }
+
+    [TestMethod]
+    public void TryCommit_AfterClear_RejectsStaleGeneration()
+    {
+        var cache = new AssistantRequestBuilderCache();
+        var key = "cache-stale-" + Guid.NewGuid();
+        var staleGeneration = cache.GetGeneration(key);
+
+        cache.Clear(key);
+
+        cache.TryCommit(key, staleGeneration, new Dictionary<string, ToolCaller> { ["t"] = Caller() })
+            .Should().BeFalse("a build that raced a Clear must never publish stale builders");
+        cache.TryGet(key, out _).Should().BeFalse();
+    }
+
+    // W7/D7 invariant (conversation_recall builder registered even when the assistant's
+    // persisted tool list omits it) lives inside BuildAsync, which requires a reachable
+    // assistant catalog: DatabaseStorage.GetAssistant rethrows any query failure (only a
+    // missing connection string returns null), so BuildAsync cannot be exercised here
+    // without SQL Server. That invariant is covered end-to-end by
+    // ConversationRecallExposureTests, which runs the full ExecuteAsync path.
+
+    private static ToolCaller Caller() =>
+        new("https://unit.test", "/x", "post", "op",
+            default(System.Text.Json.JsonElement), "application/json", [], []);
+
+}
+

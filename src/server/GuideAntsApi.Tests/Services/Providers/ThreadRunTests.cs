@@ -21,15 +21,6 @@ namespace GuideAntsApi.Tests.Services.Providers;
 [TestClass]
 public sealed class ThreadRunTests
 {
-    private static readonly Type ThreadRunType = typeof(ThreadRun);
-
-    private static T Invoke<T>(string name, params object?[] args)
-    {
-        var method = ThreadRunType.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new MissingMethodException(nameof(ThreadRun), name);
-        return (T)method.Invoke(null, args)!;
-    }
-
     // B: an attachment-only turn has empty Instructions and carries its content in `previous`.
     [TestMethod]
     public void ShouldAppendUserMessage_AttachmentOnlyTurn_SkipsEmptyUserMessage()
@@ -40,7 +31,7 @@ public sealed class ThreadRunTests
             new(ChatRole.User, "The notes.md file contains:\n\n---\n# Title")
         };
 
-        ThreadRun.ShouldAppendUserMessage(string.Empty, previous).Should().BeFalse();
+        ChatRunRequestSeeder.ShouldAppendUserMessage(string.Empty, previous).Should().BeFalse();
     }
 
     [TestMethod]
@@ -48,7 +39,7 @@ public sealed class ThreadRunTests
     {
         var previous = new List<ChatMessage> { new(ChatRole.User, "Attachment: notes.md") };
 
-        ThreadRun.ShouldAppendUserMessage("summarize this", previous).Should().BeTrue();
+        ChatRunRequestSeeder.ShouldAppendUserMessage("summarize this", previous).Should().BeTrue();
     }
 
     [TestMethod]
@@ -56,29 +47,29 @@ public sealed class ThreadRunTests
     {
         // Never leave the prompt without a user turn: if `previous` produced no user message
         // (attachment failed to resolve), the empty instruction line is what the model gets.
-        ThreadRun.ShouldAppendUserMessage(string.Empty, new List<ChatMessage>()).Should().BeTrue();
+        ChatRunRequestSeeder.ShouldAppendUserMessage(string.Empty, new List<ChatMessage>()).Should().BeTrue();
 
         var assistantOnly = new List<ChatMessage> { new(ChatRole.Assistant, "earlier answer") };
-        ThreadRun.ShouldAppendUserMessage(string.Empty, assistantOnly).Should().BeTrue();
+        ChatRunRequestSeeder.ShouldAppendUserMessage(string.Empty, assistantOnly).Should().BeTrue();
     }
 
     [TestMethod]
     public void NormalizeAssistantText_ReplacesEmDashWithEnDash()
     {
-        Invoke<string>("NormalizeAssistantText", "before\u2014after").Should().Be("before\u2013after");
+        ChatRunResultFactory.NormalizeAssistantText("before\u2014after").Should().Be("before\u2013after");
     }
 
     [TestMethod]
     public void NormalizeAssistantText_NullOrEmpty_ReturnsEmpty()
     {
-        Invoke<string>("NormalizeAssistantText", new object?[] { null }).Should().Be(string.Empty);
-        Invoke<string>("NormalizeAssistantText", string.Empty).Should().Be(string.Empty);
+        ChatRunResultFactory.NormalizeAssistantText(null).Should().Be(string.Empty);
+        ChatRunResultFactory.NormalizeAssistantText(string.Empty).Should().Be(string.Empty);
     }
 
     [TestMethod]
     public void NormalizeAssistantText_LeavesPlainTextUnchanged()
     {
-        Invoke<string>("NormalizeAssistantText", "no dashes here").Should().Be("no dashes here");
+        ChatRunResultFactory.NormalizeAssistantText("no dashes here").Should().Be("no dashes here");
     }
 
     [TestMethod]
@@ -88,7 +79,7 @@ public sealed class ThreadRunTests
         var nestedFailure = new ChatConversationException(timeout, chatRunOutput: null);
         var toolInvocationFailure = new TargetInvocationException(nestedFailure);
 
-        Invoke<bool>("IsFatalChatRunException", toolInvocationFailure).Should().BeFalse();
+        ToolLimitCoordinator.IsFatalChatRunException(toolInvocationFailure).Should().BeFalse();
     }
 
     [TestMethod]
@@ -98,14 +89,13 @@ public sealed class ThreadRunTests
             new InvalidOperationException("tool failed"),
             chatRunOutput: null);
 
-        Invoke<bool>("IsFatalChatRunException", toolFailure).Should().BeFalse();
+        ToolLimitCoordinator.IsFatalChatRunException(toolFailure).Should().BeFalse();
     }
 
     [TestMethod]
     public void FormatFileChangesConsole_RendersNewAndModifiedSections()
     {
-        var result = Invoke<string>(
-            "FormatFileChangesConsole",
+        var result = ChatRunResultFactory.FormatFileChangesConsole(
             new List<string> { "a.txt", "b.txt" },
             new List<string> { "c.txt" });
 
@@ -121,8 +111,7 @@ public sealed class ThreadRunTests
     [TestMethod]
     public void FormatFileChangesConsole_OmitsEmptySections()
     {
-        var result = Invoke<string>(
-            "FormatFileChangesConsole",
+        var result = ChatRunResultFactory.FormatFileChangesConsole(
             new List<string>(),
             new List<string> { "only-modified.txt" });
 
@@ -162,7 +151,7 @@ public sealed class ThreadRunTests
             ]
         };
 
-        var result = Invoke<string>("BuildEvaluatorDialog", output);
+        var result = EvaluatorRunner.BuildEvaluatorDialog(output);
 
         result.Should().Contain("User: create the podcast");
         result.Should().Contain("Tool: podcast created");
@@ -190,7 +179,7 @@ public sealed class ThreadRunTests
             ]
         };
 
-        var result = Invoke<string>("BuildEvaluatorDialog", output);
+        var result = EvaluatorRunner.BuildEvaluatorDialog(output);
 
         result.Should().Contain("User: same text");
         result.Should().NotContain("Assistant: same text");
@@ -201,8 +190,7 @@ public sealed class ThreadRunTests
     {
         var output = new ChatRunOutput();
 
-        Invoke<object>(
-            "ApplyAccumulatedFileChanges",
+        ChatRunResultFactory.ApplyAccumulatedFileChanges(
             output,
             new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "podcast.wav" },
             new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "notes.md" });
@@ -222,7 +210,7 @@ public sealed class ThreadRunTests
             ["enabled"] = JsonSerializer.SerializeToElement(true)
         };
 
-        var result = Invoke<IReadOnlyDictionary<string, double>?>("BuildSamplingParameters", input);
+        var result = RunParameterResolver.BuildSamplingParameters(input);
 
         result.Should().NotBeNull();
         result!.Should().ContainKey("temperature").WhoseValue.Should().Be(0.7);
@@ -239,7 +227,7 @@ public sealed class ThreadRunTests
             ["reasoning_effort"] = JsonSerializer.SerializeToElement("high")
         };
 
-        var result = Invoke<IReadOnlyDictionary<string, double>?>("BuildSamplingParameters", input);
+        var result = RunParameterResolver.BuildSamplingParameters(input);
 
         result.Should().BeNull();
     }
@@ -252,7 +240,7 @@ public sealed class ThreadRunTests
             ["reasoning_effort"] = JsonSerializer.SerializeToElement("  high  ")
         };
 
-        Invoke<string?>("TryGetStringParameter", input, "reasoning_effort").Should().Be("high");
+        RunParameterResolver.TryGetStringParameter(input, "reasoning_effort").Should().Be("high");
     }
 
     [TestMethod]
@@ -264,35 +252,35 @@ public sealed class ThreadRunTests
             ["num"] = JsonSerializer.SerializeToElement(5)
         };
 
-        Invoke<string?>("TryGetStringParameter", input, "missing").Should().BeNull();
-        Invoke<string?>("TryGetStringParameter", input, "blank").Should().BeNull();
-        Invoke<string?>("TryGetStringParameter", input, "num").Should().BeNull();
+        RunParameterResolver.TryGetStringParameter(input, "missing").Should().BeNull();
+        RunParameterResolver.TryGetStringParameter(input, "blank").Should().BeNull();
+        RunParameterResolver.TryGetStringParameter(input, "num").Should().BeNull();
     }
 
     [TestMethod]
     public void GetStreamRetryDelay_ClampsToConfiguredDelays()
     {
-        Invoke<TimeSpan>("GetStreamRetryDelay", 0).Should().Be(TimeSpan.FromSeconds(5));
-        Invoke<TimeSpan>("GetStreamRetryDelay", 1).Should().Be(TimeSpan.FromSeconds(5));
-        Invoke<TimeSpan>("GetStreamRetryDelay", 2).Should().Be(TimeSpan.FromSeconds(10));
-        Invoke<TimeSpan>("GetStreamRetryDelay", 5).Should().Be(TimeSpan.FromSeconds(10));
+        StreamingCompletionRunner.GetStreamRetryDelay(0).Should().Be(TimeSpan.FromSeconds(5));
+        StreamingCompletionRunner.GetStreamRetryDelay(1).Should().Be(TimeSpan.FromSeconds(5));
+        StreamingCompletionRunner.GetStreamRetryDelay(2).Should().Be(TimeSpan.FromSeconds(10));
+        StreamingCompletionRunner.GetStreamRetryDelay(5).Should().Be(TimeSpan.FromSeconds(10));
     }
 
     [TestMethod]
     public void IsTransientStreamFailure_TrueForRetryableConditions()
     {
         var ct = CancellationToken.None;
-        Invoke<bool>("IsTransientStreamFailure", new HttpRequestException("boom"), ct).Should().BeTrue();
-        Invoke<bool>("IsTransientStreamFailure",
+        StreamingCompletionRunner.IsTransientStreamFailure(new HttpRequestException("boom"), ct).Should().BeTrue();
+        StreamingCompletionRunner.IsTransientStreamFailure(
             new HttpRequestException("500", null, System.Net.HttpStatusCode.InternalServerError), ct).Should().BeTrue();
-        Invoke<bool>("IsTransientStreamFailure",
+        StreamingCompletionRunner.IsTransientStreamFailure(
             new HttpRequestException("429", null, System.Net.HttpStatusCode.TooManyRequests), ct).Should().BeTrue();
-        Invoke<bool>("IsTransientStreamFailure",
+        StreamingCompletionRunner.IsTransientStreamFailure(
             new HttpRequestException("408", null, System.Net.HttpStatusCode.RequestTimeout), ct).Should().BeTrue();
-        Invoke<bool>("IsTransientStreamFailure", new IOException("reset"), ct).Should().BeTrue();
-        Invoke<bool>("IsTransientStreamFailure",
+        StreamingCompletionRunner.IsTransientStreamFailure(new IOException("reset"), ct).Should().BeTrue();
+        StreamingCompletionRunner.IsTransientStreamFailure(
             new System.Net.Sockets.SocketException(), ct).Should().BeTrue();
-        Invoke<bool>("IsTransientStreamFailure",
+        StreamingCompletionRunner.IsTransientStreamFailure(
             new InvalidOperationException("outer", new IOException("inner")), ct).Should().BeTrue();
     }
 
@@ -300,32 +288,32 @@ public sealed class ThreadRunTests
     public void IsTransientStreamFailure_FalseForNonRetryableConditions()
     {
         var ct = CancellationToken.None;
-        Invoke<bool>("IsTransientStreamFailure",
+        StreamingCompletionRunner.IsTransientStreamFailure(
             new HttpRequestException("400", null, System.Net.HttpStatusCode.BadRequest), ct).Should().BeFalse();
-        Invoke<bool>("IsTransientStreamFailure", new OperationCanceledException(), ct).Should().BeFalse();
-        Invoke<bool>("IsTransientStreamFailure", new InvalidOperationException("plain"), ct).Should().BeFalse();
+        StreamingCompletionRunner.IsTransientStreamFailure(new OperationCanceledException(), ct).Should().BeFalse();
+        StreamingCompletionRunner.IsTransientStreamFailure(new InvalidOperationException("plain"), ct).Should().BeFalse();
 
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        Invoke<bool>("IsTransientStreamFailure", new HttpRequestException("boom"), cts.Token).Should().BeFalse();
+        StreamingCompletionRunner.IsTransientStreamFailure(new HttpRequestException("boom"), cts.Token).Should().BeFalse();
     }
 
     [TestMethod]
     public void TryParseAbsoluteUri_ParsesAbsoluteAndSchemelessHosts()
     {
-        var absoluteArgs = new object?[] { "https://api.example.com/path", null };
-        Invoke<bool>("TryParseAbsoluteUri", absoluteArgs).Should().BeTrue();
-        ((Uri)absoluteArgs[1]!).Host.Should().Be("api.example.com");
+        static bool TryParse(string raw, out Uri uri) => ToolAuthResolver.TryParseAbsoluteUri(raw, out uri);
 
-        var schemelessArgs = new object?[] { "api.example.com", null };
-        Invoke<bool>("TryParseAbsoluteUri", schemelessArgs).Should().BeTrue();
-        ((Uri)schemelessArgs[1]!).Host.Should().Be("api.example.com");
+        TryParse("https://api.example.com/path", out var absoluteUri).Should().BeTrue();
+        absoluteUri!.Host.Should().Be("api.example.com");
+
+        TryParse("api.example.com", out var schemelessUri).Should().BeTrue();
+        schemelessUri!.Host.Should().Be("api.example.com");
     }
 
     [TestMethod]
     public void GetAuthorityCandidates_YieldsAuthorityThenHost()
     {
-        var result = Invoke<IEnumerable<string>>("GetAuthorityCandidates", "https://api.example.com:8443/v1").ToList();
+        var result = ToolAuthResolver.GetAuthorityCandidates("https://api.example.com:8443/v1").ToList();
 
         result.Should().Contain("api.example.com:8443");
         result.Should().Contain("api.example.com");
@@ -334,14 +322,14 @@ public sealed class ThreadRunTests
     [TestMethod]
     public void GetAuthorityCandidates_EmptyForBlankInput()
     {
-        Invoke<IEnumerable<string>>("GetAuthorityCandidates", "").Should().BeEmpty();
+        ToolAuthResolver.GetAuthorityCandidates("").Should().BeEmpty();
     }
 
     [TestMethod]
     public void ExtractSandboxInitFilename_ExtractsHostAndPath()
     {
-        Invoke<string>("ExtractSandboxInitFilename", "sandbox://init.py").Should().Be("init.py");
-        Invoke<string>("ExtractSandboxInitFilename", "sandbox://folder/start.py").Should().Be("start.py");
+        ToolCallExecutor.ExtractSandboxInitFilename("sandbox://init.py").Should().Be("init.py");
+        ToolCallExecutor.ExtractSandboxInitFilename("sandbox://folder/start.py").Should().Be("start.py");
     }
 
     [TestMethod]
@@ -362,7 +350,7 @@ public sealed class ThreadRunTests
             samplingParameters: new Dictionary<string, double> { ["temperature"] = 0.2 },
             toolChoice: "none");
 
-        var payload = Invoke<string>("BuildOutboundChatRequestLogPayload", request);
+        var payload = OutboundRequestLogger.BuildOutboundChatRequestLogPayload(request);
 
         payload.Should().Contain("visibility-probe-xyz");
         payload.Should().Contain("test-model");
@@ -388,7 +376,7 @@ public sealed class ThreadRunTests
                     messages: [new ChatMessage(ChatRole.User, "visibility-probe-debug-xyz")],
                     model: "test-model");
 
-                Invoke<object?>("LogOutboundChatRequest", 3, request);
+                OutboundRequestLogger.LogOutboundChatRequest(3, request);
 
                 var debug = factory.Entries
                     .Where(e => e.Category == ThreadRun.DiagnosticsCategory && e.Level == LogLevel.Debug)
@@ -420,7 +408,7 @@ public sealed class ThreadRunTests
                     messages: [new ChatMessage(ChatRole.User, "visibility-probe-info-xyz")],
                     model: "test-model");
 
-                Invoke<object?>("LogOutboundChatRequest", 1, request);
+                OutboundRequestLogger.LogOutboundChatRequest(1, request);
 
                 factory.Entries.Should().BeEmpty();
             }
@@ -504,8 +492,7 @@ public sealed class ThreadRunTests
     [TestMethod]
     public void MergeRoundUsage_AccumulatesAcrossRounds()
     {
-        var first = Invoke<UsageResponse>(
-            "MergeRoundUsage",
+        var first = RoundUsageAccumulator.MergeRoundUsage(
             null,
             new ChatCompletionUsage
             {
@@ -521,8 +508,7 @@ public sealed class ThreadRunTests
         first.CachedPromptTokens.Should().Be(10);
         first.TotalTokens.Should().Be(150);
 
-        var combined = Invoke<UsageResponse>(
-            "MergeRoundUsage",
+        var combined = RoundUsageAccumulator.MergeRoundUsage(
             first,
             new ChatCompletionUsage
             {
@@ -558,7 +544,7 @@ public sealed class ThreadRunTests
             }
         };
 
-        Invoke<Task>("InjectLimitToolResultsAsync", toolCalls, messages, limitState, 1, null)
+        ToolLimitCoordinator.InjectLimitToolResultsAsync(toolCalls, messages, limitState, 1, null)
             .GetAwaiter()
             .GetResult();
 
@@ -582,8 +568,7 @@ public sealed class ThreadRunTests
             }
         };
 
-        var collection = Invoke<Task<ToolOutput[]>>(
-            "CollectToolOutputsAfterCancelAsync",
+        var collection = ToolCallExecutor.CollectToolOutputsAfterCancelAsync(
             new List<Task<ToolOutput>> { neverCompletes.Task },
             new List<ChatToolCall> { toolCall });
 
@@ -600,8 +585,8 @@ public sealed class ThreadRunTests
         var messages = new List<ChatMessage>();
         var limitState = new ToolLimitState(5, 5, LimitEscalationPhase.None);
 
-        Invoke<object>("EnsureLimitReachedSystemNudge", messages, limitState, null);
-        Invoke<object>("EnsureLimitReachedSystemNudge", messages, limitState, null);
+        ToolLimitCoordinator.EnsureLimitReachedSystemNudge(messages, limitState, null);
+        ToolLimitCoordinator.EnsureLimitReachedSystemNudge(messages, limitState, null);
 
         messages.Should().ContainSingle(m =>
             m.Role == ChatRole.System &&
@@ -613,7 +598,7 @@ public sealed class ThreadRunTests
     {
         var messages = new List<ChatMessage>();
 
-        Invoke<object>("ForceCompleteOnToolLimit", messages, null);
+        ToolLimitCoordinator.ForceCompleteOnToolLimit(messages, null);
 
         messages.Should().ContainSingle(m =>
             m.Role == ChatRole.Assistant &&
@@ -639,10 +624,11 @@ public sealed class ThreadRunTests
             new(ChatRole.Assistant, "answer")
         };
 
-        var compacted = Invoke<List<ChatMessage>>("BuildCompactedHistoryForLimitSummary", messages);
+        var compacted = ToolLimitCoordinator.BuildCompactedHistoryForLimitSummary(messages);
 
         compacted.Should().HaveCount(2);
         compacted[0].Role.Should().Be(ChatRole.User);
         compacted[1].GetText().Should().Be("answer");
     }
+
 }
