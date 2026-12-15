@@ -942,7 +942,8 @@ namespace GuideAntsApi.DataModel
                 b.Property(x => x.ModelName).HasMaxLength(100);
 
                 // One model per name per published API (ModelName null falls back to Guide.Name)
-                b.HasIndex(x => new { x.ProjectPublishedApiId, x.ModelName }).IsUnique();
+                b.HasIndex(x => new { x.ProjectPublishedApiId, x.ModelName }).IsUnique()
+                 .HasFilter("[ModelName] IS NOT NULL");
 
                 // A guide is exposed at most once per published API
                 b.HasIndex(x => new { x.ProjectPublishedApiId, x.GuideId }).IsUnique();
