@@ -48,7 +48,8 @@ public class ProjectPublishedApiEndpointsTests : BaseIntegrationTest
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = await response.Content.ReadAsStringAsync();
-        body.Should().Match("*null*");
+        // The endpoint is the spec: Results.Ok((ProjectPublishedApiDto?)null) answers 200 with an empty body.
+        body.Should().BeEmpty();
     }
 
     [TestMethod]

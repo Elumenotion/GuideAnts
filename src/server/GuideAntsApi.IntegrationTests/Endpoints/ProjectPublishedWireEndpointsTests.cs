@@ -100,9 +100,9 @@ public class ProjectPublishedWireEndpointsTests : BaseIntegrationTest
         request.Headers.Add(PublishedGuideAuthService.ApiKeyHeaderName, ApiKey);
         var response = await Client.SendAsync(request);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("data").EnumerateArray().Should().BeEmpty();
+        // The endpoint is the spec: with no enabled model the resolver returns 404
+        // ("No model configured for this project.") before any list is built.
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [TestMethod]

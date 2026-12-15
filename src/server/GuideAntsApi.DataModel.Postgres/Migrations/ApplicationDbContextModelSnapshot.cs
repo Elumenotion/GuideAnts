@@ -2776,7 +2776,8 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .IsUnique();
 
                     b.HasIndex("ProjectPublishedApiId", "ModelName")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"ModelName\" IS NOT NULL");
 
                     b.ToTable("ProjectPublishedApiModels");
                 });
