@@ -468,6 +468,8 @@ public class Program
         app.MapUserConversationsEndpoints();
         app.MapPublishedNotebookConversationsEndpoints();
         app.MapPublishedGuidesEndpoints();
+        app.MapProjectPublishedApiEndpoints();
+        app.MapPublishedProjectWireEndpoints();
         app.MapPublishedOpenAiWireEndpoints();
         app.MapSandboxOpenAiWireEndpoints();
         app.MapPublishedAnthropicWireEndpoints();

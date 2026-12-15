@@ -561,19 +561,37 @@ export function ProjectSidebar({
     }, []);
 
     const handleCheckSharedFolders = useCallback(async () => {
-        // Reconcile every shared folder in the project (R12), then refresh both trees.
+        // Reconcile every shared folder in the project (R12), then refresh both
+        // trees. DEF-1 (S3-01): the action must return a visible summary — the
+        // per-folder "N/M notebooks linked" line is shown as a toast here, and
+        // failures are surfaced instead of swallowed.
+        const summaries: string[] = [];
+        const failures: string[] = [];
         for (const folder of sharedFolders) {
             try {
-                await sharedWorkingFoldersApi.reconcile(project.id, folder.folderId);
-            } catch {
-                // surfaced in the dialog on next open; keep reconciling the rest
+                const result = await sharedWorkingFoldersApi.reconcile(project.id, folder.folderId);
+                summaries.push(`${folder.name}: ${result.linkedCount}/${result.totalCount} notebooks linked.`);
+            } catch (err) {
+                failures.push(`${folder.name}: ${err instanceof Error ? err.message : 'reconcile failed'}`);
             }
         }
         try { window.dispatchEvent(new Event('refresh-project-shared')); } catch {}
         try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
         try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
         void refreshSharedFolders();
-    }, [project.id, sharedFolders, refreshSharedFolders]);
+        if (summaries.length > 0) {
+            showToast({
+                type: failures.length > 0 ? 'warning' : 'success',
+                title: failures.length > 0 ? 'Shared folders checked with errors' : 'Shared folders checked',
+                message: [...summaries, ...failures].join(' '),
+                duration: 8000,
+            });
+        } else if (failures.length > 0) {
+            showToast({ type: 'error', title: 'Shared folders check failed', message: failures.join(' '), duration: 8000 });
+        } else {
+            showToast({ type: 'info', title: 'No shared working folders to check' });
+        }
+    }, [project.id, sharedFolders, refreshSharedFolders, showToast]);
 
     const handleSharedDialogChanged = useCallback(async () => {
         await refreshSharedFolders();

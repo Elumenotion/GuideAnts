@@ -74,6 +74,8 @@ namespace GuideAntsApi.DataModel
         public DbSet<AssistantAuthScope> AssistantAuthScopes { get; set; } = null!;
         public DbSet<AssistantConversationStarter> AssistantConversationStarters { get; set; } = null!;
         public DbSet<PublishedGuide> PublishedGuides { get; set; } = null!;
+        public DbSet<ProjectPublishedApi> ProjectPublishedApis { get; set; } = null!;
+        public DbSet<ProjectPublishedApiModel> ProjectPublishedApiModels { get; set; } = null!;
         public DbSet<ApplicationSetting> ApplicationSettings { get; set; } = null!;
         public DbSet<LocalModelInstallation> LocalModelInstallations { get; set; } = null!;
         public DbSet<LocalModelOperation> LocalModelOperations { get; set; } = null!;
@@ -911,6 +913,46 @@ namespace GuideAntsApi.DataModel
                 b.HasOne(x => x.Notebook)
                  .WithMany()
                  .HasForeignKey(x => x.NotebookId)
+                 .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ------------------------------------------------------------
+            // ProjectPublishedApi configuration (project-level wire API; models are guides)
+            // ------------------------------------------------------------
+            modelBuilder.Entity<ProjectPublishedApi>(b =>
+            {
+                // Exactly one published API configuration per project
+                b.HasIndex(x => x.ProjectId).IsUnique();
+
+                b.Property(x => x.WireApiConfigJson).HasColumnType("nvarchar(max)");
+
+                b.HasOne(x => x.Project)
+                 .WithMany()
+                 .HasForeignKey(x => x.ProjectId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(x => x.Models)
+                 .WithOne(x => x.ProjectPublishedApi)
+                 .HasForeignKey(x => x.ProjectPublishedApiId)
+                 .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ProjectPublishedApiModel>(b =>
+            {
+                b.Property(x => x.ModelName).HasMaxLength(100);
+
+                // One model per name per published API (ModelName null falls back to Guide.Name)
+                b.HasIndex(x => new { x.ProjectPublishedApiId, x.ModelName }).IsUnique();
+
+                // A guide is exposed at most once per published API
+                b.HasIndex(x => new { x.ProjectPublishedApiId, x.GuideId }).IsUnique();
+
+                // Lookup by guide (cleanup when a guide is deleted)
+                b.HasIndex(x => x.GuideId);
+
+                b.HasOne(x => x.Guide)
+                 .WithMany()
+                 .HasForeignKey(x => x.GuideId)
                  .OnDelete(DeleteBehavior.Restrict);
             });
 

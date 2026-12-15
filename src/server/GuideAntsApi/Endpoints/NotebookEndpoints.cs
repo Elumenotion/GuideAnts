@@ -1,4 +1,4 @@
-using GuideAntsApi.Models;
+﻿using GuideAntsApi.Models;
 using GuideAntsApi.Services.Components;
 using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
@@ -458,6 +458,31 @@ try
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status404NotFound);
+
+        // Move a notebook item by relative path (supports shared children, which
+        // have no NotebookFile row — R-D/AD8: the row-less source moves its bytes;
+        // moving OUT of a shared root leaves the share and sync creates one row).
+        fileGroup.MapPatch("/move", async (
+            Guid projectId,
+            Guid notebookId,
+            [FromBody] MoveItemDto dto,
+            INotebookFileService fsService) =>
+        {
+            try
+            {
+                var success = await fsService.MoveAsync(projectId, notebookId, dto.SourcePath, dto.DestinationPath ?? string.Empty);
+                if (!success) return Results.NotFound(new { message = "The file or folder was not found or the move is invalid." });
+                return Results.NoContent();
+            }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+        })
+        .WithName("MoveNotebookItemByPath")
+        .RequireAuthorization("RequireContributor")
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
 
         fileGroup.MapGet("/origin-info", async (
             Guid projectId,

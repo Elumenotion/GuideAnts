@@ -448,3 +448,5 @@ docker-compose.local-images.generated.yml
 *.cli-auth-token
 /src/client/GuideAnts.code-workspace
 /recordings
+*.txt
+/src/server/trace.nettrace

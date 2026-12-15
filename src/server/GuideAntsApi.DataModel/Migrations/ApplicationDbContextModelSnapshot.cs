@@ -2495,6 +2495,82 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.ToTable("ProjectFolders");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectPublishedApi", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ApiKeyHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("Updated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("WireApiConfigJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId")
+                        .IsUnique();
+
+                    b.ToTable("ProjectPublishedApis");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectPublishedApiModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("GuideId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ModelName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("NotebookId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProjectPublishedApiId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuideId");
+
+                    b.HasIndex("ProjectPublishedApiId", "GuideId")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectPublishedApiId", "ModelName")
+                        .IsUnique()
+                        .HasFilter("[ModelName] IS NOT NULL");
+
+                    b.ToTable("ProjectPublishedApiModels");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectScheduledJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4289,6 +4365,36 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectPublishedApi", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectPublishedApiModel", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Assistant", "Guide")
+                        .WithMany()
+                        .HasForeignKey("GuideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.ProjectPublishedApi", "ProjectPublishedApi")
+                        .WithMany("Models")
+                        .HasForeignKey("ProjectPublishedApiId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Guide");
+
+                    b.Navigation("ProjectPublishedApi");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectScheduledJob", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.User", "CreatedByUser")
@@ -4596,6 +4702,11 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Navigation("ContentFiles");
 
                     b.Navigation("SubFolders");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectPublishedApi", b =>
+                {
+                    b.Navigation("Models");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectScheduledJob", b =>

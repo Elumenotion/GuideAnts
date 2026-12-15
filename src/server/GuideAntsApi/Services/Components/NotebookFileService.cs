@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.StaticFiles;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Models;
@@ -156,7 +156,10 @@ using var scope2 = CreateDbScope();
             }
         }
         
-        return BuildNotebookFolderTree(fileDtos, linkedDirectories);
+        // E1: shared working folder roots are marked on their notebook tree nodes
+        // (identity, not leaf-name guessing) so the client can gate on the DTO.
+        var linkedMountRoots = await GetLinkedMountRootsAsync(context, notebookId);
+        return BuildNotebookFolderTree(fileDtos, linkedDirectories, linkedMountRoots);
     }
 
     public async Task<HostMountListingDto?> ListHostMountLevelAsync(
@@ -233,13 +236,42 @@ using var scope2 = CreateDbScope();
 
     private static NotebookFolderTreeDto BuildNotebookFolderTree(
         List<NotebookFileDto> files,
-        IReadOnlyCollection<string>? linkedDirectories = null)
+        IReadOnlyCollection<string>? linkedDirectories = null,
+        IReadOnlyCollection<LinkedMountRoot>? linkedRoots = null)
     {
         // Build folder tree from file paths plus explicit directory stubs (host mounts).
         // Empty non-mount folders are still managed client-side until they contain files.
         
         var folderStructure = new Dictionary<string, NotebookFolderTreeDto>(StringComparer.OrdinalIgnoreCase);
         var rootFiles = new List<NotebookFileDto>();
+
+        // E1: resolve a folder node to its shared working folder root, when it is
+        // one. Exact path match only — children of a shared root stay unflagged
+        // (their files carry IsShared/SharedFolderId from the overlay, and the
+        // client derives 'inside shared' from path context).
+        (bool isShared, Guid? sharedFolderId)? ResolveSharedRoot(string folderPath)
+        {
+            if (linkedRoots == null)
+            {
+                return null;
+            }
+
+            var normalized = folderPath.Replace('\\', '/').Trim('/');
+            foreach (var root in linkedRoots)
+            {
+                if (!root.IsShared)
+                {
+                    continue;
+                }
+
+                if (normalized.Equals(root.LinkRelativePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, root.SharedFolderId);
+                }
+            }
+
+            return null;
+        }
 
         void EnsureFolderPath(string folderPath)
         {
@@ -255,11 +287,14 @@ using var scope2 = CreateDbScope();
                 currentPath = string.IsNullOrEmpty(currentPath) ? folderName : $"{currentPath}/{folderName}";
                 if (!folderStructure.ContainsKey(currentPath))
                 {
+                    var sharedRoot = ResolveSharedRoot(currentPath);
                     folderStructure[currentPath] = new NotebookFolderTreeDto(
                         folderName,
                         currentPath,
                         new List<NotebookFolderTreeDto>(),
-                        new List<NotebookFileDto>()
+                        new List<NotebookFileDto>(),
+                        sharedRoot?.isShared ?? false,
+                        sharedRoot?.sharedFolderId
                     );
                 }
             }
@@ -285,11 +320,14 @@ using var scope2 = CreateDbScope();
 
                 if (!folderStructure.ContainsKey(currentPath))
                 {
+                    var sharedRoot = ResolveSharedRoot(currentPath);
                     folderStructure[currentPath] = new NotebookFolderTreeDto(
                         folderName,
                         currentPath,
                         new List<NotebookFolderTreeDto>(),
-                        new List<NotebookFileDto>()
+                        new List<NotebookFileDto>(),
+                        sharedRoot?.isShared ?? false,
+                        sharedRoot?.sharedFolderId
                     );
                 }
 

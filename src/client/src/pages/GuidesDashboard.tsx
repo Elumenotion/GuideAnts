@@ -14,6 +14,7 @@ import { GuidesHeader } from '../components/guides/GuidesHeader';
 import { GuidesFilterBar } from '../components/guides/GuidesFilterBar';
 import { GuidesTabs, type GuidesTab } from '../components/guides/GuidesTabs';
 import { SkillStoreTab } from '../components/guides/skillStore/SkillStoreTab';
+import { ProjectApiEndpointsTab } from '../components/guides/apiEndpoints/ProjectApiEndpointsTab';
 import { GuideCard } from '../components/guides/GuideCard';
 import { AssistantCard } from '../components/guides/AssistantCard';
 import { EmptyState } from '../components/guides/EmptyState';
@@ -762,7 +763,7 @@ export default function GuidesDashboard() {
         onImportAssistant={handleImportAssistant}
       />
 
-      {activeTab !== 'skillstore' && (
+      {activeTab !== 'skillstore' && activeTab !== 'apiendpoints' && (
         <GuidesFilterBar
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
@@ -774,6 +775,7 @@ export default function GuidesDashboard() {
         onTabChange={(tab) => setSearchParams({ tab })}
         guidesCount={guides.length}
         assistantsCount={assistants.length}
+        showApiEndpoints
       />
 
       <div className="flex-1 overflow-auto p-6 bg-gray-50" data-tour-id="guides.list.container">
@@ -783,6 +785,8 @@ export default function GuidesDashboard() {
           </div>
         ) : activeTab === 'skillstore' ? (
           <SkillStoreTab />
+        ) : activeTab === 'apiendpoints' ? (
+          <ProjectApiEndpointsTab projectId={projectId!} />
         ) : activeTab === 'guides' ? (
           filteredGuides.length === 0 ? (
             searchTerm ? (

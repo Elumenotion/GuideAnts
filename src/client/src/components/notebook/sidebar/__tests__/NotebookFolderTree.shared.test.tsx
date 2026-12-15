@@ -55,6 +55,47 @@ vi.mock('../../../notebook/conversations/FullScreenEditor', () => ({
 }));
 
 import { useNotebookSharedFolders } from '../../../../hooks/useNotebookSharedFolders';
+import { api } from '../../../../services/api';
+
+
+vi.mock('../../../../services/api', () => ({
+  api: {
+    auth: {
+      me: vi.fn().mockRejectedValue(new Error('no session')),
+      logout: vi.fn().mockResolvedValue(undefined),
+    },
+    projects: {
+      getProjectDetails: vi.fn().mockRejectedValue(new Error('no project')),
+      folders: {
+        getFolders: vi.fn().mockResolvedValue([]),
+        getFolderTree: vi.fn().mockResolvedValue(undefined),
+      },
+      notebookTemplates: {
+        getAssistants: vi.fn().mockResolvedValue([]),
+      },
+      notebooks: {
+        getNotebook: vi.fn().mockResolvedValue({ id: 'nb-1', title: 'Test Notebook' }),
+        getNotebookFolderTree: vi.fn().mockResolvedValue(undefined),
+        uploadNotebookFiles: vi.fn().mockResolvedValue([]),
+        createNotebookFolder: vi.fn().mockResolvedValue(undefined),
+        deleteNotebookFileById: vi.fn().mockResolvedValue(undefined),
+        renameNotebookFileById: vi.fn().mockResolvedValue(undefined),
+        moveNotebookFileById: vi.fn().mockResolvedValue(undefined),
+        moveNotebookItem: vi.fn().mockResolvedValue(undefined),
+        renameNotebookItem: vi.fn().mockResolvedValue(undefined),
+        copyFileFromProject: vi.fn().mockResolvedValue(undefined),
+        setHomePageFile: vi.fn().mockResolvedValue(undefined),
+        clearHomePage: vi.fn().mockResolvedValue(undefined),
+        conversations: {
+          getAll: vi.fn().mockResolvedValue([]),
+          create: vi.fn(),
+          rename: vi.fn(),
+          delete: vi.fn(),
+        },
+      },
+    },
+  },
+}));
 
 const sharedEntry: SharedWorkingFolderEntry = {
   folderId: 'shared-1',
@@ -170,15 +211,20 @@ describe('NotebookFolderTree shared working folders', () => {
     expect(screen.getByTestId('shared-badge-shared-1')).toHaveTextContent('Shared');
   });
 
-  it('shared root menu hides rename/delete/move (R-C) but keeps Copy path', async () => {
+  it('shared root menu hides rename/delete/move (R-C) but keeps child-creating ops + Copy path', async () => {
     renderTree();
 
     fireEvent.contextMenu(screen.getByText('TeamShare'));
 
-    expect(screen.getByTestId('shared-root-copy-path')).toBeInTheDocument();
+    // R-C: the root node itself cannot be renamed, deleted or moved — those
+    // items stay hidden.
     expect(screen.queryByText('Rename')).not.toBeInTheDocument();
     expect(screen.queryByText('Delete')).not.toBeInTheDocument();
-    expect(screen.queryByText('New Markdown File')).not.toBeInTheDocument();
+    // Plan §9.5: child-creating operations work at the shared root via the
+    // shared endpoints, so they are present and route to the shared API.
+    expect(screen.getByTestId('shared-root-copy-path')).toBeInTheDocument();
+    expect(screen.getByTestId('shared-root-menu-new-markdown')).toBeInTheDocument();
+    expect(screen.getByTestId('shared-root-menu-create-subfolder')).toBeInTheDocument();
   });
 
   it('shared child file routes delete through the shared endpoint (R-B)', async () => {
@@ -250,4 +296,109 @@ describe('NotebookFolderTree shared working folders', () => {
       expect(screen.getByText('Edit')).toBeInTheDocument();
     });
   });
+
+  // ---- BUG-1: drag/move of shared children (plan §9.5 "Move / drag" row) ----
+
+  it('dragging a shared child file within the share routes to the path-keyed move endpoint', async () => {
+    renderTree();
+    expandFolder('TeamShare');
+
+    const fileRow = screen.getByText('root.md').closest('[draggable]') as HTMLElement;
+    expect(fileRow).not.toBeNull();
+
+    const dataTransfer = {
+      getData: vi.fn((format: string) => {
+        if (format === 'text/plain') return 'nb-shared-2';
+        if (format === 'application/x-origin-folder') return 'TeamShare';
+        if (format === 'application/x-notebook-file-linked') return '0';
+        if (format === 'application/x-notebook-file-shared') return '1';
+        if (format === 'application/x-notebook-file-relative-path') return 'TeamShare/root.md';
+        return '';
+      }),
+      setData: vi.fn(),
+    };
+    fireEvent.dragStart(fileRow, { dataTransfer });
+    // The drag payload marks the file as shared and carries its relative path.
+    expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-notebook-file-shared', '1');
+
+    // Drop on the shared child folder 'inner' (inside the share): the move must
+    // go through moveNotebookItem (path-keyed), never moveNotebookFileById
+    // (by-ID lookup fails for row-less shared children — the BUG-1 silent no-op).
+    const targetRow = screen.getByText('inner').closest('.folder-tree-item') as HTMLElement;
+    fireEvent.drop((targetRow.firstElementChild as HTMLElement) || targetRow, { dataTransfer });
+
+    await waitFor(() => {
+      expect(api.projects.notebooks.moveNotebookItem).toHaveBeenCalledWith(
+        'proj-1',
+        'nb-1',
+        'TeamShare/root.md',
+        'TeamShare/inner',
+      );
+    });
+    expect(api.projects.notebooks.moveNotebookFileById).not.toHaveBeenCalled();
+  });
+
+  it('dragging a shared child file out of the share routes to the path-keyed move endpoint with root destination', async () => {
+    renderTree();
+
+    const fileRow = screen.getByText('TeamShare').closest('.folder-tree-item') as HTMLElement;
+    expect(fileRow).not.toBeNull();
+
+    // Expand the shared root so its file is rendered.
+    expandFolder('TeamShare');
+
+    const dataTransfer = {
+      getData: vi.fn((format: string) => {
+        if (format === 'text/plain') return 'nb-shared-2';
+        if (format === 'application/x-origin-folder') return 'TeamShare';
+        if (format === 'application/x-notebook-file-linked') return '0';
+        if (format === 'application/x-notebook-file-shared') return '1';
+        if (format === 'application/x-notebook-file-relative-path') return 'TeamShare/root.md';
+        return '';
+      }),
+      setData: vi.fn(),
+    };
+
+    // Drop on the notebook ROOT row (level 0): move-out means destination undefined.
+    const rootRow = ((screen.getByText('Test Notebook').closest('.folder-tree-item') as HTMLElement).firstElementChild as HTMLElement) || (screen.getByText('Test Notebook').closest('.folder-tree-item') as HTMLElement);
+    fireEvent.dragStart(screen.getByText('root.md').closest('[draggable]') as HTMLElement, { dataTransfer });
+    fireEvent.drop(rootRow, { dataTransfer });
+
+    await waitFor(() => {
+      expect(api.projects.notebooks.moveNotebookItem).toHaveBeenCalledWith(
+        'proj-1',
+        'nb-1',
+        'TeamShare/root.md',
+        undefined,
+      );
+    });
+    expect(api.projects.notebooks.moveNotebookFileById).not.toHaveBeenCalled();
+  });
+
+  it('a failed shared move surfaces an error toast instead of failing silently', async () => {
+    vi.mocked(api.projects.notebooks.moveNotebookItem).mockRejectedValueOnce(new Error('boom'));
+    renderTree();
+    expandFolder('TeamShare');
+
+    const dataTransfer = {
+      getData: vi.fn((format: string) => {
+        if (format === 'text/plain') return 'nb-shared-2';
+        if (format === 'application/x-origin-folder') return 'TeamShare';
+        if (format === 'application/x-notebook-file-linked') return '0';
+        if (format === 'application/x-notebook-file-shared') return '1';
+        if (format === 'application/x-notebook-file-relative-path') return 'TeamShare/root.md';
+        return '';
+      }),
+      setData: vi.fn(),
+    };
+
+    fireEvent.dragStart(screen.getByText('root.md').closest('[draggable]') as HTMLElement, { dataTransfer });
+    const targetRow = screen.getByText('inner').closest('.folder-tree-item') as HTMLElement;
+    fireEvent.drop((targetRow.firstElementChild as HTMLElement) || targetRow, { dataTransfer });
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to move file')).toBeInTheDocument();
+    });
+  });
 });
+

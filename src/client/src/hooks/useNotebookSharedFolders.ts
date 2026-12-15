@@ -41,7 +41,10 @@ export function useNotebookSharedFolders(
         .map((summary) => ({
           folderId: summary.folderId,
           name: summary.name,
-          displayState: deriveSharedDisplayState(summary.status, null),
+          // The summary carries the folded link health (E1/E2): an Active
+          // folder with all links Linked must render 'Shared', never the
+          // mapper's LinkError fall-through.
+          displayState: deriveSharedDisplayState(summary.status, summary.linkHealth ?? null),
           status: summary.status,
           errorMessage: summary.errorMessage,
           links: [],

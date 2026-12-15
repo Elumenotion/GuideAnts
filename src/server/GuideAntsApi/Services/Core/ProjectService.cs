@@ -317,6 +317,26 @@ using var scope = CreateDbScope();
             }
         }
 
+        // Remove publications tied to this project's notebooks first:
+        // FK_PublishedGuides_Notebooks_NotebookId is Restrict (no cascade), and
+        // publishing stays the notebook's decision, so unlink rather than cascade.
+        // Mirrors NotebookService.DeleteAsync: active publications block deletion.
+        var publishedGuides = await context.PublishedGuides
+            .Where(pg => project.Notebooks.Select(n => n.Id).Contains(pg.NotebookId))
+            .ToListAsync();
+
+        if (publishedGuides.Any(pg => pg.Active))
+        {
+            throw new InvalidOperationException(
+                "Cannot delete project {ProjectId}: notebook(s) are attached to active published guides. Deactivate the published guide(s) first."
+                    .Replace("{ProjectId}", projectId.ToString()));
+        }
+
+        if (publishedGuides.Count > 0)
+        {
+            context.PublishedGuides.RemoveRange(publishedGuides);
+        }
+
         context.Notebooks.RemoveRange(project.Notebooks);
         context.ContentFiles.RemoveRange(project.ContentFiles);
         context.ProjectFolders.RemoveRange(project.Folders);

@@ -49,31 +49,67 @@ export function SharedFoldersDialog({
   const [reconcilingId, setReconcilingId] = useState<string | null>(null);
   const [reconcileSummary, setReconcileSummary] = useState<string | null>(null);
 
+  // Reset mode exactly once per OPEN, not on every folders refresh: a refresh
+  // mid-session (create/rename/remove/reconcile all trigger onChanged) must not
+  // wipe the reconcile summary or snap the dialog back to the entry mode
+  // (S3-01 and the create/remove mode-reset deviations in the UI test run).
   useEffect(() => {
-    if (isOpen) {
-      const renameTarget = initialRenameFolderId
-        ? folders.find((folder) => folder.folderId === initialRenameFolderId)
-        : undefined;
-      const removeTarget = initialRemoveFolderId
-        ? folders.find((folder) => folder.folderId === initialRemoveFolderId)
-        : undefined;
+    if (!isOpen) {
+      return;
+    }
+    const renameTarget = initialRenameFolderId
+      ? folders.find((folder) => folder.folderId === initialRenameFolderId)
+      : undefined;
+    const removeTarget = initialRemoveFolderId
+      ? folders.find((folder) => folder.folderId === initialRemoveFolderId)
+      : undefined;
+    if (renameTarget) {
+      setMode({ kind: 'rename', folder: renameTarget });
+      setName(renameTarget.name);
+    } else if (initialCreateMode) {
+      setMode({ kind: 'create' });
+      setName('');
+    } else {
+      setMode({ kind: 'list' });
+      setName('');
+    }
+    setFolderToRemove(removeTarget ?? null);
+    setError(null);
+    setReconcileSummary(null);
+    // Intentionally keyed on open transition + entry-point ids only: `folders`
+    // changes must not re-run this effect while the dialog stays open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialCreateMode, initialRenameFolderId, initialRemoveFolderId]);
+
+  // Late-arriving entry targets: when the dialog opens before the folder list
+  // has loaded, the rename/remove target ids stay unresolved. Resolve them once
+  // the list arrives — without re-running the open-reset above (which would
+  // wipe a reconcile summary on every refresh). The user-interacted flag stops
+  // the resolution from fighting a deliberate Back/dismiss navigation.
+  const userInteractedRef = React.useRef(false);
+  useEffect(() => {
+    userInteractedRef.current = false;
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || userInteractedRef.current) {
+      return;
+    }
+    if (initialRenameFolderId && mode.kind !== 'rename') {
+      const renameTarget = folders.find((folder) => folder.folderId === initialRenameFolderId);
       if (renameTarget) {
         setMode({ kind: 'rename', folder: renameTarget });
         setName(renameTarget.name);
-        setFolderToRemove(null);
-      } else if (initialCreateMode) {
-        setMode({ kind: 'create' });
-        setName('');
-        setFolderToRemove(null);
-      } else {
-        setMode({ kind: 'list' });
-        setName('');
       }
-      setFolderToRemove(removeTarget ?? null);
-      setError(null);
-      setReconcileSummary(null);
     }
-  }, [isOpen, initialCreateMode, initialRenameFolderId, initialRemoveFolderId, folders]);
+    if (initialRemoveFolderId && folderToRemove == null) {
+      const removeTarget = folders.find((folder) => folder.folderId === initialRemoveFolderId);
+      if (removeTarget) {
+        setFolderToRemove(removeTarget);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialRenameFolderId, initialRemoveFolderId, folders]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -193,7 +229,7 @@ export function SharedFoldersDialog({
                         <button
                           type="button"
                           className="rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50"
-                          onClick={() => { setMode({ kind: 'rename', folder }); setName(folder.name); }}
+                          onClick={() => { userInteractedRef.current = true; setMode({ kind: 'rename', folder }); setName(folder.name); }}
                           data-testid={`shared-rename-${folder.folderId}`}
                         >
                           Rename
@@ -210,7 +246,7 @@ export function SharedFoldersDialog({
                         <button
                           type="button"
                           className="rounded border border-red-300 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
-                          onClick={() => setFolderToRemove(folder)}
+                          onClick={() => { userInteractedRef.current = true; setFolderToRemove(folder); }}
                           data-testid={`shared-remove-${folder.folderId}`}
                         >
                           Remove
@@ -229,7 +265,7 @@ export function SharedFoldersDialog({
                 <button
                   type="button"
                   className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-                  onClick={() => { setMode({ kind: 'create' }); setName(''); }}
+                  onClick={() => { userInteractedRef.current = true; setMode({ kind: 'create' }); setName(''); }}
                   data-testid="shared-create-open"
                 >
                   New shared working folder
@@ -276,7 +312,7 @@ export function SharedFoldersDialog({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setMode({ kind: 'list' })}
+                  onClick={() => { userInteractedRef.current = true; setMode({ kind: 'list' }); }}
                   disabled={isSubmitting}
                   className="rounded border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
                 >
@@ -298,7 +334,7 @@ export function SharedFoldersDialog({
 
       <ConfirmationDialog
         isOpen={folderToRemove != null}
-        onClose={() => setFolderToRemove(null)}
+        onClose={() => { userInteractedRef.current = true; setFolderToRemove(null); }}
         onConfirm={() => void handleRemoveConfirm()}
         title="Remove shared working folder"
         message={

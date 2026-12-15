@@ -23,6 +23,15 @@ vi.mock('../../../../services/sharedWorkingFolders', () => ({
   },
 }));
 
+vi.mock('../../../notebook/conversations/FullScreenEditor', () => ({
+  default: ({ onSave, onCancel }: { onSave: (c: string) => void; onCancel: () => void }) => (
+    <div data-testid="fullscreen-editor">
+      <button type="button" onClick={() => onSave('# saved')}>Save MD</button>
+      <button type="button" onClick={onCancel}>Cancel MD</button>
+    </div>
+  ),
+}));
+
 vi.mock('../../../../services/api', () => ({
   api: {
     projects: {
@@ -165,6 +174,43 @@ describe('FolderTree shared working folders', () => {
     expect(props.onNewSharedFolder).toHaveBeenCalledTimes(1);
   });
 
+  it('DEF-2 (C1-01): Edit on a shared markdown child opens the editor via the mounted-content path', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.projects.getMountedContentByPath).mockResolvedValue({
+      // jsdom Blob has no .text(); the component reads the blob via .text().
+      blob: { text: async () => '# shared notes' } as never,
+      contentType: 'text/markdown',
+      fileName: 'root.md',
+    } as never);
+    renderTree();
+
+    // Open the context menu on a shared child file directly under the shared root.
+    fireEvent.contextMenu(screen.getByText('root.md'));
+    const edit = await findPortalButton('Edit');
+    await user.click(edit);
+
+    await waitFor(() => {
+      expect(api.projects.getMountedContentByPath).toHaveBeenCalledWith('proj-1', 'TeamShare/root.md');
+    });
+    expect(screen.getByTestId('fullscreen-editor')).toBeInTheDocument();
+    expect(screen.queryByTestId('md-editor-error')).not.toBeInTheDocument();
+  });
+
+  it('DEF-2 (C1-01): a failed shared markdown load shows a visible error, never silence', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.projects.getMountedContentByPath).mockRejectedValue(new Error('Failed to fetch mounted file content'));
+    renderTree();
+
+    fireEvent.contextMenu(screen.getByText('root.md'));
+    const edit = await findPortalButton('Edit');
+    await user.click(edit);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('md-editor-error')).toHaveTextContent('Failed to fetch mounted file content');
+    });
+    expect(screen.queryByTestId('fullscreen-editor')).not.toBeInTheDocument();
+  });
+
   it('hides lifecycle items from readers on the shared root', async () => {
     renderTree({ canEditShared: false });
 
@@ -215,6 +261,16 @@ describe('FolderTree shared working folders', () => {
     // hover upload button on the shared root routes to the shared picker.
     const hoverButtons = screen.getAllByTitle('Upload to this shared folder');
     expect(hoverButtons.length).toBeGreaterThan(0);
+    // BUG-3(b) regression: the DB-row hover button ("Upload to this folder")
+    // must NOT render on the shared ROOT — clicking it used to open the
+    // UploadFilesDialog and write project content rows R3 forbids. Scoped to
+    // the root row: ordinary folders inside the share keep their own hover
+    // buttons (the share contains no DB-row folders in this fixture's
+    // sibling folders, so a document-wide assertion would be wrong).
+    const rootRow = screen.getByText('TeamShare').closest('.group') as HTMLElement;
+    expect(rootRow).not.toBeNull();
+    expect(rootRow.querySelector('[title="Upload to this folder"]')).toBeNull();
+    expect(rootRow.querySelector('[title="Upload to this shared folder"]')).not.toBeNull();
     expect(props.onUploadToFolder).not.toHaveBeenCalled();
   });
 

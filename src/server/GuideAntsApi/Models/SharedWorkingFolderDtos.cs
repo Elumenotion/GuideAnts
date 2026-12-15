@@ -11,7 +11,11 @@ public sealed record SharedWorkingFolderSummaryDto(
     SharedWorkingFolderStatus Status,
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    // Link health across the project's notebooks, folded into one value so the
+    // client badge mapper (E2) can derive 'Shared' vs 'Link error' without a
+    // second detail round-trip. Null when the folder has no non-Unlinked links.
+    SharedWorkingFolderLinkStatus? LinkHealth = null);
 
 public sealed record SharedWorkingFolderDetailDto(
     Guid FolderId,

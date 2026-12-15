@@ -15,6 +15,12 @@ export interface SharedWorkingFolderSummaryDto {
   createdUtc: string;
   updatedUtc: string;
   errorMessage: string | null;
+  /**
+   * Link health folded server-side across the project's notebooks (E1/E2):
+   * 'Linked' when every non-Unlinked link is Linked, 'LinkError' when any is
+   * not, null when the folder has no non-Unlinked links.
+   */
+  linkHealth?: SharedWorkingFolderLinkStatus | null;
 }
 
 export interface SharedWorkingFolderLinkDto {

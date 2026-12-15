@@ -50,6 +50,7 @@ public sealed class SharedWorkingFolderService : ISharedWorkingFolderService
 
         var folders = await db.SharedWorkingFolders
             .AsNoTracking()
+            .Include(f => f.Links)
             .Where(f => f.ProjectId == projectId && f.Status != SharedWorkingFolderStatus.Removed)
             .ToListAsync(cancellationToken);
 
@@ -644,6 +645,7 @@ public sealed class SharedWorkingFolderService : ISharedWorkingFolderService
 
         var folders = await db.SharedWorkingFolders
             .AsNoTracking()
+            .Include(f => f.Links)
             .Where(f => f.ProjectId == projectId && f.Status == SharedWorkingFolderStatus.Active)
             .ToListAsync(cancellationToken);
 
@@ -1093,14 +1095,32 @@ public sealed class SharedWorkingFolderService : ISharedWorkingFolderService
         }
     }
 
-    private static SharedWorkingFolderSummaryDto ToSummaryDto(SharedWorkingFolder folder) =>
-        new(
+    private static SharedWorkingFolderSummaryDto ToSummaryDto(SharedWorkingFolder folder)
+    {
+        // Fold the per-notebook link health into one value (E1/E2): the client
+        // badge mapper derives 'Shared' vs 'Link error' from this, so an
+        // Active folder whose links are all Linked must never render as an
+        // error. Any non-Linked active link makes the folder LinkError.
+        var activeLinks = folder.Links
+            .Where(l => l.Status != SharedWorkingFolderLinkStatus.Unlinked)
+            .ToList();
+        SharedWorkingFolderLinkStatus? linkHealth = null;
+        if (activeLinks.Count > 0)
+        {
+            linkHealth = activeLinks.All(l => l.Status == SharedWorkingFolderLinkStatus.Linked)
+                ? SharedWorkingFolderLinkStatus.Linked
+                : SharedWorkingFolderLinkStatus.LinkError;
+        }
+
+        return new SharedWorkingFolderSummaryDto(
             folder.Id,
             folder.Name,
             folder.Status,
             folder.CreatedUtc,
             folder.UpdatedUtc,
-            folder.ErrorMessage);
+            folder.ErrorMessage,
+            linkHealth);
+    }
 
     private static SharedWorkingFolderReconcileResult BuildReconcileResult(SharedWorkingFolder folder)
     {

@@ -223,6 +223,37 @@ public sealed class SharedWorkingFolderEndpointsTests : BaseEndpointTest
         physical.Should().Be(1);
     }
 
+    // ---- DEF-2 (C1-01): the project-side mounted-content read for a shared child ----
+
+    [TestMethod]
+    public async Task GetMountedContent_SharedChild_ReturnsBytes_NotUntranslatableQuery500()
+    {
+        // The deployed-build defect: ResolveMountedFilePhysicalPathAsync used
+        // string.Equals(..., StringComparison.OrdinalIgnoreCase) inside the EF
+        // predicate, which SQL Server cannot translate -> 500 on every
+        // project-side Edit of a shared markdown child. Regression guard.
+        var created = await Client.PostAsJsonAsync(
+            $"/api/projects/{_projectId}/shared-working-folders",
+            new { name = "TeamShare" });
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        using var uploadContent = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("# DEF-2 regression"));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/markdown");
+        uploadContent.Add(fileContent, "file", "notes.md");
+        var upload = await Client.PostAsync(
+            $"/api/projects/{_projectId}/shared-working-folders/upload?path=TeamShare/notes.md",
+            uploadContent);
+        upload.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var response = await Client.GetAsync(
+            $"/api/projects/{_projectId}/files/mounted/content?path=TeamShare/notes.md");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().Be("# DEF-2 regression");
+    }
+
     // ---- R3 / R-E: no DB rows while inside the share ----
 
     [TestMethod]

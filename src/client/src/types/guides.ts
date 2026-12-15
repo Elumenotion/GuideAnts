@@ -720,3 +720,46 @@ export interface PublishedWireApiMaxRequestSizesDto {
   audioTranscriptionsBytes?: number;
   audioSpeechBytes?: number;
 }
+
+// Project-level published API endpoints ("API Endpoints" tab)
+
+export interface ProjectWireApiConfigDto {
+  aliasMap?: Record<string, string>;
+  maxRequestSizes?: PublishedWireApiMaxRequestSizesDto;
+}
+
+export interface ProjectPublishedApiModelDto {
+  id: string;
+  guideId: string;
+  guideName: string;
+  /** Model name clients use; null means the guide name is used */
+  modelName?: string | null;
+  /** Effective model name: modelName when set, otherwise guideName */
+  effectiveModelName: string;
+  enabled: boolean;
+  /** Server-populated on first API invocation; never client-set */
+  notebookId?: string | null;
+  created: string;
+}
+
+export interface ProjectPublishedApiDto {
+  projectId: string;
+  active: boolean;
+  wireApiConfig?: ProjectWireApiConfigDto | null;
+  /** Indicates whether an API key is configured (the key itself is never returned) */
+  hasApiKey: boolean;
+  models: ProjectPublishedApiModelDto[];
+}
+
+export interface UpdateProjectPublishedApiDto {
+  /** Null fields are left unchanged */
+  active?: boolean | null;
+  wireApiConfig?: ProjectWireApiConfigDto | null;
+}
+
+export interface AddProjectPublishedApiModelDto {
+  guideId: string;
+  /** Optional model name override; null uses the guide's name */
+  modelName?: string | null;
+  enabled?: boolean;
+}

@@ -1,4 +1,4 @@
-namespace GuideAntsApi.Models;
+﻿namespace GuideAntsApi.Models;
 
 public record NotebookFileDto(
     Guid Id,
@@ -44,4 +44,5 @@ public record HostMountListingDto(
     bool Truncated);
 
 public record RenameItemDto(string SourcePath, string NewName);
+public record MoveItemDto(string SourcePath, string? DestinationPath);
 public record NotebookCreateFolderDto(string Path);

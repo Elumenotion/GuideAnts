@@ -167,6 +167,7 @@ public static class StartupConfiguration
         services.AddScoped<IPublishedConversationService, PublishedConversationService>();
         services.AddScoped<GuideAntsApi.Services.Auth.IPublishedGuideAuthService, GuideAntsApi.Services.Auth.PublishedGuideAuthService>();
         services.AddScoped<GuideAntsApi.Services.PublishedWireApi.IPublishedApiExecutionContextResolver, GuideAntsApi.Services.PublishedWireApi.PublishedApiExecutionContextResolver>();
+        services.AddScoped<GuideAntsApi.Services.PublishedWireApi.IProjectWireApiExecutionContextResolver, GuideAntsApi.Services.PublishedWireApi.ProjectWireApiExecutionContextResolver>();
         services.AddScoped<GuideAntsApi.Services.PublishedWireApi.IPublishedWireUsageRecorder, GuideAntsApi.Services.PublishedWireApi.PublishedWireUsageRecorder>();
         services.AddScoped<GuideAntsApi.Services.SandboxWireApi.ISandboxWireJwtService, GuideAntsApi.Services.SandboxWireApi.SandboxWireJwtService>();
         services.AddScoped<GuideAntsApi.Services.SandboxWireApi.ISandboxWireExecutionContextResolver, GuideAntsApi.Services.SandboxWireApi.SandboxWireExecutionContextResolver>();

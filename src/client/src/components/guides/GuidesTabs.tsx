@@ -1,13 +1,19 @@
-export type GuidesTab = 'guides' | 'assistants' | 'skillstore';
+export type GuidesTab = 'guides' | 'assistants' | 'skillstore' | 'apiendpoints';
 
 interface GuidesTabsProps {
   activeTab: GuidesTab;
   onTabChange: (tab: GuidesTab) => void;
   guidesCount?: number;
   assistantsCount?: number;
+  /**
+   * Show the API Endpoints tab. Project-scoped surfaces only: the tab renders
+   * ProjectApiEndpointsTab, which needs a projectId, so the global guides
+   * surface must not offer it (defect: tab visible at /guides?tab=apiendpoints).
+   */
+  showApiEndpoints?: boolean;
 }
 
-export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCount }: GuidesTabsProps) {
+export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCount, showApiEndpoints = false }: GuidesTabsProps) {
   return (
     <div className="bg-white border-b px-6" data-tour-id="guides.tabs.container">
       <div className="flex space-x-8">
@@ -54,8 +60,20 @@ export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCoun
         >
           Skill store
         </button>
+        {showApiEndpoints && (
+          <button
+            onClick={() => onTabChange('apiendpoints')}
+            className={`py-3 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === 'apiendpoints'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+            }`}
+            data-tour-id="guides.tabs.apiendpoints"
+          >
+            API Endpoints
+          </button>
+        )}
       </div>
     </div>
   );
 }
-

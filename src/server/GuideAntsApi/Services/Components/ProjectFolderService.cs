@@ -582,11 +582,16 @@ using var scope = CreateDbScope();
         {
             // Shared working folder fallback (plan §8.2): the same leaf-name space,
             // resolved against projects/shared/{projectId}/{folderKey}.
-            var sharedFolder = await context.SharedWorkingFolders
+            // DEF-2 (C1-01): StringComparison inside the EF predicate is not
+            // translatable to SQL (500 on every mounted/shared read). Filter by
+            // project + status in SQL and match the leaf case-insensitively in
+            // memory, the same pattern SharedWorkingFolderService uses.
+            var sharedFolder = (await context.SharedWorkingFolders
                 .AsNoTracking()
-                .FirstOrDefaultAsync(f => f.ProjectId == projectId
-                    && f.Status == SharedWorkingFolderStatus.Active
-                    && f.Name.Equals(leafName, StringComparison.OrdinalIgnoreCase));
+                .Where(f => f.ProjectId == projectId
+                    && f.Status == SharedWorkingFolderStatus.Active)
+                .ToListAsync())
+                .FirstOrDefault(f => f.Name.Equals(leafName, StringComparison.OrdinalIgnoreCase));
             if (sharedFolder == null)
                 return null;
 
@@ -894,13 +899,18 @@ using var scope = CreateDbScope();
 
         var isRoot = string.Equals(folderPath, folder.Name, StringComparison.OrdinalIgnoreCase);
 
+        // Shared children are fully mutable (R-B, §9.5 P-child ✔): they must NOT
+        // carry IsLinked, or the project tree routes them into the linked/mount
+        // menu branch (Rename/Copy path only) instead of the shared-mutable
+        // branch — the C2-01/C6-01 defect. Inside-shared context is derived
+        // client-side from parentInsideShared.
         return new FolderTreeDto(
             Id: CreateSharedVirtualFolderId(folder.Id, folderPath),
             Name: name,
             RelativePath: folderPath,
             SubFolders: subFolders,
             Files: files,
-            IsLinked: !isRoot,
+            IsLinked: false,
             IsShared: isRoot,
             SharedFolderId: isRoot ? folder.Id : null,
             SharedStatus: isRoot ? folder.Status : null);
@@ -1002,11 +1012,13 @@ using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var leafName = normalizedPath.Split('/')[0];
-        var folder = await context.SharedWorkingFolders
+        // DEF-2 (C1-01): same untranslatable-predicate fix as the resolver above.
+        var folder = (await context.SharedWorkingFolders
             .AsNoTracking()
-            .FirstOrDefaultAsync(f => f.ProjectId == projectId
-                && f.Status == SharedWorkingFolderStatus.Active
-                && f.Name.Equals(leafName, StringComparison.OrdinalIgnoreCase));
+            .Where(f => f.ProjectId == projectId
+                && f.Status == SharedWorkingFolderStatus.Active)
+            .ToListAsync())
+            .FirstOrDefault(f => f.Name.Equals(leafName, StringComparison.OrdinalIgnoreCase));
         if (folder == null)
         {
             return null;
