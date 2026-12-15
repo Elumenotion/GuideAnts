@@ -111,6 +111,22 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status401Unauthorized);
 
+        // Delete a file/subfolder inside a shared working folder root (v1 scoped to
+        // shared roots — D5; delete deletes — D1). Containment is enforced by the
+        // same resolver the rename guard uses.
+        group.MapDelete("/mounted/content", async (Guid projectId, string path, IProjectFolderService folderService) =>
+        {
+            var success = await folderService.DeleteMountedEntryAsync(projectId, path);
+            if (!success)
+                return Results.NotFound();
+            return Results.NoContent();
+        })
+        .WithName("DeleteMountedContent")
+        .RequireAuthorization("RequireContributor")
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status401Unauthorized);
+
         // Upload a file
         group.MapPost("/", async (
             Guid projectId,

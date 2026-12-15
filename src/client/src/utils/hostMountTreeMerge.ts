@@ -53,6 +53,8 @@ export function mergeHostMountListingIntoTree(
         index: false,
         isIndexed: false,
         isLinked: file.isLinked ?? true,
+        isShared: node.isShared,
+        sharedFolderId: node.sharedFolderId,
       }));
 
       return {

@@ -301,6 +301,42 @@ using var scope = CreateDbScope();
             }
         }
 
+        // Shared working folders die with their project (D2/G2): delete
+        // projects/shared/{projectId}/ so orphaned shared bytes cannot exist.
+        // DB rows cascade via the SharedWorkingFolders.ProjectId FK.
+        var sharedRoot = _pathResolver.GetProjectSharedRoot(project.Id);
+        if (Directory.Exists(sharedRoot))
+        {
+            try
+            {
+                Directory.Delete(sharedRoot, recursive: true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to delete shared working folders root at {SharedRoot}", sharedRoot);
+            }
+        }
+
+        // Remove publications tied to this project's notebooks first:
+        // FK_PublishedGuides_Notebooks_NotebookId is Restrict (no cascade), and
+        // publishing stays the notebook's decision, so unlink rather than cascade.
+        // Mirrors NotebookService.DeleteAsync: active publications block deletion.
+        var publishedGuides = await context.PublishedGuides
+            .Where(pg => project.Notebooks.Select(n => n.Id).Contains(pg.NotebookId))
+            .ToListAsync();
+
+        if (publishedGuides.Any(pg => pg.Active))
+        {
+            throw new InvalidOperationException(
+                "Cannot delete project {ProjectId}: notebook(s) are attached to active published guides. Deactivate the published guide(s) first."
+                    .Replace("{ProjectId}", projectId.ToString()));
+        }
+
+        if (publishedGuides.Count > 0)
+        {
+            context.PublishedGuides.RemoveRange(publishedGuides);
+        }
+
         context.Notebooks.RemoveRange(project.Notebooks);
         context.ContentFiles.RemoveRange(project.ContentFiles);
         context.ProjectFolders.RemoveRange(project.Folders);

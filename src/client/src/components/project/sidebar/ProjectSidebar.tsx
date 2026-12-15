@@ -16,6 +16,11 @@ import { useSidebarSelectionCoordinator } from '../../../hooks/useSidebarSelecti
 import { MapHostFolderDialog } from '../../notebook/hostMounts/MapHostFolderDialog';
 import { HostMountCommandDialog } from '../../notebook/hostMounts/HostMountCommandDialog';
 import { useProjectHostMounts } from '../../../hooks/useProjectHostMounts';
+import { useSharedWorkingFolders } from '../../../hooks/useSharedWorkingFolders';
+import { SharedFoldersDialog } from '../sharedFolders/SharedFoldersDialog';
+import { SharedUploadPicker } from '../sharedFolders/SharedUploadPicker';
+import { sharedWorkingFoldersApi } from '../../../services/sharedWorkingFolders';
+import { useAuth } from '../../../contexts/AuthContext';
 import { hostFolderMountsApi } from '../../../services/hostFolderMounts';
 import { useLongPress } from '../../../hooks/useLongPress';
 import { useProjectScheduledJobsPolling } from '../../../hooks/useProjectScheduledJobsPolling';
@@ -321,6 +326,19 @@ export function ProjectSidebar({
     const [commandDialog, setCommandDialog] = useState<{ title: string; description: string; command: string } | null>(null);
     const { refresh: refreshProjectMounts } = useProjectHostMounts(project.id, isCurrentUserOwner);
 
+    // Shared working folder state (plan §9.2 — NOT admin-gated, R13/AD6)
+    const { role } = useAuth();
+    const canEditShared = role === 'Admin' || role === 'Contributor';
+    const [showSharedFoldersDialog, setShowSharedFoldersDialog] = useState(false);
+    const [sharedDialogCreateMode, setSharedDialogCreateMode] = useState(false);
+    const [sharedRenameTarget, setSharedRenameTarget] = useState<string | null>(null);
+    const [sharedRemoveTarget, setSharedRemoveTarget] = useState<string | null>(null);
+    const [sharedUploadPath, setSharedUploadPath] = useState<string | null>(null);
+    const {
+        folders: sharedFolders,
+        refresh: refreshSharedFolders,
+    } = useSharedWorkingFolders(project.id);
+
     const handleCreateProjectHostMount = useCallback(async (values: { hostPath: string; scope: 'Notebook' | 'Project'; leafName: string }) => {
         const response = await hostFolderMountsApi.create(project.id, {
             hostPath: values.hostPath,
@@ -528,6 +546,58 @@ export function ProjectSidebar({
         setCreateNotebookFromFiles(files);
         setShowCreateNotebookDialog(true);
     };
+
+    // Shared working folder handlers (plan §9.2)
+    const handleRenameSharedFolder = useCallback((folderId: string) => {
+        setSharedDialogCreateMode(false);
+        setSharedRenameTarget(folderId);
+        setShowSharedFoldersDialog(true);
+    }, []);
+
+    const handleRemoveSharedFolder = useCallback((folderId: string) => {
+        setSharedDialogCreateMode(false);
+        setSharedRemoveTarget(folderId);
+        setShowSharedFoldersDialog(true);
+    }, []);
+
+    const handleCheckSharedFolders = useCallback(async () => {
+        // Reconcile every shared folder in the project (R12), then refresh both
+        // trees. DEF-1 (S3-01): the action must return a visible summary — the
+        // per-folder "N/M notebooks linked" line is shown as a toast here, and
+        // failures are surfaced instead of swallowed.
+        const summaries: string[] = [];
+        const failures: string[] = [];
+        for (const folder of sharedFolders) {
+            try {
+                const result = await sharedWorkingFoldersApi.reconcile(project.id, folder.folderId);
+                summaries.push(`${folder.name}: ${result.linkedCount}/${result.totalCount} notebooks linked.`);
+            } catch (err) {
+                failures.push(`${folder.name}: ${err instanceof Error ? err.message : 'reconcile failed'}`);
+            }
+        }
+        try { window.dispatchEvent(new Event('refresh-project-shared')); } catch {}
+        try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        void refreshSharedFolders();
+        if (summaries.length > 0) {
+            showToast({
+                type: failures.length > 0 ? 'warning' : 'success',
+                title: failures.length > 0 ? 'Shared folders checked with errors' : 'Shared folders checked',
+                message: [...summaries, ...failures].join(' '),
+                duration: 8000,
+            });
+        } else if (failures.length > 0) {
+            showToast({ type: 'error', title: 'Shared folders check failed', message: failures.join(' '), duration: 8000 });
+        } else {
+            showToast({ type: 'info', title: 'No shared working folders to check' });
+        }
+    }, [project.id, sharedFolders, refreshSharedFolders, showToast]);
+
+    const handleSharedDialogChanged = useCallback(async () => {
+        await refreshSharedFolders();
+        try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+    }, [refreshSharedFolders]);
 
     // Context menu helpers for Links
     const handleLinkContextMenu = (e: React.MouseEvent, linkId: string) => {
@@ -1161,6 +1231,13 @@ export function ProjectSidebar({
                                 onShowApplyCommand={handleShowApplyCommand}
                                 onShowRemoveCommand={handleShowRemoveCommand}
                                 onCheckMappedFolders={handleCheckMappedFolders}
+                                canEditShared={canEditShared}
+                                onOpenSharedFolders={() => { setSharedDialogCreateMode(false); setShowSharedFoldersDialog(true); }}
+                                onNewSharedFolder={() => { setSharedDialogCreateMode(true); setShowSharedFoldersDialog(true); }}
+                                onRenameSharedFolder={handleRenameSharedFolder}
+                                onRemoveSharedFolder={handleRemoveSharedFolder}
+                                onCheckSharedFolders={handleCheckSharedFolders}
+                                onUploadSharedToPath={(relativePath) => setSharedUploadPath(relativePath)}
                             />
                         ) : (
                             // Fallback to simple file list if no folder tree
@@ -1532,6 +1609,30 @@ export function ProjectSidebar({
                 onSubmit={handleCreateProjectHostMount}
                 scope="Project"
             />
+            <SharedFoldersDialog
+                isOpen={showSharedFoldersDialog}
+                initialCreateMode={sharedDialogCreateMode}
+                onClose={() => { setShowSharedFoldersDialog(false); setSharedDialogCreateMode(false); setSharedRenameTarget(null); setSharedRemoveTarget(null); }}
+                projectId={project.id}
+                folders={sharedFolders}
+                canEdit={canEditShared}
+                onChanged={handleSharedDialogChanged}
+                initialRenameFolderId={sharedRenameTarget}
+                initialRemoveFolderId={sharedRemoveTarget}
+            />
+            {sharedUploadPath !== null && (
+                <SharedUploadPicker
+                    projectId={project.id}
+                    targetPath={sharedUploadPath}
+                    onUploaded={async () => {
+                        setSharedUploadPath(null);
+                        try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+                        void refreshSharedFolders();
+                    }}
+                    onCancel={() => setSharedUploadPath(null)}
+                />
+            )}
             <HostMountCommandDialog
                 isOpen={commandDialog != null}
                 title={commandDialog?.title ?? ''}

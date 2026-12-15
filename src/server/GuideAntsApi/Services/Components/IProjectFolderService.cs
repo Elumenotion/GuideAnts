@@ -17,4 +17,5 @@ public interface IProjectFolderService
     Task<ContentFileDetailsDto?> GetMountedFileDetailsAsync(Guid projectId, string relativePath);
     Task<bool> SaveMountedFileContentAsync(Guid projectId, string relativePath, Stream content);
     Task<bool> RenameMountedEntryAsync(Guid projectId, string relativePath, string newName);
+    Task<bool> DeleteMountedEntryAsync(Guid projectId, string relativePath);
 }

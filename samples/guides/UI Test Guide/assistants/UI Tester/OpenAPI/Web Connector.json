@@ -1,0 +1,1898 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "UI Test Guide Browser Tools",
+    "description": "Playwright primitives for testing the GuideAnts user interface. The browser persists between calls; drive it with snapshot refs. UI-only: these tools never call the product API.",
+    "version": "1.2.0"
+  },
+  "servers": [
+    {
+      "url": "sandbox://__init__.py",
+      "description": "Sandbox execution environment - Python functions in the crew UI Tester module"
+    }
+  ],
+  "paths": {
+    "/session_start": {
+      "post": {
+        "operationId": "session_start",
+        "summary": "Launch or reuse the test browser (call once per run).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "viewport_width": {
+                    "type": "integer",
+                    "description": "Viewport width in CSS pixels (default 1280)."
+                  },
+                  "viewport_height": {
+                    "type": "integer",
+                    "description": "Viewport height in CSS pixels (default 900)."
+                  },
+                  "start_url": {
+                    "type": "string",
+                    "description": "Absolute URL to open after launch. Omit to stay on about:blank."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session_status": {
+      "post": {
+        "operationId": "session_status",
+        "summary": "Report whether the browser is alive and the page it is showing.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/login": {
+      "post": {
+        "operationId": "login",
+        "summary": "Sign in through the login form. Credentials come from the notebook environment; never pass a password.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "landing_url": {
+                    "type": "string",
+                    "description": "Override the app base URL if the test needs another host."
+                  },
+                  "identifier": {
+                    "type": "string",
+                    "description": "Override the sign-in identifier only if the task says to."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/navigate": {
+      "post": {
+        "operationId": "navigate",
+        "summary": "Go to a URL. Relative paths resolve against the configured app base URL.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Absolute URL, or a path such as /projects."
+                  },
+                  "wait_for": {
+                    "type": "string",
+                    "description": "CSS selector that must appear after load."
+                  },
+                  "expect_change": {
+                    "type": "boolean",
+                    "description": "Set false when reloading the same URL is intended."
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session_stop": {
+      "post": {
+        "operationId": "session_stop",
+        "summary": "Close the test browser at the end of the run.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wait_for": {
+      "post": {
+        "operationId": "wait_for",
+        "summary": "Wait for a UI condition. Times out as BLOCKED - never proceed past it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "condition": {
+                    "type": "string",
+                    "description": "selector | url_contains | text | network_idle."
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "The selector, URL fragment, or visible text to wait for."
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "description": "How long to wait (default 10000)."
+                  }
+                },
+                "required": [
+                  "condition"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/snapshot": {
+      "post": {
+        "operationId": "snapshot",
+        "summary": "List actionable targets on the page; each gets a ref for click/type/get_text.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "interactive_only": {
+                    "type": "boolean",
+                    "description": "true (default) lists controls only; false adds headings/landmarks."
+                  },
+                  "include": {
+                    "type": "string",
+                    "description": "Custom CSS selector to snapshot instead of the default target set."
+                  },
+                  "max_elements": {
+                    "type": "integer",
+                    "description": "Cap on listed targets (default 120)."
+                  },
+                  "screenshot": {
+                    "type": "boolean",
+                    "description": "Capture a screenshot with the snapshot (default true)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/get_text": {
+      "post": {
+        "operationId": "get_text",
+        "summary": "Read the visible text of one target.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Target by ARIA role instead of ref."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Accessible name, used with role."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Target by contained text instead of ref."
+                  },
+                  "testid": {
+                    "type": "string",
+                    "description": "Target by data-testid instead of ref."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Target by associated label instead of ref."
+                  },
+                  "all_matches": {
+                    "type": "boolean",
+                    "description": "Return a list of texts when the target matches many elements."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/get_attribute": {
+      "post": {
+        "operationId": "get_attribute",
+        "summary": "Read one attribute plus DOM properties (value, checked, disabled, aria-invalid).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "attribute": {
+                    "type": "string",
+                    "description": "Attribute name, e.g. href, placeholder, aria-label, class."
+                  },
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Target by ARIA role instead of ref."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Target by contained text instead of ref."
+                  },
+                  "testid": {
+                    "type": "string",
+                    "description": "Target by data-testid instead of ref."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Target by associated label instead of ref."
+                  }
+                },
+                "required": [
+                  "attribute"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/list_options": {
+      "post": {
+        "operationId": "list_options",
+        "summary": "Enumerate a select or listbox's available options.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref of the select/listbox from snapshot."
+                  }
+                },
+                "required": [
+                  "ref"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/get_console_errors": {
+      "post": {
+        "operationId": "get_console_errors",
+        "summary": "Return recorded console errors, page errors and failed network requests.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clear": {
+                    "type": "boolean",
+                    "description": "Clear the buffer after reading."
+                  },
+                  "level": {
+                    "type": "string",
+                    "description": "Restrict console messages to one level, e.g. error."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/click": {
+      "post": {
+        "operationId": "click",
+        "summary": "Click one target. Ambiguous or missing targets return BLOCKED; the tool never picks a substitute.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Target by ARIA role instead of ref."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Accessible name, used with role."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Target by contained text instead of ref."
+                  },
+                  "testid": {
+                    "type": "string",
+                    "description": "Target by data-testid instead of ref."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Target by associated label instead of ref."
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "description": "Disambiguate when the target matches several elements."
+                  },
+                  "double": {
+                    "type": "boolean",
+                    "description": "Double-click instead of single-click."
+                  },
+                  "expect_new_tab": {
+                    "type": "boolean",
+                    "description": "Set true when the click should open a new tab; it is adopted automatically."
+                  },
+                  "label_shot": {
+                    "type": "string",
+                    "description": "Label for the auto-captured screenshot."
+                  },
+                  "settle_ms": {
+                    "type": "integer",
+                    "description": "Milliseconds to let the UI settle after the click."
+                  },
+                  "ctrl": {
+                    "type": "boolean",
+                    "description": "Hold Control during the click (tree multi-select)."
+                  },
+                  "shift": {
+                    "type": "boolean",
+                    "description": "Hold Shift during the click (tree range-select)."
+                  },
+                  "meta": {
+                    "type": "boolean",
+                    "description": "Hold Meta/Cmd during the click (tree multi-select on macOS)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/right_click": {
+      "post": {
+        "operationId": "right_click",
+        "summary": "Right-click one target to open its context menu. Ambiguous or missing targets return BLOCKED; the tool never picks a substitute.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Target by ARIA role instead of ref."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Accessible name, used with role."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Target by contained text instead of ref."
+                  },
+                  "testid": {
+                    "type": "string",
+                    "description": "Target by data-testid instead of ref."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Target by associated label instead of ref."
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "description": "Disambiguate when the target matches several elements."
+                  },
+                  "label_shot": {
+                    "type": "string",
+                    "description": "Label for the auto-captured screenshot."
+                  },
+                  "settle_ms": {
+                    "type": "integer",
+                    "description": "Milliseconds to let the UI settle after the click."
+                  },
+                  "ctrl": {
+                    "type": "boolean",
+                    "description": "Hold Control during the click (tree multi-select)."
+                  },
+                  "shift": {
+                    "type": "boolean",
+                    "description": "Hold Shift during the click (tree range-select)."
+                  },
+                  "meta": {
+                    "type": "boolean",
+                    "description": "Hold Meta/Cmd during the click (tree multi-select on macOS)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/type_text": {
+      "post": {
+        "operationId": "type_text",
+        "summary": "Type into a field that already exists. Returns the resulting field value.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Target by ARIA role instead of ref."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Accessible name, used with role."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Target by contained text instead of ref."
+                  },
+                  "testid": {
+                    "type": "string",
+                    "description": "Target by data-testid instead of ref."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Target by associated label instead of ref."
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "Text to type."
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "description": "Disambiguate when the target matches several elements."
+                  },
+                  "clear_first": {
+                    "type": "boolean",
+                    "description": "Clear the field before typing (default true)."
+                  },
+                  "press_enter": {
+                    "type": "boolean",
+                    "description": "Press Enter in the field when done."
+                  },
+                  "delay_ms": {
+                    "type": "integer",
+                    "description": "Per-keystroke delay for autocomplete-heavy fields."
+                  },
+                  "label_shot": {
+                    "type": "string",
+                    "description": "Label for the auto-captured screenshot."
+                  }
+                },
+                "required": [
+                  "value"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/press_key": {
+      "post": {
+        "operationId": "press_key",
+        "summary": "Press a key on a target, or on the page when no ref is given.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "Key name, e.g. Enter, Escape, Tab, ArrowDown."
+                  },
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot; omit to press on the page."
+                  }
+                },
+                "required": [
+                  "key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/select_option": {
+      "post": {
+        "operationId": "select_option",
+        "summary": "Choose an option in a native select or an ARIA listbox.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref of the control from snapshot."
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "Option value to choose."
+                  },
+                  "label_text": {
+                    "type": "string",
+                    "description": "Option visible text to choose (preferred for ARIA listboxes)."
+                  }
+                },
+                "required": [
+                  "ref"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hover": {
+      "post": {
+        "operationId": "hover",
+        "summary": "Hover a target to reveal menus or tooltips.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "integer",
+                    "description": "Ref from snapshot."
+                  }
+                },
+                "required": [
+                  "ref"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scroll": {
+      "post": {
+        "operationId": "scroll",
+        "summary": "Scroll the page, or bring one target into view.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "direction": {
+                    "type": "string",
+                    "description": "down | up | top | bottom."
+                  },
+                  "pixels": {
+                    "type": "integer",
+                    "description": "Scroll distance for down/up (default 600)."
+                  },
+                  "ref": {
+                    "type": "integer",
+                    "description": "Bring this target into view instead of scrolling the page."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenshot": {
+      "post": {
+        "operationId": "screenshot",
+        "summary": "Capture an explicit numbered screenshot as evidence.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "Short label used in the evidence filename."
+                  },
+                  "full_page": {
+                    "type": "boolean",
+                    "description": "Capture the whole scrollable page."
+                  },
+                  "ref": {
+                    "type": "integer",
+                    "description": "Capture only this target."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/write_file": {
+      "post": {
+        "operationId": "write_file",
+        "summary": "Write (or append) a text file inside the active run's directory. Path is confined to the run dir - it cannot reach the product, credentials, or another run. Use it for the observation log.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Run-relative file path, e.g. observations.md."
+                  },
+                  "content": {
+                    "type": "string",
+                    "description": "Text to write, or the text to append when append is true."
+                  },
+                  "append": {
+                    "type": "boolean",
+                    "description": "Append instead of overwrite (default false)."
+                  }
+                },
+                "required": [
+                  "path",
+                  "content"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Tool result. status OK on success; BLOCKED means the UI did not permit the action (stop, report it); ERROR means the tool itself failed.",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "BLOCKED",
+                        "ERROR"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Machine-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Human-readable reason when status is BLOCKED or ERROR."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Page URL after the action."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Page title after the action."
+                    },
+                    "targets": {
+                      "type": "array",
+                      "description": "snapshot(): the actionable targets, each with a ref."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The textual result of the call, when the tool returns one."
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Notebook-relative screenshot paths captured by this call."
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "write_file(): the run-relative path written."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

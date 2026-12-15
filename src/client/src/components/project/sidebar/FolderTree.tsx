@@ -1,8 +1,9 @@
-import React, { useState, useCallback, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } from 'react';
+﻿import React, { useState, useCallback, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } from 'react';
 import { FolderTreeDto, CreateFolderDto, ProjectFolderDto, ProjectContentFile } from '../../../types/project';
 import { createPortal } from 'react-dom';
 import { FileIcon } from '../../common/FileIcon';
 import { api } from '../../../services/api';
+import { sharedWorkingFoldersApi } from '../../../services/sharedWorkingFolders';
 import FullScreenEditor from '../../notebook/conversations/FullScreenEditor';
 import { useMultiSelect, UseMultiSelectReturn } from '../../../hooks/useMultiSelect';
 import { useListKeyboardNavigation } from '../../../hooks/useListKeyboardNavigation';
@@ -22,6 +23,7 @@ import { useToast } from '../../common/Toast';
 import { HostMountStateBadge } from '../../notebook/hostMounts/HostMountStateBadge';
 import type { HostFolderMountStatus } from '../../../types/hostFolderMount';
 import { deriveHostMountDisplayState } from '../../../utils/hostMountDisplayState';
+import { deriveSharedDisplayState, SHARED_DISPLAY_STATE_CLASSES, SHARED_DISPLAY_STATE_LABELS } from '../../../utils/sharedDisplayState';
 import {
   graftLazyMountBranchesProject,
   mergeHostMountListingIntoProjectTree,
@@ -160,6 +162,8 @@ function ProjectFileItem({
         context?.handleKeyDown(e);
       }}
       {...longPressHandlers}
+      data-selected={isSelected ? 'true' : 'false'}
+      aria-selected={isSelected ? true : undefined}
       data-tour-id="sidebar.file.item"
       title={isMobile ? "Tap to open, hold for options" : "Double-click or ENTER to open"}
     >
@@ -216,6 +220,17 @@ interface FolderTreeProps {
     onShowRemoveCommand?: (mountId: string) => void;
     onCheckMappedFolders?: (mountId: string) => void;
 
+    // Shared working folder props (plan §9.2)
+    canEditShared?: boolean;
+    onOpenSharedFolders?: () => void;
+    /** R1: opens the shared-folders dialog in the create form (root menu only). */
+    onNewSharedFolder?: () => void;
+    onRenameSharedFolder?: (folderId: string) => void;
+    onRemoveSharedFolder?: (folderId: string) => void;
+    onCheckSharedFolders?: () => void;
+    /** Opens a file picker that uploads into the shared folder at `relativePath`. */
+    onUploadSharedToPath?: (relativePath: string) => void;
+
     // Coordination props
     activeSection?: string;
     onSectionActivate?: (section: string) => void;
@@ -254,7 +269,15 @@ interface FolderNodeProps {
     onShowApplyCommand?: (mountId: string) => void;
     onShowRemoveCommand?: (mountId: string) => void;
     onCheckMappedFolders?: (mountId: string) => void;
+    canEditShared?: boolean;
+    onOpenSharedFolders?: () => void;
+    onNewSharedFolder?: () => void;
+    onRenameSharedFolder?: (folderId: string) => void;
+    onRemoveSharedFolder?: (folderId: string) => void;
+    onCheckSharedFolders?: () => void;
+    onUploadSharedToPath?: (relativePath: string) => void;
     parentInsideMount?: boolean;
+    parentInsideShared?: boolean;
 }
 
 const FolderNode: React.FC<FolderNodeProps> = ({
@@ -289,10 +312,28 @@ const FolderNode: React.FC<FolderNodeProps> = ({
     onShowApplyCommand,
     onShowRemoveCommand,
     onCheckMappedFolders,
+    canEditShared,
+    onOpenSharedFolders,
+    onNewSharedFolder,
+    onRenameSharedFolder,
+    onRemoveSharedFolder,
+    onCheckSharedFolders,
+    onUploadSharedToPath,
     parentInsideMount = false,
+    parentInsideShared = false,
 }) => {
     const { showToast } = useToast();
     const insideMount = parentInsideMount || !!folder.isHostMount || !!folder.isLinked;
+    // Shared working folders: the root node is the shared folder itself; children
+    // inside it are `insideShared` (fully mutable per R-B, routed to the shared
+    // endpoints). The root is protected from rename/move/delete (R-C).
+    const isSharedRoot = !!folder.isShared;
+    const insideShared = parentInsideShared;
+    // Files rendered directly under the shared root belong to the shared domain too:
+    // their mutations (delete/rename/upload/save) must route to the shared endpoints,
+    // never the DB-row paths (R3/R-E). Folder-level insideShared stays false on the
+    // root itself (the root is protected, R-C); this flag is for the node's FILES.
+    const filesInsideShared = insideShared || isSharedRoot;
     const context = useContext(FolderTreeContext);
     
     // Helper function to check if a folder has matching descendants
@@ -363,6 +404,9 @@ const FolderNode: React.FC<FolderNodeProps> = ({
     const [mdEditorContent, setMdEditorContent] = useState('');
     const [mdEditorLoading, setMdEditorLoading] = useState(false);
     const [mdEditorError, setMdEditorError] = useState<string | undefined>(undefined);
+    // C1-01: relative path of a markdown file created through the shared upload
+    // endpoint in this editor session; its Save routes back to that endpoint.
+    const [sharedCreatedMdPath, setSharedCreatedMdPath] = useState<string | null>(null);
     const [isCreatingMd, setIsCreatingMd] = useState(false);
     const [creatingMdFolderId, setCreatingMdFolderId] = useState<string | undefined>(undefined);
     const [creatingMdFileName, setCreatingMdFileName] = useState<string>('');
@@ -465,7 +509,18 @@ const FolderNode: React.FC<FolderNodeProps> = ({
     const handleSaveRename = useCallback(async () => {
         if (editName.trim() && editName !== folder.name) {
             try {
-                if (insideMount && folder.relativePath) {
+                // C3-01: the shared branch is tested FIRST. A shared child folder
+                // also satisfies insideMount (it is linked), and the mounted
+                // rename endpoint does not serve shared roots — the rename must
+                // go through the shared endpoint (R-B).
+                if (insideShared && folder.relativePath && canEditShared) {
+                    // Shared working folder child (R-B): rename is a byte-move under
+                    // the shared root, routed to the shared endpoint. Every notebook sees it.
+                    setIsEditing(false);
+                    await sharedWorkingFoldersApi.renameEntry(projectId, folder.relativePath, editName.trim());
+                    try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                    try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+                } else if (insideMount && folder.relativePath) {
                     setIsEditing(false);
                     await api.projects.renameMountedByPath(projectId, folder.relativePath, editName.trim());
                     try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
@@ -481,7 +536,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             setIsEditing(false);
             setEditName(folder.name);
         }
-    }, [editName, folder.name, folder.id, folder.relativePath, onRenameFolder, insideMount, projectId]);
+    }, [editName, folder.name, folder.id, folder.relativePath, onRenameFolder, insideMount, insideShared, canEditShared, projectId]);
 
     const handleCancelRename = useCallback(() => {
         setIsEditing(false);
@@ -514,11 +569,22 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             parentId = match?.id;
         }
         try {
-            await onCreateFolder?.(parentId, { name: newSubfolderName.trim() });
+            if ((insideShared || isSharedRoot) && folder.relativePath && canEditShared) {
+                // Shared working folder child (R-B): mkdir under the shared root.
+                // The shared ROOT itself may receive child folders (plan §9.5).
+                const parentPath = level === 0
+                    ? folder.relativePath
+                    : (folder.id ? folder.relativePath : `${folder.relativePath}`);
+                await sharedWorkingFoldersApi.createFolder(projectId, `${parentPath}/${newSubfolderName.trim()}`);
+                try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+            } else {
+                await onCreateFolder?.(parentId, { name: newSubfolderName.trim() });
+            }
         } finally {
             setIsCreatingSubfolder(false);
         }
-    }, [newSubfolderName, folder, onCreateFolder, level, folders]);
+    }, [newSubfolderName, folder, onCreateFolder, level, folders, insideShared, isSharedRoot, canEditShared, projectId]);
 
     const handleKeyDownNewSubfolder = useCallback((e: React.KeyboardEvent) => {
         if (e.key === 'Enter') handleSaveNewSubfolder();
@@ -555,10 +621,24 @@ const FolderNode: React.FC<FolderNodeProps> = ({
         }
     }, [folder.id]);
 
+    // C2-01/C6-01: a shared child folder's Delete routes through the shared
+    // delete endpoint (handled in handleDeleteFolderConfirm). The ordinary
+    // branch would call the DB-row folder delete with a virtual id.
+
     const handleDeleteFolderConfirm = async () => {
-        if (folderToDelete && onDeleteFolder) {
+        if (folderToDelete) {
             try {
-                await onDeleteFolder(folderToDelete);
+                if (insideShared && folder.relativePath && canEditShared) {
+                    // Shared child folder (R-B, §9.5 P-child Delete ✔): the delete
+                    // removes bytes under the shared root via the shared endpoint.
+                    // The ordinary branch below would call the DB-row folder delete
+                    // with a virtual id, which has no row (R3).
+                    await sharedWorkingFoldersApi.deleteEntry(projectId, folder.relativePath);
+                    try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                    try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+                } else if (onDeleteFolder) {
+                    await onDeleteFolder(folderToDelete);
+                }
             } catch (error) {
                 console.error('Failed to delete folder:', error);
                 showToast({ type: 'error', title: 'Failed to delete folder', message: 'Please try again.' });
@@ -645,9 +725,17 @@ const FolderNode: React.FC<FolderNodeProps> = ({
     }, [selectedContextFile, onDeleteFile]);
 
     const handleDeleteFileConfirm = async () => {
-        if (fileToDelete && onDeleteFile) {
+        if (fileToDelete) {
             try {
-                await onDeleteFile(fileToDelete.id);
+                if (filesInsideShared && fileToDelete.relativePath && canEditShared) {
+                    // Shared working folder child (R-B): delete removes bytes under
+                    // the shared root via the shared delete endpoint.
+                    await sharedWorkingFoldersApi.deleteEntry(projectId, fileToDelete.relativePath);
+                    try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                    try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+                } else if (onDeleteFile) {
+                    await onDeleteFile(fileToDelete.id);
+                }
             } catch (error) {
                 console.error('Failed to delete file:', error);
             }
@@ -667,8 +755,40 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             return;
         }
         const selectedItems = context.multiSelect.getSelectedItems();
+        // C1/G5: exclude shared working folder ROOTS from batch delete — the root is
+        // removed via "Remove shared folder" (project-level, R-C), never by a
+        // virtual-id delete. The notebook tree already has this filter.
+        const sharedRootPaths = selectedItems
+            .filter(i => (i.data as FolderTreeDto).isShared)
+            .map(i => (i.data as FolderTreeDto).relativePath);
+        const isSharedChild = (rel: string) =>
+            filesInsideShared && folder.relativePath != null &&
+            (rel === folder.relativePath || rel.startsWith(folder.relativePath + '/'));
+        if (filesInsideShared && canEditShared) {
+            // Shared children (R-B): delete by path through the shared endpoint.
+            const sharedPaths = selectedItems
+                .filter(i => !(i.data as FolderTreeDto).isShared && isSharedChild((i.data as FolderTreeDto).relativePath))
+                .map(i => (i.data as FolderTreeDto).relativePath);
+            for (const p of sharedPaths) {
+                try {
+                    await sharedWorkingFoldersApi.deleteEntry(projectId, p);
+                } catch (error) {
+                    console.error('Failed to delete shared entry:', error);
+                }
+            }
+            if (sharedPaths.length > 0) {
+                try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+            }
+            context.multiSelect.clearSelection();
+            setShowBatchDeleteConfirm(false);
+            return;
+        }
+        void sharedRootPaths;
         const fileIds = selectedItems.filter(i => i.type === 'file').map(i => i.id);
-        const folderIds = selectedItems.filter(i => i.type === 'folder').map(i => i.id);
+        const folderIds = selectedItems
+            .filter(i => i.type === 'folder' && !(i.data as FolderTreeDto).isShared)
+            .map(i => i.id);
         
         if (fileIds.length > 0) {
             if (onDeleteFiles) {
@@ -697,18 +817,21 @@ const FolderNode: React.FC<FolderNodeProps> = ({
         setMdEditorError(undefined);
         setMdEditorLoading(true);
         try {
-            const result = insideMount
+            const result = (insideMount || filesInsideShared)
                 ? await api.projects.getMountedContentByPath(projectId, selectedContextFile.relativePath)
                 : await api.projects.getContentFileContent(projectId, selectedContextFile.id, selectedContextFile.latestVersion);
             const text = await result.blob.text();
             setMdEditorContent(text);
             setIsMdEditorOpen(true);
         } catch (err) {
-            setMdEditorError('Failed to load markdown content.');
+            // DEF-2 (C1-01): a load failure must never be silent — the editor
+            // itself only renders on success, so mdEditorError is rendered in a
+            // visible alert next to the tree (see the render block below).
+            setMdEditorError(err instanceof Error && err.message ? err.message : 'Failed to load markdown content.');
         } finally {
             setMdEditorLoading(false);
         }
-    }, [selectedContextFile, projectId, insideMount]);
+    }, [selectedContextFile, projectId, insideMount, filesInsideShared]);
 
     const handleNewMarkdownFile = useCallback(async () => {
         setShowContextMenu(false);
@@ -719,6 +842,27 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             const title = finalName.replace(/\.md$/i, '');
             const initialContent = `# ${title}\n\n`;
             const file = new File([initialContent], finalName, { type: 'text/markdown' });
+            if ((insideShared || isSharedRoot) && folder.relativePath && canEditShared) {
+                // Shared working folder (R-B): the file is created under the shared
+                // root via the shared upload endpoint, never through the DB-row path.
+                // R-C protects the root node itself; creating children at the root is
+                // allowed (plan §9.5: New Markdown File / New Office document are ✔ at the root).
+                const targetPath = `${folder.relativePath}/${finalName}`;
+                await sharedWorkingFoldersApi.upload(projectId, targetPath, file);
+                try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+                // C1-01: remember the shared target so Save routes back through
+                // the shared upload endpoint instead of the DB-row upload path
+                // (which has no row for a shared child and failed the save).
+                setSharedCreatedMdPath(targetPath);
+                setMdEditorContent(initialContent);
+                setIsCreatingMd(false);
+                setCreatingMdFolderId(undefined);
+                setCreatingMdFileName('');
+                setSelectedContextFile(null);
+                setIsMdEditorOpen(true);
+                return;
+            }
             const targetFolderId = level === 0 ? undefined : folder.id;
             const results = await api.projects.uploadFiles(projectId, [file], targetFolderId);
             const created = Array.isArray(results) && results.length > 0 ? results[0] as any : null;
@@ -763,12 +907,20 @@ const FolderNode: React.FC<FolderNodeProps> = ({
         } finally {
             setMdEditorLoading(false);
         }
-    }, [projectId, folder.id, level, getUniqueMarkdownFileName]);
+    }, [projectId, folder.id, level, getUniqueMarkdownFileName, insideShared, isSharedRoot, folder.relativePath, canEditShared]);
 
     const handleNewOfficeDocument = useCallback(async (definition: BlankOfficeDocumentDefinition) => {
         setShowContextMenu(false);
         try {
             const file = await createBlankOfficeFile(definition.kind, localFiles.map(f => f.fileName));
+            if ((insideShared || isSharedRoot) && folder.relativePath && canEditShared) {
+                // Shared working folder (R-B): office creation is the same shared
+                // upload call as markdown (createBlankOfficeFile is client-side).
+                await sharedWorkingFoldersApi.upload(projectId, `${folder.relativePath}/${file.name}`, file);
+                try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+                return;
+            }
             const targetFolderId = level === 0 ? undefined : folder.id;
             const results = await api.projects.uploadFiles(projectId, [file], targetFolderId);
             const created = (Array.isArray(results) && results.length > 0 ? results[0] : null) as Partial<ProjectContentFile> | null;
@@ -794,13 +946,14 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             console.error(`Failed to create ${definition.displayName}:`, err);
             showToast({ type: 'error', title: `Couldn't create ${definition.displayName}`, message: 'Please try again.' });
         }
-    }, [localFiles, level, folder.id, projectId, onFileSelect, showToast]);
+    }, [localFiles, level, folder.id, projectId, onFileSelect, showToast, insideShared, isSharedRoot, folder.relativePath, canEditShared]);
 
     const closeMarkdownEditor = useCallback((_current?: string) => {
         setIsMdEditorOpen(false);
         setIsCreatingMd(false);
         setCreatingMdFolderId(undefined);
         setCreatingMdFileName('');
+        setSharedCreatedMdPath(null);
         setMdEditorError(undefined);
     }, []);
 
@@ -808,7 +961,14 @@ const FolderNode: React.FC<FolderNodeProps> = ({
         setMdEditorLoading(true);
         setMdEditorError(undefined);
         try {
-            if (insideMount && !isCreatingMd && selectedContextFile) {
+            if (sharedCreatedMdPath) {
+                // C1-01: a shared child has no DB row — the save writes bytes
+                // under the shared root through the shared upload endpoint.
+                const markdownFile = new File([newContent], sharedCreatedMdPath.split('/').pop() || 'New Markdown.md', { type: 'text/markdown' });
+                await sharedWorkingFoldersApi.upload(projectId, sharedCreatedMdPath, markdownFile);
+                try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+            } else if ((insideMount || filesInsideShared) && !isCreatingMd && selectedContextFile) {
                 await api.projects.saveMountedByPath(projectId, selectedContextFile.relativePath, newContent);
             } else {
                 let folderIdForUpload: string | undefined = undefined;
@@ -837,12 +997,13 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             setIsCreatingMd(false);
             setCreatingMdFolderId(undefined);
             setCreatingMdFileName('');
+            setSharedCreatedMdPath(null);
         } catch (err) {
             setMdEditorError('Failed to save markdown file.');
         } finally {
             setMdEditorLoading(false);
         }
-    }, [projectId, isCreatingMd, creatingMdFolderId, creatingMdFileName, selectedContextFile, insideMount]);
+    }, [projectId, isCreatingMd, creatingMdFolderId, creatingMdFileName, selectedContextFile, insideMount, filesInsideShared, sharedCreatedMdPath]);
 
     const handleDownloadSelectedFile = useCallback(async () => {
         if (!selectedContextFile) {
@@ -850,7 +1011,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             return;
         }
         try {
-            const result = insideMount
+            const result = (insideMount || insideShared)
                 ? await api.projects.getMountedContentByPath(projectId, selectedContextFile.relativePath)
                 : await api.projects.getContentFileContent(projectId, selectedContextFile.id);
             const url = window.URL.createObjectURL(result.blob);
@@ -869,7 +1030,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
         } finally {
             setShowFileContextMenu(false);
         }
-    }, [selectedContextFile, projectId, insideMount]);
+    }, [selectedContextFile, projectId, insideMount, insideShared]);
 
     const collectFilesRecursively = useCallback((node: FolderTreeDto): ProjectContentFile[] => {
         let files = [...node.files];
@@ -878,6 +1039,38 @@ const FolderNode: React.FC<FolderNodeProps> = ({
         }
         return files;
     }, []);
+
+    // P9-04: single-node Download at the shared working folder root (§9.5).
+    // No archive endpoint exists, so the subtree's files are collected
+    // recursively and downloaded one by one through the shared content
+    // endpoint — the same mechanism as the multi-select Download handler.
+    const handleDownloadSharedSubtree = useCallback(async () => {
+        setShowContextMenu(false);
+        const filesToDownload = collectFilesRecursively(folder);
+        if (filesToDownload.length === 0) {
+            showToast({ type: 'info', title: 'Nothing to download', message: 'The shared folder contains no files.' });
+            return;
+        }
+
+        for (const file of filesToDownload) {
+            try {
+                const result = await api.projects.getMountedContentByPath(projectId, file.relativePath);
+                const url = window.URL.createObjectURL(result.blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                const bestName = result.fileName && result.fileName.toLowerCase() !== 'unknown' ? result.fileName : file.fileName;
+                anchor.download = bestName;
+                anchor.style.display = 'none';
+                document.body.appendChild(anchor);
+                anchor.click();
+                document.body.removeChild(anchor);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                await new Promise(r => setTimeout(r, 200));
+            } catch (err) {
+                console.error(`Failed to download file ${file.fileName}:`, err);
+            }
+        }
+    }, [folder, projectId, collectFilesRecursively, showToast]);
 
     const handleDownloadSelectedFolders = useCallback(async () => {
         if (!context) {
@@ -903,7 +1096,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
 
         for (const file of filesToDownload) {
             try {
-                const result = insideMount
+                const result = (insideMount || insideShared)
                     ? await api.projects.getMountedContentByPath(projectId, file.relativePath)
                     : await api.projects.getContentFileContent(projectId, file.id);
                 const url = window.URL.createObjectURL(result.blob);
@@ -922,7 +1115,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                 showToast({ type: 'error', title: 'Failed to download file', message: file.fileName });
             }
         }
-    }, [context, collectFilesRecursively, insideMount, projectId, showToast]);
+    }, [context, collectFilesRecursively, insideMount, insideShared, projectId, showToast]);
 
     const handleCreateNotebookFromFile = useCallback(() => {
         if (selectedContextFile && onCreateNotebookFromFile) {
@@ -949,6 +1142,14 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                     setEditingFileName('');
                     await api.projects.renameMountedByPath(projectId, file.relativePath, editingFileName.trim());
                     try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                } else if (filesInsideShared && canEditShared) {
+                    // Shared working folder child (R-B): rename is a byte-move under
+                    // the shared root via the shared rename endpoint.
+                    setEditingFileId(null);
+                    setEditingFileName('');
+                    await sharedWorkingFoldersApi.renameEntry(projectId, file.relativePath, editingFileName.trim());
+                    try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+                    try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
                 } else {
                     await onRenameFile?.(fileId, editingFileName.trim());
                     setEditingFileId(null);
@@ -963,7 +1164,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             setEditingFileId(null);
             setEditingFileName('');
         }
-    }, [editingFileId, editingFileName, localFiles, onRenameFile, insideMount, projectId]);
+    }, [editingFileId, editingFileName, localFiles, onRenameFile, insideMount, filesInsideShared, canEditShared, projectId]);
 
     const handleCancelFileRename = useCallback(() => {
         setEditingFileId(null);
@@ -1032,6 +1233,8 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
+                    data-selected={context?.multiSelect.isSelected(folder.id || '') ? 'true' : 'false'}
+                    aria-selected={context?.multiSelect.isSelected(folder.id || '') ? true : undefined}
                     {...(level === 0 ? { 'data-tour-id': 'sidebar.folder.root' } : {})}
                 >
                     {hasChildren && (
@@ -1061,10 +1264,19 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             className="ml-2 flex-shrink-0"
                         />
                     )}
+                    {isSharedRoot && (
+                        <span
+                            className={`ml-2 flex-shrink-0 rounded border px-1.5 py-0.5 text-[10px] ${SHARED_DISPLAY_STATE_CLASSES[deriveSharedDisplayState((folder.sharedStatus as 'Active' | 'Error' | 'Removed') ?? 'Active', 'Linked')]}`}
+                            data-testid={`shared-badge-${folder.sharedFolderId}`}
+                        >
+                            {SHARED_DISPLAY_STATE_LABELS[deriveSharedDisplayState((folder.sharedStatus as 'Active' | 'Error' | 'Removed') ?? 'Active', 'Linked')]}
+                        </span>
+                    )}
                     {!disabled && (
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity flex space-x-1">
                             {onCreateFolder && <button onClick={(e) => { e.stopPropagation(); handleCreateSubfolder(); }} className="p-1 text-gray-400 hover:text-blue-600" title="Create subfolder"><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>}
-                            {onUploadToFolder && <button onClick={(e) => { e.stopPropagation(); const isRootFolder = level === 0; const resolvedId = folder.id || folders.find(f => f.relativePath === folder.relativePath)?.id; onUploadToFolder(isRootFolder ? undefined : resolvedId); }} className="p-1 text-gray-400 hover:text-green-600" title="Upload to this folder"><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></button>}
+                            {!insideShared && !isSharedRoot && onUploadToFolder && <button onClick={(e) => { e.stopPropagation(); const isRootFolder = level === 0; const resolvedId = folder.id || folders.find(f => f.relativePath === folder.relativePath)?.id; onUploadToFolder(isRootFolder ? undefined : resolvedId); }} className="p-1 text-gray-400 hover:text-green-600" title="Upload to this folder"><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></button>}
+                            {(insideShared || isSharedRoot) && canEditShared && onUploadSharedToPath && folder.relativePath && <button onClick={(e) => { e.stopPropagation(); onUploadSharedToPath(folder.relativePath!); }} className="p-1 text-gray-400 hover:text-green-600" title="Upload to this shared folder"><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></button>}
                         </div>
                     )}
                 </div>
@@ -1105,7 +1317,14 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                                 onShowApplyCommand={onShowApplyCommand}
                                 onShowRemoveCommand={onShowRemoveCommand}
                                 onCheckMappedFolders={onCheckMappedFolders}
+                                canEditShared={canEditShared}
+                                onOpenSharedFolders={onOpenSharedFolders}
+                                onRenameSharedFolder={onRenameSharedFolder}
+                                onRemoveSharedFolder={onRemoveSharedFolder}
+                                onCheckSharedFolders={onCheckSharedFolders}
+                                onUploadSharedToPath={onUploadSharedToPath}
                                 parentInsideMount={insideMount}
+                                parentInsideShared={isSharedRoot || parentInsideShared}
                             />
                         ))}
                         {isCreatingSubfolder && !disabled && (
@@ -1158,6 +1377,41 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                                 </button>
                             )}
                         </>
+                    ) : isSharedRoot ? (
+                        <>
+                            {/* Shared working folder root (R-C): project-level lifecycle only.
+                                Rename/Remove/Check live here; the root is never deleted, moved,
+                                or renamed from inside a notebook. */}
+                            {canEditShared && onRenameSharedFolder && folder.sharedFolderId && (
+                                <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-menu-rename" onClick={() => { setShowContextMenu(false); onRenameSharedFolder(folder.sharedFolderId!); }}>Rename shared folder</button>
+                            )}
+                            {canEditShared && onRemoveSharedFolder && folder.sharedFolderId && (
+                                <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 text-red-600" data-testid="shared-menu-remove" onClick={() => { setShowContextMenu(false); onRemoveSharedFolder(folder.sharedFolderId!); }}>Remove shared folder</button>
+                            )}
+                            {canEditShared && onCheckSharedFolders && (
+                                <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-menu-check" onClick={() => { setShowContextMenu(false); onCheckSharedFolders(); }}>Check shared folders</button>
+                            )}
+                            {onOpenSharedFolders && (
+                                <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-menu-manage" onClick={() => { setShowContextMenu(false); onOpenSharedFolders(); }}>Manage shared folders…</button>
+                            )}
+                            {/* Child-creating operations at the shared root (plan §9.5): R-C
+                                protects the root from rename/move/delete of itself; creating
+                                children at the root works via the shared endpoints and is
+                                therefore not hidden (standing ruling). */}
+                            {canEditShared && folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-menu-new-markdown" onClick={handleNewMarkdownFile}>New Markdown File</button>}
+                            {canEditShared && folder.relativePath && officeDocsAvailable && BLANK_OFFICE_DOCUMENTS.map(definition => (
+                                <button key={definition.kind} className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid={`shared-root-menu-office-${definition.kind}`} onClick={() => { void handleNewOfficeDocument(definition); }}>{definition.menuLabel}</button>
+                            ))}
+                            {canEditShared && folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-menu-create-subfolder" onClick={handleCreateSubfolder}>Create Subfolder</button>}
+                            {canEditShared && folder.relativePath && onUploadSharedToPath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-menu-upload" onClick={() => { setShowContextMenu(false); onUploadSharedToPath!(folder.relativePath!); }}>Upload Files</button>}
+                            {/* P9-04 / §9.5: single-node Download at the shared root.
+                                There is no archive endpoint, so the download collects
+                                the root's files recursively and downloads each through
+                                the mounted/shared content endpoint (same mechanism as
+                                the multi-select Download). */}
+                            <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-menu-download" onClick={() => { void handleDownloadSharedSubtree(); }}>Download</button>
+                            {folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
+                        </>
                     ) : folder.isHostMount && folder.mountId ? (
                         <>
                             {onRemoveMappedFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 text-red-600" onClick={() => { setShowContextMenu(false); onRemoveMappedFolder(folder.mountId!); }}>Remove mapped folder</button>}
@@ -1166,7 +1420,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             {onCheckMappedFolders && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { setShowContextMenu(false); onCheckMappedFolders(folder.mountId!); }}>Check mapped folders</button>}
                             {folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
                         </>
-                    ) : folder.isLinked ? (
+                    ) : folder.isLinked && !insideShared ? (
                         <>
                             <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={handleStartRename}>Rename</button>
                             {folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
@@ -1179,7 +1433,14 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             ))}
                             {onRenameFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={handleStartRename}>Rename</button>}
                             {onCreateFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={handleCreateSubfolder}>Create Subfolder</button>}
-                            {onUploadToFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { setShowContextMenu(false); const isRootFolder = level === 0; const targetFolderId = isRootFolder ? undefined : folder.id; onUploadToFolder?.(targetFolderId); }}>Upload Files</button>}
+                            {insideShared ? (
+                                canEditShared && onUploadSharedToPath && folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-menu-upload" onClick={() => { setShowContextMenu(false); onUploadSharedToPath!(folder.relativePath!); }}>Upload Files</button>
+                            ) : (
+                                onUploadToFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { setShowContextMenu(false); const isRootFolder = level === 0; const targetFolderId = isRootFolder ? undefined : folder.id; onUploadToFolder?.(targetFolderId); }}>Upload Files</button>
+                            )}
+                            {canEditShared && level === 0 && onNewSharedFolder && (
+                                <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-menu-new" onClick={() => { setShowContextMenu(false); onNewSharedFolder(); }}>New shared working folder</button>
+                            )}
                             {isAdmin && level === 0 && onMapHostFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="host-mount-menu-map" onClick={() => { setShowContextMenu(false); onMapHostFolder(); }}>Map host folder here</button>}
                             {isAdmin && level === 0 && onCheckMappedFolders && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="host-mount-menu-check" onClick={() => { setShowContextMenu(false); onCheckMappedFolders(''); }}>Check mapped folders</button>}
                             {folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
@@ -1195,7 +1456,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                     {context?.multiSelect.selectedCount && context.multiSelect.selectedCount > 1 ? (
                         <>
                             {/* Multi-select context menu */}
-                            {!insideMount && onCreateNotebookFromFiles && (
+                            {!insideMount && !insideShared && onCreateNotebookFromFiles && (
                                 <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => {
                                     if (!context) return;
                                     const selectedItems = context.multiSelect.getSelectedItems();
@@ -1218,7 +1479,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                                     if (item.type === 'file') {
                                         const file = item.data as ProjectContentFile;
                                         try {
-                                            const result = insideMount
+                                            const result = (insideMount || insideShared)
                                                 ? await api.projects.getMountedContentByPath(projectId, file.relativePath)
                                                 : await api.projects.getContentFileContent(projectId, file.id);
                                             const url = window.URL.createObjectURL(result.blob);
@@ -1253,13 +1514,14 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                                 Delete {context.multiSelect.selectedCount} Items
                             </button>}
                         </>
-                    ) : insideMount ? (
+                    ) : (insideMount || filesInsideShared) ? (
                         <>
                             {selectedContextFile && isMarkdownFileName(selectedContextFile.fileName, selectedContextFile.contentType) && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={openMarkdownEditor}>Edit</button>}
                             {onFileSelect && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => { onFileSelect(selectedContextFile.id); setShowFileContextMenu(false); }}>Preview</button>}
                             <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleStartFileRename}>Rename</button>
                             <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDownloadSelectedFile}>Download</button>
                             {selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => handleCopyPaths([selectedContextFile.relativePath])}>Copy path</button>}
+                            {filesInsideShared && canEditShared && onDeleteFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap text-red-600" onClick={handleDeleteFileWrapper} data-testid="shared-file-delete">Delete</button>}
                         </>
                     ) : (
                         <>
@@ -1276,6 +1538,22 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                 document.body
             )}
 
+            {mdEditorError && (
+                <div
+                    className="fixed bottom-4 right-4 z-[10001] max-w-sm rounded-lg border border-red-200 bg-red-50 p-4 shadow-lg"
+                    role="alert"
+                    data-testid="md-editor-error"
+                >
+                    <p className="text-sm font-medium text-red-800">{mdEditorError}</p>
+                    <button
+                        type="button"
+                        className="mt-2 text-xs text-red-600 underline"
+                        onClick={() => setMdEditorError(undefined)}
+                    >
+                        Dismiss
+                    </button>
+                </div>
+            )}
             {isMdEditorOpen && <FullScreenEditor content={mdEditorContent} onSave={saveMarkdownEditor} onCancel={closeMarkdownEditor} mode={'edit'} title={selectedContextFile?.fileName ? `Edit File: ${selectedContextFile.fileName}` : creatingMdFileName ? `Create File: ${creatingMdFileName}` : 'Edit File'} placeholder={selectedContextFile?.fileName || creatingMdFileName || 'Markdown'} submitLabel={'Save'} isLoading={mdEditorLoading} error={mdEditorError} projectId={projectId} notebookId={undefined} resolveProjectFilePath={resolveProjectFilePath} />}
             <ConfirmationDialog isOpen={showDeleteFolderConfirm} onClose={handleDeleteFolderCancel} onConfirm={handleDeleteFolderConfirm} title="Confirm Deletion" message={`Are you sure you want to delete the folder "${folder.name}"? This action cannot be undone.`} confirmText="Delete" cancelText="Cancel" />
             <ConfirmationDialog isOpen={showDeleteFileConfirm} onClose={handleDeleteFileCancel} onConfirm={handleDeleteFileConfirm} title="Confirm Deletion" message={`Are you sure you want to delete "${selectedContextFile?.fileName}"? This action cannot be undone.`} confirmText="Delete" cancelText="Cancel" />
@@ -1314,6 +1592,13 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
     onShowApplyCommand,
     onShowRemoveCommand,
     onCheckMappedFolders,
+    canEditShared,
+    onOpenSharedFolders,
+    onNewSharedFolder,
+    onRenameSharedFolder,
+    onRemoveSharedFolder,
+    onCheckSharedFolders,
+    onUploadSharedToPath,
     activeSection,
     onSectionActivate
 }) => {
@@ -1540,14 +1825,25 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
             }
         };
         
+        // Test-plan §1 convention: context menus close on Escape. Only fires
+        // while a menu is open, so Escape still reaches rename inputs/dialogs.
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && closeCurrentMenuRef.current) {
+                event.stopPropagation();
+                handleClose();
+            }
+        };
+
         window.addEventListener('click', handleClose);
         window.addEventListener('focusin', handleClose);
         window.addEventListener('close-context-menus', handleClose);
+        window.addEventListener('keydown', handleEscape);
         
         return () => {
             window.removeEventListener('click', handleClose);
             window.removeEventListener('focusin', handleClose);
             window.removeEventListener('close-context-menus', handleClose);
+            window.removeEventListener('keydown', handleEscape);
         };
     }, []);
 
@@ -1619,6 +1915,13 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
                     onShowApplyCommand={onShowApplyCommand}
                     onShowRemoveCommand={onShowRemoveCommand}
                     onCheckMappedFolders={onCheckMappedFolders}
+                    canEditShared={canEditShared}
+                    onOpenSharedFolders={onOpenSharedFolders}
+                    onNewSharedFolder={onNewSharedFolder}
+                    onRenameSharedFolder={onRenameSharedFolder}
+                    onRemoveSharedFolder={onRemoveSharedFolder}
+                    onCheckSharedFolders={onCheckSharedFolders}
+                    onUploadSharedToPath={onUploadSharedToPath}
                 />
             </div>
             <ConfirmationDialog 

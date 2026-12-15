@@ -159,6 +159,18 @@ using var scope = CreateDbScope();
             _logger.LogError(ex, "Failed to apply project-scoped host folder mounts to notebook {NotebookId}", notebook.Id);
         }
 
+        // Shared working folders materialize on new-notebook with no restart (R12, §7.4).
+        try
+        {
+            using var sharedScope = CreateDbScope();
+            var sharedService = sharedScope.ServiceProvider.GetRequiredService<ISharedWorkingFolderService>();
+            await sharedService.ApplyAllToNewNotebookAsync(projectId, notebook.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to apply shared working folders to notebook {NotebookId}", notebook.Id);
+        }
+
         // Copy CodeInterpreter and skill scripts/assets from guide and crew into Resources/ + Output/ symlinks
         try
         {

@@ -127,6 +127,45 @@ public class ProjectServiceTests
     }
 
     [TestMethod]
+    public async Task DeleteProject_WhenNotebookPublishedInactive_RemovesPublicationAndProject()
+    {
+        var project = new Project { Title = "P", Slug = "p", Description = "D" };
+        var notebook = new Notebook { Title = "NB", Slug = "nb", Project = project };
+        var guide = new Assistant { Name = "G" };
+        _context.Projects.Add(project);
+        _context.Notebooks.Add(notebook);
+        _context.Assistants.Add(guide);
+        _context.PublishedGuides.Add(new PublishedGuide { GuideId = guide.Id, NotebookId = notebook.Id, Active = false });
+        await _context.SaveChangesAsync();
+
+        var result = await _projectService.DeleteProjectAsync(project.Id);
+
+        result.Should().BeTrue();
+        (await _context.Projects.FindAsync(project.Id)).Should().BeNull();
+        (await _context.Notebooks.FindAsync(notebook.Id)).Should().BeNull();
+        (await _context.PublishedGuides.CountAsync(pg => pg.NotebookId == notebook.Id)).Should().Be(0);
+    }
+
+    [TestMethod]
+    public async Task DeleteProject_WhenNotebookPublishedActive_ThrowsAndKeepsEverything()
+    {
+        var project = new Project { Title = "P", Slug = "p", Description = "D" };
+        var notebook = new Notebook { Title = "NB", Slug = "nb", Project = project };
+        var guide = new Assistant { Name = "G" };
+        _context.Projects.Add(project);
+        _context.Notebooks.Add(notebook);
+        _context.Assistants.Add(guide);
+        _context.PublishedGuides.Add(new PublishedGuide { GuideId = guide.Id, NotebookId = notebook.Id, Active = true });
+        await _context.SaveChangesAsync();
+
+        var act = () => _projectService.DeleteProjectAsync(project.Id);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        (await _context.Projects.FindAsync(project.Id)).Should().NotBeNull();
+        (await _context.PublishedGuides.CountAsync(pg => pg.NotebookId == notebook.Id)).Should().Be(1);
+    }
+
+    [TestMethod]
     public async Task DeleteProject_WhenMissing_ReturnsFalse()
     {
         var result = await _projectService.DeleteProjectAsync(Guid.NewGuid());

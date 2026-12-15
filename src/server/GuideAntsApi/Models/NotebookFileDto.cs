@@ -1,4 +1,4 @@
-namespace GuideAntsApi.Models;
+﻿namespace GuideAntsApi.Models;
 
 public record NotebookFileDto(
     Guid Id,
@@ -10,14 +10,18 @@ public record NotebookFileDto(
     Guid? OriginContentFileVersionId,
     bool Index,
     bool IsIndexed,
-    bool IsLinked = false
+    bool IsLinked = false,
+    bool IsShared = false,
+    Guid? SharedFolderId = null
 );
 
 public record NotebookFolderTreeDto(
     string Name,
     string RelativePath,
     List<NotebookFolderTreeDto> SubFolders,
-    List<NotebookFileDto> Files
+    List<NotebookFileDto> Files,
+    bool IsShared = false,
+    Guid? SharedFolderId = null
 );
 
 public record HostMountListingFolderDto(
@@ -40,4 +44,5 @@ public record HostMountListingDto(
     bool Truncated);
 
 public record RenameItemDto(string SourcePath, string NewName);
+public record MoveItemDto(string SourcePath, string? DestinationPath);
 public record NotebookCreateFolderDto(string Path);

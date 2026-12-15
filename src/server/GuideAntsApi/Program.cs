@@ -468,6 +468,8 @@ public class Program
         app.MapUserConversationsEndpoints();
         app.MapPublishedNotebookConversationsEndpoints();
         app.MapPublishedGuidesEndpoints();
+        app.MapProjectPublishedApiEndpoints();
+        app.MapPublishedProjectWireEndpoints();
         app.MapPublishedOpenAiWireEndpoints();
         app.MapSandboxOpenAiWireEndpoints();
         app.MapPublishedAnthropicWireEndpoints();
@@ -476,6 +478,7 @@ public class Program
         app.MapNotebookEndpoints();
         app.MapProjectExternalAuthEndpoints();
         app.MapHostFolderMountEndpoints();
+        app.MapSharedWorkingFolderEndpoints();
         app.MapHostFolderMountInternalEndpoints();
         app.MapProjectScheduledJobEndpoints();
         app.MapNotebookFileMarkdownEndpoints();

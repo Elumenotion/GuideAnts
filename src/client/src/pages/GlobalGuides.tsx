@@ -35,7 +35,12 @@ export default function GlobalGuides() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();
 
-  const activeTab = (searchParams.get('tab') || 'guides') as GuidesTab;
+  // The API Endpoints tab is project-scoped only; a stale ?tab=apiendpoints
+  // URL on the global surface must not select it (it would fall through to the
+  // assistants grid). Normalize any non-global tab to 'guides'.
+  const rawTab = (searchParams.get('tab') || 'guides') as GuidesTab;
+  const activeTab: GuidesTab =
+    rawTab === 'guides' || rawTab === 'assistants' || rawTab === 'skillstore' ? rawTab : 'guides';
 
   const [guides, setGuides] = useState<GuideDto[]>([]);
   const [assistants, setAssistants] = useState<AssistantDto[]>([]);

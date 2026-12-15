@@ -1693,6 +1693,124 @@ def restart_llama_server() -> dict[str, Any]:
     )
 
 
+# ---------------------------------------------------------------------------
+# llama-server log watcher (refactor: container-side detection of the
+# "http client error: Failed to read connection" / "cancel task" triplet).
+#
+# llama-server cancels an in-flight task when its internal client read fails
+# and closes the proxied SSE stream; the API-side client detects the truncated
+# stream and opens the recovery circuit. This watcher is the second, independent
+# detector: it tails /run/llama-server.log for the same triplet and, after a
+# sustained burst, converges the container to exactly one fresh llama-server
+# via the same restart contract the /llama/restart endpoint uses (SIGTERM all,
+# SIGKILL survivors, entrypoint watchdog respawns). No container restart.
+# ---------------------------------------------------------------------------
+
+LLAMA_SERVER_LOG_FILE = (os.getenv("GA_LLAMA_SERVER_LOG") or "/run/llama-server.log").strip()
+LLAMA_LOG_WATCH_ENABLED = env_flag("GA_LLAMA_LOG_WATCH_ENABLED", default=True)
+LLAMA_LOG_WATCH_POLL_SECONDS = 2.0
+# The triplet is logged per cancelled task; require several within the window
+# before acting so a single aborted turn cannot take the runtime down.
+LLAMA_LOG_WATCH_BURST_THRESHOLD = parse_int(os.getenv("GA_LLAMA_LOG_WATCH_BURST_THRESHOLD"), 3)
+LLAMA_LOG_WATCH_BURST_WINDOW_SECONDS = parse_int(os.getenv("GA_LLAMA_LOG_WATCH_BURST_WINDOW_SECONDS"), 60)
+# After a restart, stay quiet for this long so the respawn settles and the
+# API-side recovery (which also restarts on its own circuit) can join in.
+LLAMA_LOG_WATCH_COOLDOWN_SECONDS = parse_int(os.getenv("GA_LLAMA_LOG_WATCH_COOLDOWN_SECONDS"), 120)
+
+_cancel_line_re = re.compile(r"\bstop: cancel task, id_task = \d+")
+_read_failure_re = re.compile(r"http client error: Failed to read connection")
+_restart_in_flight = threading.Lock()
+_restart_in_progress = False
+
+
+def _tail_llama_log_for_cancellations() -> None:
+    """Daemon loop: watch the llama-server log ring for a burst of cancelled
+    tasks and restart the server when one is proven. Never raises into the
+    caller; every failure path is logged and the loop keeps running."""
+    position = 0
+    cancel_timestamps: list[float] = []
+
+    while True:
+        try:
+            if not os.path.exists(LLAMA_SERVER_LOG_FILE):
+                time.sleep(LLAMA_LOG_WATCH_POLL_SECONDS)
+                continue
+
+            size = os.path.getsize(LLAMA_SERVER_LOG_FILE)
+            if size < position:
+                # truncate_llama_log_tail() shrank the ring; re-read from the top.
+                position = 0
+
+            if size > position:
+                with open(LLAMA_SERVER_LOG_FILE, "r", encoding="utf-8", errors="replace") as handle:
+                    handle.seek(position)
+                    chunk = handle.read()
+                    position = handle.tell()
+
+                for line in chunk.splitlines():
+                    if _cancel_line_re.search(line):
+                        now = time.monotonic()
+                        cancel_timestamps.append(now)
+                        cutoff = now - LLAMA_LOG_WATCH_BURST_WINDOW_SECONDS
+                        cancel_timestamps = [t for t in cancel_timestamps if t >= cutoff]
+                        log_event(
+                            "llama_log_watch_cancel_detected",
+                            line=line.strip()[:400],
+                            burstCount=len(cancel_timestamps),
+                        )
+                        if len(cancel_timestamps) >= LLAMA_LOG_WATCH_BURST_THRESHOLD:
+                            _maybe_restart_from_log_watch(cancel_timestamps)
+                            cancel_timestamps = []
+
+            time.sleep(LLAMA_LOG_WATCH_POLL_SECONDS)
+        except Exception as exc:  # noqa: BLE001 - watcher must never die
+            log_event("llama_log_watch_error", error=str(exc)[:400])
+            time.sleep(LLAMA_LOG_WATCH_POLL_SECONDS * 5)
+
+
+def _maybe_restart_from_log_watch(cancel_timestamps: list[float]) -> None:
+    """Converge to one fresh llama-server after a proven cancel burst.
+    Single-flight: concurrent triggers join the in-progress restart."""
+    global _restart_in_progress
+
+    with _restart_in_flight:
+        if _restart_in_progress:
+            log_event("llama_log_watch_restart_skipped_in_progress")
+            return
+        _restart_in_progress = True
+
+    try:
+        log_event(
+            "llama_log_watch_restart_start",
+            burstCount=len(cancel_timestamps),
+            windowSeconds=LLAMA_LOG_WATCH_BURST_WINDOW_SECONDS,
+        )
+        result = restart_llama_server()
+        log_event("llama_log_watch_restart_complete", result=result)
+    except Exception as exc:  # noqa: BLE001 - surface, then back off
+        log_event("llama_log_watch_restart_failed", error=str(exc)[:400])
+    finally:
+        time.sleep(LLAMA_LOG_WATCH_COOLDOWN_SECONDS)
+        with _restart_in_flight:
+            _restart_in_progress = False
+
+
+def _start_llama_log_watcher() -> None:
+    if not LLAMA_LOG_WATCH_ENABLED:
+        log_event("llama_log_watch_disabled")
+        return
+    worker = threading.Thread(
+        target=_tail_llama_log_for_cancellations,
+        name="llama-log-watch",
+        daemon=True,
+    )
+    worker.start()
+    log_event("llama_log_watch_started", logFile=LLAMA_SERVER_LOG_FILE)
+
+
+_start_llama_log_watcher()
+
+
 if __name__ == "__main__":
     host = os.getenv("GA_LLAMA_ADMIN_HOST", "127.0.0.1")
     port = parse_int(os.getenv("GA_LLAMA_ADMIN_PORT"), 8086)

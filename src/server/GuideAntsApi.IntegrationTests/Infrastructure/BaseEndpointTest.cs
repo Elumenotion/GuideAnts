@@ -50,6 +50,13 @@ public abstract class BaseEndpointTest : BaseIntegrationTest
             join p in dbContext.Projects on n.ProjectId equals p.Id
             select fle).ExecuteDeleteAsync();
 
+        // FileLineageEvent carries its own ProjectId, so lineage rows without a notebook
+        // (e.g. ContentFile lineage from other suites) are deleted by project too.
+        await (
+            from fle in dbContext.FileLineageEvents
+            join p in dbContext.Projects on fle.ProjectId equals p.Id
+            select fle).ExecuteDeleteAsync();
+
         // Delete notebook files
         await (
             from nf in dbContext.NotebookFiles

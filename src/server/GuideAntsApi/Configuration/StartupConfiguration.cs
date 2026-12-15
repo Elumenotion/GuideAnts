@@ -145,6 +145,7 @@ public static class StartupConfiguration
         services.AddScoped<IContentFileService, ContentFileService>();
         services.AddScoped<IProjectFolderService, ProjectFolderService>();
         services.AddScoped<IHostFolderMountService, HostFolderMountService>();
+        services.AddScoped<ISharedWorkingFolderService, SharedWorkingFolderService>();
         services.AddScoped<ISemiStructuredDataService, SemiStructuredDataService>();
         services.AddScoped<IConversationQueryService, ConversationQueryService>();
         services.AddScoped<IConversationContextStatusService, ConversationContextStatusService>();
@@ -166,6 +167,7 @@ public static class StartupConfiguration
         services.AddScoped<IPublishedConversationService, PublishedConversationService>();
         services.AddScoped<GuideAntsApi.Services.Auth.IPublishedGuideAuthService, GuideAntsApi.Services.Auth.PublishedGuideAuthService>();
         services.AddScoped<GuideAntsApi.Services.PublishedWireApi.IPublishedApiExecutionContextResolver, GuideAntsApi.Services.PublishedWireApi.PublishedApiExecutionContextResolver>();
+        services.AddScoped<GuideAntsApi.Services.PublishedWireApi.IProjectWireApiExecutionContextResolver, GuideAntsApi.Services.PublishedWireApi.ProjectWireApiExecutionContextResolver>();
         services.AddScoped<GuideAntsApi.Services.PublishedWireApi.IPublishedWireUsageRecorder, GuideAntsApi.Services.PublishedWireApi.PublishedWireUsageRecorder>();
         services.AddScoped<GuideAntsApi.Services.SandboxWireApi.ISandboxWireJwtService, GuideAntsApi.Services.SandboxWireApi.SandboxWireJwtService>();
         services.AddScoped<GuideAntsApi.Services.SandboxWireApi.ISandboxWireExecutionContextResolver, GuideAntsApi.Services.SandboxWireApi.SandboxWireExecutionContextResolver>();
@@ -320,6 +322,7 @@ public static class StartupConfiguration
         services.AddHostedService<GuideAntsApi.Services.Conversations.Recovery.ConversationTurnRecoveryService>();
         services.AddHostedService<LockCleanupBackgroundService>();
         services.AddHostedService<HostFolderMountStartupReconciliationService>();
+        services.AddHostedService<SharedWorkingFolderStartupReconciliationService>();
         phaseLogger?.Invoke("ConfigureServices.RegisterServices.ConversationAndHosted");
 
         // LLM client abstraction (provider routing).

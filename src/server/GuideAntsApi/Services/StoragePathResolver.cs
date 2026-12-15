@@ -16,6 +16,24 @@ public interface IStoragePathResolver
     string GetNotebookMarkdownShadowPath(Guid projectId, Guid notebookId, string contentHash);
     void InvalidateProject(Guid projectId);
     void InvalidateNotebook(Guid notebookId);
+
+    /// <summary>
+    /// Project-level shared working folders root: {FileStorage:Path}/projects/shared/{projectId}.
+    /// Keyed by projectId (never slug) so a project-slug rename cannot strand shared bytes (plan R-A/AD2).
+    /// </summary>
+    string GetProjectSharedRoot(Guid projectId);
+
+    /// <summary>
+    /// One shared working folder's storage directory: {ProjectSharedRoot}/{folderKey}.
+    /// Both methods take projectId explicitly — folderKey alone no longer locates the project.
+    /// </summary>
+    string GetSharedFolderRoot(Guid projectId, string folderKey);
+
+    /// <summary>
+    /// True when <paramref name="candidate"/> resolves under the configured FileStorage:Path root
+    /// (E6 startup assertion helper: the agent and the API must share one filesystem view).
+    /// </summary>
+    bool IsPathUnderStorageRoot(string candidate);
 }
 
 public sealed class StoragePathResolver(
@@ -36,6 +54,39 @@ public sealed class StoragePathResolver(
     private readonly ConcurrentDictionary<string, object> _notebookMetadataLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public string GetStorageRoot() => _storageRoot;
+
+    public const string SharedSegment = "shared";
+
+    public string GetProjectSharedRoot(Guid projectId)
+    {
+        var path = Path.Combine(_storageRoot, "projects", SharedSegment, projectId.ToString());
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public string GetSharedFolderRoot(Guid projectId, string folderKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderKey);
+        var path = Path.Combine(GetProjectSharedRoot(projectId), folderKey);
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public bool IsPathUnderStorageRoot(string candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
+        var root = Path.GetFullPath(_storageRoot)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(candidate)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(full, root, StringComparison.Ordinal)
+            || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
 
     public void InvalidateProject(Guid projectId) => _projectSlugCache.TryRemove(projectId, out _);
 

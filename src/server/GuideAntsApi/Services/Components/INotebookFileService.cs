@@ -8,7 +8,8 @@ public interface INotebookFileService
     Task<NotebookFolderTreeDto?> GetFolderTreeAsync(Guid projectId, Guid notebookId);
     Task<HostMountListingDto?> ListHostMountLevelAsync(Guid projectId, Guid notebookId, string relativePath);
     Task<(Stream Stream, string ContentType, string FileName)?> GetFileAsync(Guid projectId, Guid notebookId, string relativePath);
-    Task<(Stream stream, string contentType)> GetFileContentStreamAsync(Guid projectId, Guid notebookId, string relativePath);
+    Task<(Stream stream, string contentType)> GetFileContentStreamAsync(
+        Guid projectId, Guid notebookId, string relativePath, bool includeShared = true);
     Task<(Stream Stream, string ContentType, string FileName)?> GetFileContentStreamAsync(Guid notebookFileId, CancellationToken cancellationToken = default);
     Task<NotebookFileDto?> CopyFromProjectAsync(Guid projectId, Guid notebookId, Guid contentFileId, int? versionNumber, string? targetRelativePath);
     Task<IEnumerable<NotebookFileDto>> UploadFilesAsync(Guid projectId, Guid notebookId, IFormFileCollection files, string targetRelativePath, bool index = false, bool forceMarkdownExtraction = false);

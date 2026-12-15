@@ -1,4 +1,4 @@
-import { ProjectLink, ProjectDetailsDto, ContentFileDto, ProjectFolderDto, CreateFolderDto, UpdateFolderDto, FolderTreeDto, MoveFolderDto, MoveFileDto, ProjectNotebook, NotebookTemplateDto, NotebookTemplateSummaryDto, UpdateNotebookDto } from '../types/project';
+﻿import { ProjectLink, ProjectDetailsDto, ContentFileDto, ProjectFolderDto, CreateFolderDto, UpdateFolderDto, FolderTreeDto, MoveFolderDto, MoveFileDto, ProjectNotebook, NotebookTemplateDto, NotebookTemplateSummaryDto, UpdateNotebookDto } from '../types/project';
 import { UsageSummaryDto, UsageDetailsQuery, PagedResultDto, UsageEventDto, UsageBucket, ProjectUsageSummaryDto, UsageBreakdownWithCategoriesDto } from '../types/usage';
 import type { UpdateCurrentUserRequest, UserDto } from '../types/user';
 import type { AuthMeResponse, AuthResponse, ChangePasswordRequest, LoginRequest, RegisterRequest } from '../types/auth';
@@ -1123,6 +1123,12 @@ export const api = {
                     method: 'PATCH',
                     body: JSON.stringify({ sourcePath, newName }),
                 }),
+
+            moveNotebookItem: (projectId: string, notebookId: string, sourcePath: string, destinationPath: string | undefined) =>
+                callApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files/move`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ sourcePath, destinationPath }),
+                }),
             
             deleteNotebookItem: (projectId: string, notebookId: string, path: string) =>
                 callApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files?path=${encodeURIComponent(path)}`, {
@@ -2103,6 +2109,48 @@ export const api = {
             removeApiKey: (guideId: string, pubId: string) =>
                 callApi<void>(
                     `/guides/${guideId}/publish/${pubId}/api-key`,
+                    { method: 'DELETE' }
+                ),
+
+            // Project-level published API ("API Endpoints" tab)
+            getProjectPublishedApi: (projectId: string) =>
+                callApi<import('../types/guides').ProjectPublishedApiDto | null>(
+                    `/projects/${projectId}/published-api`
+                ),
+
+            updateProjectPublishedApi: (projectId: string, dto: import('../types/guides').UpdateProjectPublishedApiDto) =>
+                callApi<import('../types/guides').ProjectPublishedApiDto>(
+                    `/projects/${projectId}/published-api`,
+                    { method: 'PUT', body: JSON.stringify(dto) }
+                ),
+
+            addProjectPublishedApiModel: (projectId: string, dto: import('../types/guides').AddProjectPublishedApiModelDto) =>
+                callApi<import('../types/guides').ProjectPublishedApiDto>(
+                    `/projects/${projectId}/published-api/models`,
+                    { method: 'POST', body: JSON.stringify(dto) }
+                ),
+
+            updateProjectPublishedApiModel: (projectId: string, modelId: string, dto: import('../types/guides').AddProjectPublishedApiModelDto) =>
+                callApi<import('../types/guides').ProjectPublishedApiDto>(
+                    `/projects/${projectId}/published-api/models/${modelId}`,
+                    { method: 'PUT', body: JSON.stringify(dto) }
+                ),
+
+            removeProjectPublishedApiModel: (projectId: string, modelId: string) =>
+                callApi<void>(
+                    `/projects/${projectId}/published-api/models/${modelId}`,
+                    { method: 'DELETE' }
+                ),
+
+            generateProjectPublishedApiKey: (projectId: string) =>
+                callApi<import('../types/guides').ApiKeyGenerationResultDto>(
+                    `/projects/${projectId}/published-api/api-key`,
+                    { method: 'POST' }
+                ),
+
+            removeProjectPublishedApiKey: (projectId: string) =>
+                callApi<void>(
+                    `/projects/${projectId}/published-api/api-key`,
                     { method: 'DELETE' }
                 ),
 

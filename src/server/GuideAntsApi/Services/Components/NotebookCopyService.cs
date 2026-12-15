@@ -114,6 +114,21 @@ using var scope = CreateDbScope();
             logger.LogError(ex, "Failed to apply project-scoped host folder mounts to copied notebook {NotebookId}", newNotebook.Id);
         }
 
+        // Shared working folders: the copied notebook gets links to the project's
+        // existing shared folders (§7.4). Project copy itself does not copy shared
+        // folders (D3) — this hook only fires when a notebook is copied inside a
+        // project that already has shared folders.
+        try
+        {
+            var sharedService = scope.ServiceProvider.GetRequiredService<ISharedWorkingFolderService>();
+            await sharedService.ApplyAllToNewNotebookAsync(projectId, newNotebook.Id);
+        }
+        catch (Exception ex)
+        {
+            var logger = scope.ServiceProvider.GetRequiredService<ILogger<NotebookCopyService>>();
+            logger.LogError(ex, "Failed to apply shared working folders to copied notebook {NotebookId}", newNotebook.Id);
+        }
+
         // Copy notebook files (preserve relative paths) and recreate Output/ symlinks if present
         var sourceFiles = await context.NotebookFiles
             .Where(f => f.NotebookId == sourceNotebook.Id)

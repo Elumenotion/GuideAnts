@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.StaticFiles;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Models;
@@ -156,7 +156,10 @@ using var scope2 = CreateDbScope();
             }
         }
         
-        return BuildNotebookFolderTree(fileDtos, linkedDirectories);
+        // E1: shared working folder roots are marked on their notebook tree nodes
+        // (identity, not leaf-name guessing) so the client can gate on the DTO.
+        var linkedMountRoots = await GetLinkedMountRootsAsync(context, notebookId);
+        return BuildNotebookFolderTree(fileDtos, linkedDirectories, linkedMountRoots);
     }
 
     public async Task<HostMountListingDto?> ListHostMountLevelAsync(
@@ -233,13 +236,42 @@ using var scope2 = CreateDbScope();
 
     private static NotebookFolderTreeDto BuildNotebookFolderTree(
         List<NotebookFileDto> files,
-        IReadOnlyCollection<string>? linkedDirectories = null)
+        IReadOnlyCollection<string>? linkedDirectories = null,
+        IReadOnlyCollection<LinkedMountRoot>? linkedRoots = null)
     {
         // Build folder tree from file paths plus explicit directory stubs (host mounts).
         // Empty non-mount folders are still managed client-side until they contain files.
         
         var folderStructure = new Dictionary<string, NotebookFolderTreeDto>(StringComparer.OrdinalIgnoreCase);
         var rootFiles = new List<NotebookFileDto>();
+
+        // E1: resolve a folder node to its shared working folder root, when it is
+        // one. Exact path match only — children of a shared root stay unflagged
+        // (their files carry IsShared/SharedFolderId from the overlay, and the
+        // client derives 'inside shared' from path context).
+        (bool isShared, Guid? sharedFolderId)? ResolveSharedRoot(string folderPath)
+        {
+            if (linkedRoots == null)
+            {
+                return null;
+            }
+
+            var normalized = folderPath.Replace('\\', '/').Trim('/');
+            foreach (var root in linkedRoots)
+            {
+                if (!root.IsShared)
+                {
+                    continue;
+                }
+
+                if (normalized.Equals(root.LinkRelativePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, root.SharedFolderId);
+                }
+            }
+
+            return null;
+        }
 
         void EnsureFolderPath(string folderPath)
         {
@@ -255,11 +287,14 @@ using var scope2 = CreateDbScope();
                 currentPath = string.IsNullOrEmpty(currentPath) ? folderName : $"{currentPath}/{folderName}";
                 if (!folderStructure.ContainsKey(currentPath))
                 {
+                    var sharedRoot = ResolveSharedRoot(currentPath);
                     folderStructure[currentPath] = new NotebookFolderTreeDto(
                         folderName,
                         currentPath,
                         new List<NotebookFolderTreeDto>(),
-                        new List<NotebookFileDto>()
+                        new List<NotebookFileDto>(),
+                        sharedRoot?.isShared ?? false,
+                        sharedRoot?.sharedFolderId
                     );
                 }
             }
@@ -285,11 +320,14 @@ using var scope2 = CreateDbScope();
 
                 if (!folderStructure.ContainsKey(currentPath))
                 {
+                    var sharedRoot = ResolveSharedRoot(currentPath);
                     folderStructure[currentPath] = new NotebookFolderTreeDto(
                         folderName,
                         currentPath,
                         new List<NotebookFolderTreeDto>(),
-                        new List<NotebookFileDto>()
+                        new List<NotebookFileDto>(),
+                        sharedRoot?.isShared ?? false,
+                        sharedRoot?.sharedFolderId
                     );
                 }
 
@@ -388,7 +426,8 @@ using var scope = CreateDbScope();
         return (stream, contentType, Path.GetFileName(file.RelativePath));
     }
 
-    public async Task<(Stream stream, string contentType)> GetFileContentStreamAsync(Guid projectId, Guid notebookId, string relativePath)
+    public async Task<(Stream stream, string contentType)> GetFileContentStreamAsync(
+        Guid projectId, Guid notebookId, string relativePath, bool includeShared = true)
     {
 
 using var scope = CreateDbScope();
@@ -398,7 +437,9 @@ using var scope = CreateDbScope();
 
         if (file == null)
         {
-            var linkedPath = await ResolveLinkedMountPhysicalPathAsync(context, projectId, notebookId, relativePath);
+            // The published/anonymous read path passes includeShared: false so shared
+            // working folder content is never reachable through published guides (B1/R13).
+            var linkedPath = await ResolveLinkedMountPhysicalPathAsync(context, projectId, notebookId, relativePath, includeShared);
             if (linkedPath == null)
             {
                 throw new FileNotFoundException("File not found.", relativePath);
@@ -431,6 +472,7 @@ using var scope = CreateDbScope();
         Guid projectId,
         Guid notebookId,
         string relativePath,
+        bool includeShared = true,
         CancellationToken cancellationToken = default)
     {
         var normalizedPath = relativePath.Replace("\\", "/").TrimStart('/');
@@ -439,7 +481,7 @@ using var scope = CreateDbScope();
             return null;
         }
 
-        var linkedMountRoots = await GetLinkedMountRootsAsync(context, notebookId, cancellationToken);
+        var linkedMountRoots = await GetLinkedMountRootsAsync(context, notebookId, includeShared, cancellationToken);
         if (linkedMountRoots.Count == 0)
         {
             return null;
@@ -507,9 +549,16 @@ using var scope = CreateDbScope();
         return false;
     }
 
+    /// <summary>
+    /// Registered linked roots for a notebook. With <paramref name="includeShared"/>
+    /// (default true) the union also carries shared working folder links; the
+    /// published/anonymous read path calls with false so shared content is never
+    /// reachable through published guides (plan B1/R13).
+    /// </summary>
     private async Task<List<LinkedMountRoot>> GetLinkedMountRootsAsync(
         ApplicationDbContext context,
         Guid notebookId,
+        bool includeShared = true,
         CancellationToken cancellationToken = default)
     {
         var roots = await context.HostFolderMountLinks
@@ -524,8 +573,32 @@ using var scope = CreateDbScope();
             .Select(row => new LinkedMountRoot(
                 row.Mount.Id,
                 row.Link.LinkRelativePath.Replace("\\", "/").Trim('/'),
-                row.Link.LinkPhysicalPath))
+                row.Link.LinkPhysicalPath,
+                false,
+                null))
             .ToListAsync(cancellationToken);
+
+        if (includeShared)
+        {
+            var sharedRoots = await context.SharedWorkingFolderLinks
+                .AsNoTracking()
+                .Where(link => link.NotebookId == notebookId && link.Status == SharedWorkingFolderLinkStatus.Linked)
+                .Join(
+                    context.SharedWorkingFolders.AsNoTracking(),
+                    link => link.SharedWorkingFolderId,
+                    folder => folder.Id,
+                    (link, folder) => new { Link = link, Folder = folder })
+                .Where(row => row.Folder.Status == SharedWorkingFolderStatus.Active)
+                .Select(row => new LinkedMountRoot(
+                    row.Link.SharedWorkingFolderId,
+                    row.Link.LinkRelativePath.Replace("\\", "/").Trim('/'),
+                    row.Link.LinkPhysicalPath,
+                    true,
+                    row.Folder.Id))
+                .ToListAsync(cancellationToken);
+
+            roots.AddRange(sharedRoots);
+        }
 
         var deduped = new Dictionary<string, LinkedMountRoot>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)
@@ -544,14 +617,19 @@ using var scope = CreateDbScope();
         return deduped.Values.ToList();
     }
 
-    private sealed record LinkedMountRoot(Guid MountId, string LinkRelativePath, string LinkPhysicalPath);
+    private sealed record LinkedMountRoot(
+        Guid MountId,
+        string LinkRelativePath,
+        string LinkPhysicalPath,
+        bool IsShared = false,
+        Guid? SharedFolderId = null);
 
     private async Task<(List<NotebookFileDto> Files, List<string> Directories)> BuildLinkedMountOverlayAsync(
         ApplicationDbContext context,
         Guid notebookId,
         CancellationToken cancellationToken = default)
     {
-        var linkedMountRoots = await GetLinkedMountRootsAsync(context, notebookId, cancellationToken);
+        var linkedMountRoots = await GetLinkedMountRootsAsync(context, notebookId, includeShared: true, cancellationToken);
         if (linkedMountRoots.Count == 0)
         {
             return ([], []);
@@ -638,7 +716,9 @@ using var scope = CreateDbScope();
                     OriginContentFileVersionId: null,
                     Index: false,
                     IsIndexed: false,
-                    IsLinked: true));
+                    IsLinked: true,
+                    IsShared: root.IsShared,
+                    SharedFolderId: root.SharedFolderId));
             }
         }
 
@@ -1632,6 +1712,25 @@ using var scope = CreateDbScope();
             throw new InvalidOperationException(
                 "This folder is a host folder mount root and cannot be deleted normally. Use Remove mapped folder to unlink it without deleting host contents.");
         }
+
+        // Shared working folder roots (plan R-C): exact-leaf match only — children
+        // inside a shared root stay mutable (R-B); only the root node is protected.
+        var isActiveSharedRoot = await context.SharedWorkingFolderLinks
+            .AsNoTracking()
+            .Where(l => l.NotebookId == notebookId
+                        && l.LinkRelativePath.ToLower() == normalizedLower)
+            .Join(
+                context.SharedWorkingFolders.AsNoTracking(),
+                link => link.SharedWorkingFolderId,
+                folder => folder.Id,
+                (_, folder) => folder)
+            .AnyAsync(f => f.Status == DataModel.Models.SharedWorkingFolderStatus.Active, cancellationToken);
+
+        if (isActiveSharedRoot)
+        {
+            throw new InvalidOperationException(
+                "This folder is a shared working folder root. Rename or remove the shared folder from the project sidebar.");
+        }
     }
 
     public async Task<NotebookFolderTreeDto?> CreateFolderAsync(Guid projectId, Guid notebookId, string newFolderPath)
@@ -2050,6 +2149,10 @@ using var scope = CreateDbScope();
         using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
+        // Boundary guard (R-C): shared and host-mount roots cannot be renamed from a
+        // notebook; children inside them remain mutable.
+        await EnsureNotRegisteredMountRootAsync(context, notebookId, sourceRelativePath);
+
         var notebookRoot = GetNotebookRootPath(projectId, notebookId);
         if (!NotebookStoragePath.TryResolveUnderRoot(notebookRoot, sourceRelativePath, out var sourcePhysicalPath))
         {
@@ -2133,6 +2236,10 @@ using var scope = CreateDbScope();
         using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
+        // Boundary guard (R-C): shared and host-mount roots cannot be moved from a
+        // notebook; children inside them remain mutable.
+        await EnsureNotRegisteredMountRootAsync(context, notebookId, sourceRelativePath);
+
         var notebookRoot = GetNotebookRootPath(projectId, notebookId);
         if (!NotebookStoragePath.TryResolveUnderRoot(notebookRoot, sourceRelativePath, out var sourcePhysicalPath))
         {
@@ -2158,20 +2265,28 @@ using var scope = CreateDbScope();
         if (File.Exists(sourcePhysicalPath))
         {
             var dbFile = await context.NotebookFiles.FirstOrDefaultAsync(f => f.NotebookId == notebookId && f.RelativePath == sourceRelativePath);
-            if (dbFile == null) return false;
 
+            // R-D/AD8: move the bytes when the source exists regardless of row
+            // presence (mirrors DeleteAsync, where File.Delete sits outside the row
+            // check). Row/lineage updates happen only when a row exists — a row-less
+            // source (e.g. moved out of a shared folder, or written before sync)
+            // becomes an ordinary notebook file that the next sync reconciles.
             File.Move(sourcePhysicalPath, newPhysicalPath);
-            dbFile.RelativePath = Path.GetRelativePath(notebookRoot, newPhysicalPath).Replace("\\", "/");
-            // Recalculate DocumentId after path change
-            dbFile.GenerateDocumentId(notebookId);
-            await _lineageService.RecordAsync(
-            FileKind.Notebook,
-                projectId,
-                dbFile.Id,
-                null,
-                FileLineageAction.Moved,
-                notebookId,
-                newPhysicalPath);
+
+            if (dbFile != null)
+            {
+                dbFile.RelativePath = Path.GetRelativePath(notebookRoot, newPhysicalPath).Replace("\\", "/");
+                // Recalculate DocumentId after path change
+                dbFile.GenerateDocumentId(notebookId);
+                await _lineageService.RecordAsync(
+                FileKind.Notebook,
+                    projectId,
+                    dbFile.Id,
+                    null,
+                    FileLineageAction.Moved,
+                    notebookId,
+                    newPhysicalPath);
+            }
         }
         else if (Directory.Exists(sourcePhysicalPath))
         {

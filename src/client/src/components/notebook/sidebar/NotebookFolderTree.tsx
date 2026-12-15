@@ -34,6 +34,9 @@ import { HostMountStateBadge } from '../hostMounts/HostMountStateBadge';
 import { HostMountCommandDialog } from '../hostMounts/HostMountCommandDialog';
 import { MapHostFolderDialog } from '../hostMounts/MapHostFolderDialog';
 import { isPathInsideHostMount } from '../../../utils/hostMountDisplayState';
+import { useNotebookSharedFolders } from '../../../hooks/useNotebookSharedFolders';
+import { sharedWorkingFoldersApi } from '../../../services/sharedWorkingFolders';
+import { SHARED_DISPLAY_STATE_CLASSES, SHARED_DISPLAY_STATE_LABELS } from '../../../utils/sharedDisplayState';
 import {
   graftLazyMountBranches,
   mergeHostMountListingIntoTree,
@@ -69,6 +72,16 @@ interface NotebookFolderTreeContextType {
     isAdmin: boolean;
     getMountForPath: (path: string) => NotebookHostMountEntry | undefined;
     getEnclosingMount: (path: string) => NotebookHostMountEntry | undefined;
+    /** Shared working folder roots for this project (plan §9.1; not admin-gated). */
+    sharedFolders: import('../../../types/sharedWorkingFolder').SharedWorkingFolderEntry[];
+    /** Shared root entry whose leaf matches `path` exactly. */
+    getSharedRootForPath: (path: string) => import('../../../types/sharedWorkingFolder').SharedWorkingFolderEntry | undefined;
+    /** Shared root entry enclosing `path` (child inside a shared folder), if any. */
+    getEnclosingSharedFolder: (path: string) => import('../../../types/sharedWorkingFolder').SharedWorkingFolderEntry | undefined;
+    /** True when `path` is exactly a shared working folder root. */
+    isSharedRoot: (path: string) => boolean;
+    /** True when `path` is a child inside a shared working folder. */
+    isInsideSharedFolder: (path: string) => boolean;
     loadHostMountListing: (relativePath: string) => Promise<void>;
     listingCompletePaths: Set<string>;
     onOpenMapHostFolderDialog: () => void;
@@ -182,6 +195,8 @@ function NotebookFileItem({
       onKeyDown={(e) => context?.handleKeyDown(e)}
       onContextMenu={(e) => !isIndexing && onFileContextMenu(e, file)}
       {...longPressHandlers}
+      data-selected={isSelected ? 'true' : 'false'}
+      aria-selected={isSelected ? true : undefined}
       data-tour-id="notebook.sidebar.file.item"
       data-file-id={file.id}
       title={isMobile ? "Tap to open, hold for options" : "Double-click or ENTER to open"}
@@ -230,6 +245,43 @@ interface NotebookFolderTreeProps {
   onSectionActivate?: (section: string) => void;
   isAdmin?: boolean;
   onRefreshFiles?: () => void;
+}
+
+/**
+ * "Upload Files" menu item for shared working folder nodes (plan §9.5): a hidden
+ * file input that uploads through the shared upload endpoint — never the
+ * DB-row notebook upload path.
+ */
+function SharedUploadMenuItem({ projectId, targetPath, onUploaded }: { projectId?: string; targetPath: string; onUploaded: () => void }) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    if (!projectId || files.length === 0) {
+      return;
+    }
+    try {
+      for (const file of files) {
+                await sharedWorkingFoldersApi.upload(projectId, `${targetPath ? targetPath + '/' : ''}${file.name}`, file);
+      }
+      onUploaded();
+    } catch {
+      // surfaced by the next tree refresh; menu already closed
+    }
+  };
+
+  return (
+    <>
+      <button
+        className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100"
+        data-testid="shared-menu-upload"
+        onClick={() => inputRef.current?.click()}
+      >
+        Upload Files
+      </button>
+      <input ref={inputRef} type="file" multiple style={{ display: 'none' }} onChange={handleChange} data-testid="shared-upload-input" />
+    </>
+  );
 }
 
 interface NotebookFolderNodeProps {
@@ -337,6 +389,9 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
   const [isCreatingMd, setIsCreatingMd] = useState(false);
   const [creatingMdFolderPath, setCreatingMdFolderPath] = useState<string>('');
   const [creatingMdFileName, setCreatingMdFileName] = useState<string>('');
+  // N2-01: relative path of a markdown file created through the shared upload
+  // endpoint in this editor session; its Save routes back to that endpoint.
+  const [sharedCreatedMdPath, setSharedCreatedMdPath] = useState<string | null>(null);
   const [officeDocsAvailable, setOfficeDocsAvailable] = useState(false);
   const officeDocsCheckRef = useRef(0);
 
@@ -344,23 +399,43 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
 
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  useLayoutEffect(() => {
-        if ((showContextMenu || showFileContextMenu) && menuRef.current) {
-            const rect = menuRef.current.getBoundingClientRect();
-            const margin = 8;
-            let newX = contextMenuPosition.x;
-            let newY = contextMenuPosition.y;
-            if (rect.right + margin > window.innerWidth) {
-                newX = Math.max(margin, newX - (rect.right + margin - window.innerWidth));
-            }
-            if (rect.bottom + margin > window.innerHeight) {
-                newY = Math.max(margin, newY - (rect.bottom + margin - window.innerHeight));
-            }
-            if (newX !== contextMenuPosition.x || newY !== contextMenuPosition.y) {
-                setContextMenuPosition({ x: newX, y: newY });
-            }
+  // Clamp an open context menu into the viewport. Rounds to whole pixels so the
+  // clamped position is a layout fixed point: fractional rects (browser zoom,
+  // fractional DPR) previously made measure -> clamp -> re-measure oscillate and
+  // tripped React #185 (max update depth) from inside this layout effect. The
+  // effect also no longer re-runs on its own position output; it clamps when a
+  // menu opens, when its content changes height/width, and on resize/zoom.
+  const clampMenuIntoViewport = useCallback(() => {
+        if (!menuRef.current) return;
+        const rect = menuRef.current.getBoundingClientRect();
+        const margin = 8;
+        let newX = contextMenuPosition.x;
+        let newY = contextMenuPosition.y;
+        if (rect.right + margin > window.innerWidth) {
+            newX = Math.max(margin, Math.round(newX - (rect.right + margin - window.innerWidth)));
         }
-    }, [showContextMenu, showFileContextMenu, contextMenuPosition, officeDocsAvailable]);
+        if (rect.bottom + margin > window.innerHeight) {
+            newY = Math.max(margin, Math.round(newY - (rect.bottom + margin - window.innerHeight)));
+        }
+        if (newX !== contextMenuPosition.x || newY !== contextMenuPosition.y) {
+            setContextMenuPosition({ x: newX, y: newY });
+        }
+  }, [contextMenuPosition.x, contextMenuPosition.y]);
+
+  useLayoutEffect(() => {
+        if (showContextMenu || showFileContextMenu) {
+            clampMenuIntoViewport();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [showContextMenu, showFileContextMenu, officeDocsAvailable]);
+
+  useEffect(() => {
+        if (!showContextMenu && !showFileContextMenu) return;
+        const handleReclamp = () => clampMenuIntoViewport();
+        window.addEventListener('resize', handleReclamp);
+        return () => window.removeEventListener('resize', handleReclamp);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [showContextMenu, showFileContextMenu, clampMenuIntoViewport]);
 
   const [showDeleteFolderConfirm, setShowDeleteFolderConfirm] = useState(false);
   const [showDeleteFileConfirm, setShowDeleteFileConfirm] = useState(false);
@@ -372,6 +447,15 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
   const enclosingMount = context?.getEnclosingMount(folder.relativePath || '') ?? null;
   const isInsideMount = enclosingMount != null;
   const isLinkedFolder = isMountRoot || isInsideMount;
+  // Shared working folder context (plan §9.2, R-B/R-C): the shared ROOT is
+  // protected (rename/move/delete hidden); CHILDREN inside it are fully
+  // mutable and route to the shared endpoints.
+  const sharedRootEntry = folder.isShared || folder.relativePath
+    ? (context?.getSharedRootForPath(folder.relativePath || '') ?? null)
+    : null;
+  const isSharedRootNode = folder.isShared === true || sharedRootEntry != null;
+  const enclosingShared = context?.getEnclosingSharedFolder(folder.relativePath || '') ?? null;
+  const insideShared = !isSharedRootNode && enclosingShared != null;
   const canExpandEmptyLinkedMount = mountEntry?.displayState === 'Linked';
   const displaySubFolders = filteredSubFolders;
   const displayFiles = filteredFiles;
@@ -450,9 +534,16 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
   const handleSaveRename = useCallback(async () => {
     if (editName.trim() && editName !== folder.name && folder.relativePath) {
       try {
-        await onRenameFolder?.(folder.relativePath, editName.trim());
+        if (insideShared && canEdit) {
+          // Shared child (R-B): byte-move under the shared root via the shared
+          // rename endpoint. Every notebook sees it.
+          await sharedWorkingFoldersApi.renameEntry(projectId!, folder.relativePath, editName.trim());
+          try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        } else {
+          await onRenameFolder?.(folder.relativePath, editName.trim());
+          try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        }
         setIsEditing(false);
-        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
       } catch (error) {
         console.error('Failed to rename folder:', error);
         showToast({ type: 'error', title: 'Failed to rename folder', message: 'Please try again.' });
@@ -461,7 +552,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       setIsEditing(false);
       setEditName(folder.name);
     }
-  }, [editName, folder.name, folder.relativePath, onRenameFolder]);
+  }, [editName, folder.name, folder.relativePath, onRenameFolder, insideShared, canEdit, projectId]);
 
   const handleCancelRename = useCallback(() => {
     setIsEditing(false);
@@ -525,10 +616,20 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
   };
 
   const handleCreateSubfolder = useCallback(async () => {
-    if (!newSubfolderName.trim() || !onCreateFolder) return;
+    if (!newSubfolderName.trim()) return;
+    if (!insideShared && !isSharedRootNode && !onCreateFolder) return;
     try {
       const folderName = newSubfolderName.trim();
-      await onCreateFolder(folder.relativePath || undefined, { name: folderName });
+      if ((insideShared || isSharedRootNode) && projectId) {
+        // Shared folder (R-B, §9.5): mkdir through the shared endpoint — the shared
+        // ROOT receives child folders too (plan §9.5: Create Subfolder ✔ at the root).
+        await sharedWorkingFoldersApi.createFolder(projectId, `${folder.relativePath || ''}/${folderName}`.replace(/^\//, ''));
+        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        setIsCreatingSubfolder(false);
+        setNewSubfolderName('');
+        return;
+      }
+      await onCreateFolder!(folder.relativePath || undefined, { name: folderName });
       
       // Add to local empty folders so it appears immediately
       // The server created the physical directory, but won't return it in tree until it has files
@@ -545,7 +646,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       console.error('Failed to create subfolder:', error);
       showToast({ type: 'error', title: 'Failed to create subfolder', message: 'Please try again.' });
     }
-  }, [newSubfolderName, folder.relativePath, onCreateFolder, context]);
+  }, [newSubfolderName, folder.relativePath, onCreateFolder, context, insideShared, isSharedRootNode, projectId]);
 
   const getUniqueMarkdownFileName = useCallback((proposedName: string) => {
     const ensureMdExt = (name: string) => name.toLowerCase().endsWith('.md') ? name : `${name}.md`;
@@ -575,6 +676,33 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       const title = finalName.replace(/\.md$/i, '');
       const initialContent = `# ${title}\n\n`;
       const file = new File([initialContent], finalName, { type: 'text/markdown' });
+      if (insideShared || isSharedRootNode) {
+        // Shared folder (R-B, §9.5): the file lands under the shared root via
+        // the shared upload endpoint — never through the DB-row upload path.
+        const targetPath = `${targetFolderPath ? targetFolderPath + '/' : ''}${finalName}`;
+        await sharedWorkingFoldersApi.upload(projectId, targetPath, file);
+        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        // N2-01: the editor portal requires a target record. A shared child has
+        // no NotebookFile row, so record the created virtual file by path: the
+        // editor opens, and saveMarkdownEditor routes the save back through the
+        // shared upload endpoint (no DB row is ever created, R3/R-E).
+        setSelectedContextFile({
+          id: `shared-created:${targetPath}`,
+          fileName: finalName,
+          relativePath: targetPath,
+          fileSize: file.size,
+          lastModifiedUtc: new Date().toISOString(),
+          fileHash: '',
+          index: false,
+          isIndexed: false,
+          isLinked: true,
+          isShared: true,
+        });
+        setSharedCreatedMdPath(targetPath);
+        setMdEditorContent(initialContent);
+        setIsMdEditorOpen(true);
+        return;
+      }
       const result = await notebookFilesApi.uploadFiles(projectId, notebookId, [file], targetFolderPath, false);
       const created = result?.find?.(f => f.fileName === finalName) || null;
       if (created) setSelectedContextFile(created);
@@ -589,13 +717,19 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     } finally {
       setMdEditorLoading(false);
     }
-  }, [canEdit, projectId, notebookId, folder.relativePath, getUniqueMarkdownFileName]);
+  }, [canEdit, projectId, notebookId, folder.relativePath, getUniqueMarkdownFileName, insideShared, isSharedRootNode]);
 
   const handleNewOfficeDocument = useCallback(async (definition: BlankOfficeDocumentDefinition) => {
     if (!canEdit || !projectId || !notebookId) return;
     setShowContextMenu(false);
     try {
       const file = await createBlankOfficeFile(definition.kind, folder.files.map(f => f.fileName));
+      if (insideShared || isSharedRootNode) {
+        // Shared folder (R-B, §9.5): office creation is the same shared upload call.
+        await sharedWorkingFoldersApi.upload(projectId, `${folder.relativePath ? folder.relativePath + '/' : ''}${file.name}`, file);
+        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        return;
+      }
       const result = await notebookFilesApi.uploadFiles(projectId, notebookId, [file], folder.relativePath || '', false);
       // The server may store it under another name; open whatever it actually stored.
       const created = result?.find?.(f => f.fileName === file.name) ?? result?.[0] ?? null;
@@ -605,7 +739,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       console.error(`Failed to create ${definition.displayName}:`, err);
       showToast({ type: 'error', title: `Couldn't create ${definition.displayName}`, message: 'Please try again.' });
     }
-  }, [canEdit, projectId, notebookId, folder.files, folder.relativePath, onPreviewFile, showToast]);
+  }, [canEdit, projectId, notebookId, folder.files, folder.relativePath, onPreviewFile, showToast, insideShared, isSharedRootNode]);
 
   const handleFileContextMenu = useCallback((e: React.MouseEvent, file: NotebookFileDto) => {
     window.dispatchEvent(new Event('close-context-menus'));
@@ -641,6 +775,17 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     setMdEditorError(undefined);
     setMdEditorLoading(true);
     try {
+      if (selectedContextFile.isShared) {
+        // Shared child (R-B): there is no NotebookFile row, so the markdown
+        // shadow endpoint cannot serve it — read the bytes by path through the
+        // notebook content endpoint, whose linked fallback resolves shared roots.
+        const blob = await notebookFilesApi.getNotebookFileContent(projectId, notebookId, selectedContextFile.relativePath, selectedContextFile.fileHash, true);
+        const text = await blob.text();
+        setMdEditorContent(text);
+        setSharedCreatedMdPath(null);
+        setIsMdEditorOpen(true);
+        return;
+      }
       const { blob } = await notebookFilesApi.getNotebookFileMarkdownContent(projectId, notebookId, selectedContextFile.id);
       const text = await blob.text();
       setMdEditorContent(text);
@@ -665,6 +810,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     setIsCreatingMd(false);
     setCreatingMdFolderPath('');
     setCreatingMdFileName('');
+    setSharedCreatedMdPath(null);
   }, []);
 
   const saveMarkdownEditor = useCallback(async (newContent: string) => {
@@ -685,18 +831,28 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
         throw new Error('No target file specified');
       }
       const markdownFile = new File([newContent], fileName, { type: 'text/markdown' });
-      await notebookFilesApi.uploadFiles(projectId, notebookId, [markdownFile], folderPath, false);
+      const sharedSavePath = sharedCreatedMdPath
+        || (selectedContextFile?.isShared ? (selectedContextFile.relativePath || selectedContextFile.fileName) : null);
+      if (sharedSavePath) {
+        // Shared child (R-B): the save writes bytes under the shared root via
+        // the shared upload endpoint — no NotebookFile row is ever created (R3/R-E).
+        await sharedWorkingFoldersApi.upload(projectId, sharedSavePath, markdownFile);
+      } else {
+        await notebookFilesApi.uploadFiles(projectId, notebookId, [markdownFile], folderPath, false);
+      }
       try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
       setIsMdEditorOpen(false);
       setIsCreatingMd(false);
       setCreatingMdFolderPath('');
       setCreatingMdFileName('');
+      setSharedCreatedMdPath(null);
+      setSelectedContextFile(null);
     } catch (err) {
       setMdEditorError('Failed to save markdown file.');
     } finally {
       setMdEditorLoading(false);
     }
-  }, [selectedContextFile, isCreatingMd, creatingMdFolderPath, creatingMdFileName, projectId, notebookId]);
+  }, [selectedContextFile, isCreatingMd, creatingMdFolderPath, creatingMdFileName, projectId, notebookId, sharedCreatedMdPath]);
 
   const handleDeleteFile = useCallback(async () => {
     if (!selectedContextFile || !onDeleteFile) {
@@ -709,9 +865,15 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
   }, [selectedContextFile, onDeleteFile]);
 
   const handleDeleteFileConfirm = async () => {
-    if (fileToDelete && onDeleteFile) {
+    if (fileToDelete) {
       try {
-        await onDeleteFile(fileToDelete.id);
+        if (fileToDelete.isShared && projectId) {
+          // Shared child (R-B): delete removes bytes under the shared root via
+          // the shared delete endpoint — never a DB-row delete.
+          await sharedWorkingFoldersApi.deleteEntry(projectId, fileToDelete.relativePath);
+        } else if (onDeleteFile) {
+          await onDeleteFile(fileToDelete.id);
+        }
         try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
       } catch (error) {
         console.error('Failed to delete file:', error);
@@ -828,7 +990,11 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       context?.getEnclosingMount(file.relativePath)
     );
     try {
-      if (fileIsLinked && projectId && notebookId) {
+      if (file.isShared && projectId) {
+        // Shared child (R-B, §9.4): rename is a byte-move under the shared root
+        // via the shared endpoint — never renameNotebookItem for shared paths.
+        await sharedWorkingFoldersApi.renameEntry(projectId, file.relativePath, editingFileName.trim());
+      } else if (fileIsLinked && projectId && notebookId) {
         await api.projects.notebooks.renameNotebookItem(projectId, notebookId, file.relativePath, editingFileName.trim());
       } else if (onRenameFile) {
         await onRenameFile(fileId, editingFileName.trim());
@@ -883,6 +1049,41 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     e.stopPropagation();
     setDragOverFolder(null);
 
+    // Shared working folder drags (R-B/R-D, plan §9.5 "Move / drag"): the drag
+    // payload carries the source relative path and a shared flag. Shared moves
+    // route to the path-keyed endpoints — within/out of the share via the
+    // notebook move endpoint (MoveAsync handles row-less sources, R-D/AD8) —
+    // never through moveNotebookFileById, which fails silently for shared
+    // children (no NotebookFile row exists while inside a share, R3/R-E).
+    // This branch runs BEFORE the host-mount guards below: a shared working
+    // folder root is itself a linked mount, so the mount guards would otherwise
+    // swallow every drop targeting a shared child (the BUG-1 silent no-op).
+    const isSharedDrag = e.dataTransfer.getData('application/x-notebook-file-shared') === '1';
+    const draggedPath = e.dataTransfer.getData('application/x-notebook-file-relative-path');
+    const isRootFolder = !folder.relativePath || folder.relativePath === '' || level === 0;
+    const destinationPath = isRootFolder ? undefined : folder.relativePath;
+
+    if (isSharedDrag && draggedPath && projectId && notebookId && canEdit) {
+      if (destinationPath && (destinationPath === draggedPath || destinationPath.startsWith(`${draggedPath}/`))) {
+        // Cannot move a folder into itself.
+        return;
+      }
+      void (async () => {
+        try {
+          await api.projects.notebooks.moveNotebookItem(projectId, notebookId, draggedPath, destinationPath);
+          try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        } catch (error) {
+          console.error('Failed to move shared file:', error);
+          showToast({
+            type: 'error',
+            title: 'Failed to move file',
+            message: error instanceof Error ? error.message : 'Please try again.',
+          });
+        }
+      })();
+      return;
+    }
+
     const linkedTarget = Boolean(
       context?.getMountForPath(folder.relativePath || '') ||
       context?.getEnclosingMount(folder.relativePath || '')
@@ -899,12 +1100,18 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     const fileId = e.dataTransfer.getData('text/plain');
     const originFolderId = e.dataTransfer.getData('application/x-origin-folder');
     if (fileId && originFolderId !== folder.relativePath && canEdit) {
-      const isRootFolder = !folder.relativePath || folder.relativePath === '' || level === 0;
       const destinationFolderId = isRootFolder ? undefined : folder.relativePath;
-      onMoveFile?.(fileId, destinationFolderId);
-      try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+      void (async () => {
+        try {
+          await onMoveFile?.(fileId, destinationFolderId);
+          try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        } catch (error) {
+          console.error('Failed to move file:', error);
+          showToast({ type: 'error', title: 'Failed to move file', message: 'Please try again.' });
+        }
+      })();
     }
-  }, [folder.relativePath, canEdit, onMoveFile, level, context]);
+  }, [folder.relativePath, canEdit, onMoveFile, level, context, projectId, notebookId, showToast]);
 
   const handleFileDragStart = useCallback((e: React.DragEvent, file: NotebookFileDto) => {
     if (!e.dataTransfer) return;
@@ -913,6 +1120,9 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       context?.getMountForPath(file.relativePath) ||
       context?.getEnclosingMount(file.relativePath)
     );
+    // Shared membership (R-B): DTO flag first (E1), leaf-name fallback second.
+    // Shared children move through the path-keyed endpoint, not the by-ID one.
+    const isShared = Boolean(file.isShared) || context?.getEnclosingSharedFolder(file.relativePath) != null;
     e.dataTransfer.setData('text/plain', file.id);
     e.dataTransfer.setData('application/x-origin-folder', folder.relativePath || '');
     e.dataTransfer.effectAllowed = 'move';
@@ -920,6 +1130,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     e.dataTransfer.setData('application/x-notebook-file-name', file.fileName);
     e.dataTransfer.setData('application/x-notebook-file-relative-path', file.relativePath);
     e.dataTransfer.setData('application/x-notebook-file-linked', isLinked ? '1' : '0');
+    e.dataTransfer.setData('application/x-notebook-file-shared', isShared ? '1' : '0');
     (e.currentTarget as HTMLElement).style.opacity = '0.5';
   }, [folder.relativePath, context]);
 
@@ -950,6 +1161,9 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     )),
     [context]);
   const selectedFileIsLinked = isLinkedFile(selectedContextFile);
+  // Shared children are mutable (R-B) but never publishable/indexable (R3: no
+  // NotebookFile row exists; virtual ids 404 on publish and home-page paths).
+  const selectedFileIsShared = Boolean(selectedContextFile?.isShared);
 
   const collectNotebookFilesRecursively = useCallback((node: NotebookFolderTreeDto): NotebookFileDto[] => {
     let files = [...node.files];
@@ -987,13 +1201,36 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
   const handleDeleteSelectedTreeItems = useCallback(async () => {
     if (!context) return;
     const selectedItems = context.multiSelect.getSelectedItems();
+    // C1/R-C: shared working folder ROOTS are never deleted from a notebook —
+    // removal is project-level ("Remove shared folder").
+    const sharedRootSet = new Set(
+      (context.sharedFolders ?? []).map((folder) => folder.name),
+    );
     const fileIds = selectedItems
       .filter(item => item.type === 'file' && !isLinkedFile(item.data as NotebookFileDto))
       .map(item => item.id);
+    // Shared children (R-B): delete by path through the shared endpoint.
+    const sharedChildPaths = selectedItems
+      .filter(item => {
+        const data = item.data as NotebookFileDto;
+        return !sharedRootSet.has(data.relativePath) &&
+          (data.isShared === true || context.getEnclosingSharedFolder(data.relativePath) != null);
+      })
+      .map(item => (item.data as NotebookFileDto).relativePath);
     const folderPaths = selectedItems
       .filter(item => item.type === 'folder')
       .map(item => item.id)
-      .filter(path => !(context.getMountForPath(path) || context.getEnclosingMount(path)));
+      .filter(path => !(context.getMountForPath(path) || context.getEnclosingMount(path)) && !sharedRootSet.has(path));
+
+    if (sharedChildPaths.length > 0 && projectId) {
+      for (const path of sharedChildPaths) {
+        try {
+          await sharedWorkingFoldersApi.deleteEntry(projectId, path);
+        } catch (error) {
+          console.error('Failed to delete shared entry:', error);
+        }
+      }
+    }
 
     if (onDeleteFile) {
       for (const id of fileIds) {
@@ -1015,7 +1252,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     context.multiSelect.clearSelection();
     setShowContextMenu(false);
     setShowFileContextMenu(false);
-  }, [context, isLinkedFile, onDeleteFile, onDeleteFolder]);
+  }, [context, isLinkedFile, onDeleteFile, onDeleteFolder, projectId]);
 
   const renderHostMountMenuItems = () => {
     if (!context?.isAdmin) {
@@ -1122,6 +1359,8 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
                  context.setFocusedId(folder.relativePath);
              }
           }}
+          data-selected={context?.multiSelect.isSelected(folder.relativePath || '') ? 'true' : 'false'}
+          aria-selected={context?.multiSelect.isSelected(folder.relativePath || '') ? true : undefined}
           onDoubleClick={(e) => {
               if (!isEditing) {
                   handleToggleExpand(e);
@@ -1160,6 +1399,15 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
             </span>
           )}
           {mountEntry && <HostMountStateBadge state={mountEntry.displayState} className="ml-2 flex-shrink-0" />}
+          {isSharedRootNode && sharedRootEntry && (
+            <span
+              className={`ml-2 flex-shrink-0 rounded border px-1.5 py-0.5 text-[10px] ${SHARED_DISPLAY_STATE_CLASSES[sharedRootEntry.displayState]}`}
+              data-testid={`shared-badge-${sharedRootEntry.folderId}`}
+              title={sharedRootEntry.errorMessage ?? undefined}
+            >
+              {SHARED_DISPLAY_STATE_LABELS[sharedRootEntry.displayState]}
+            </span>
+          )}
           {canEdit && (
             <div className="opacity-0 group-hover:opacity-100 transition-opacity flex space-x-1">
               {onCreateFolder && <button onClick={(e) => { e.stopPropagation(); openCreateSubfolderInput(); }} className="p-1 text-gray-400 hover:text-blue-600" title="Create subfolder"><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>}
@@ -1255,17 +1503,36 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
                 </>
               );
             })()
+          ) : isSharedRootNode ? (
+            <>
+              {/* Shared working folder ROOT (R-C): protected from rename/move/delete
+                  in a notebook — lifecycle is project-level (project sidebar).
+                  Child-creating operations stay available (plan §9.5): they work
+                  via the shared endpoints, so per the standing ruling they are
+                  not hidden. Copy path stays available (it works). */}
+              {canEdit && folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-menu-new-markdown" onClick={handleNewMarkdownFile}>New Markdown File</button>}
+              {canEdit && folder.relativePath && officeDocsAvailable && BLANK_OFFICE_DOCUMENTS.map(definition => (
+                <button key={definition.kind} className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid={`shared-root-menu-office-${definition.kind}`} onClick={() => { void handleNewOfficeDocument(definition); }}>{definition.menuLabel}</button>
+              ))}
+              {canEdit && folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-menu-create-subfolder" onClick={openCreateSubfolderInput}>Create Subfolder</button>}
+              {canEdit && folder.relativePath && <SharedUploadMenuItem projectId={projectId} targetPath={folder.relativePath} onUploaded={() => context?.refreshNotebookFiles()} />}
+              {!isRootFolder && folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="shared-root-copy-path" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
+            </>
           ) : (
             <>
-              {onRenameFolder && !isMountRoot && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={handleStartRename}>Rename</button>}
+              {onRenameFolder && !isMountRoot && !isSharedRootNode && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={handleStartRename}>Rename</button>}
               {canEdit && !isLinkedFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={handleNewMarkdownFile}>New Markdown File</button>}
               {canEdit && !isLinkedFolder && officeDocsAvailable && BLANK_OFFICE_DOCUMENTS.map(definition => (
                 <button key={definition.kind} className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { void handleNewOfficeDocument(definition); }}>{definition.menuLabel}</button>
               ))}
-              {onCreateFolder && !isLinkedFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={openCreateSubfolderInput}>Create Subfolder</button>}
-              {onUploadToFolder && !isLinkedFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { setShowContextMenu(false); onUploadToFolder(folder.relativePath); }}>Upload Files</button>}
+              {(onCreateFolder || insideShared) && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={openCreateSubfolderInput}>Create Subfolder</button>}
+              {insideShared ? (
+                <SharedUploadMenuItem projectId={projectId} targetPath={folder.relativePath || ''} onUploaded={() => context?.refreshNotebookFiles()} />
+              ) : (
+                onUploadToFolder && !isLinkedFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { setShowContextMenu(false); onUploadToFolder(folder.relativePath); }}>Upload Files</button>
+              )}
               {!isRootFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
-              {onDeleteFolder && !isMountRoot && !isLinkedFolder && <button className={`block w-full text-left px-4 py-2 text-sm ${hasChildren ? 'text-gray-400 cursor-not-allowed' : 'text-red-600 hover:bg-gray-100'}`} onClick={hasChildren ? undefined : handleDeleteFolder} disabled={hasChildren} title={hasChildren ? 'Cannot delete folder with contents' : 'Delete folder'}>Delete</button>}
+              {onDeleteFolder && !isMountRoot && !isLinkedFolder && !isSharedRootNode && <button className={`block w-full text-left px-4 py-2 text-sm ${hasChildren ? 'text-gray-400 cursor-not-allowed' : 'text-red-600 hover:bg-gray-100'}`} onClick={hasChildren ? undefined : handleDeleteFolder} disabled={hasChildren} title={hasChildren ? 'Cannot delete folder with contents' : 'Delete folder'}>Delete</button>}
               {renderHostMountMenuItems()}
             </>
           )}
@@ -1323,15 +1590,17 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
               <>
                   {canEdit && isMarkdownFile(selectedContextFile) && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={openMarkdownEditor}>Edit</button>}
                   {onPreviewFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => { if (selectedContextFile) onPreviewFile(selectedContextFile); setShowFileContextMenu(false); }}>Preview</button>}
-                  {canEdit && !selectedFileIsLinked && onPublishToProject && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => { if (selectedContextFile) onPublishToProject([selectedContextFile]); setShowFileContextMenu(false); }}>Publish to Project</button>}
+                  {canEdit && !selectedFileIsLinked && !selectedFileIsShared && onPublishToProject && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => { if (selectedContextFile) onPublishToProject([selectedContextFile]); setShowFileContextMenu(false); }}>Publish to Project</button>}
                   <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDownloadFile}>Download</button>
                   {selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => handleCopyPaths([selectedContextFile.relativePath])}>Copy path</button>}
                   {canEdit && (onRenameFile || selectedFileIsLinked) && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleStartFileRename}>Rename</button>}
-                  {canEdit && !selectedFileIsLinked && onSetHomePage && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleToggleHomePage}>{homePageFileId === selectedContextFile.id ? 'Clear as Home Page' : 'Set as Notebook Home Page'}</button>}
-                  {canEdit && !selectedFileIsLinked && <button className="block w-full text-left px-4 py-1.5 text-sm text-red-600 hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDeleteFile}>
-                    {isInsideMount || (selectedContextFile && context?.getEnclosingMount(selectedContextFile.relativePath))
-                      ? 'Delete on host'
-                      : 'Delete'}
+                  {canEdit && !selectedFileIsLinked && !selectedFileIsShared && onSetHomePage && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleToggleHomePage}>{homePageFileId === selectedContextFile.id ? 'Clear as Home Page' : 'Set as Notebook Home Page'}</button>}
+                  {canEdit && (!selectedFileIsLinked || selectedFileIsShared) && <button className="block w-full text-left px-4 py-1.5 text-sm text-red-600 hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDeleteFile} data-testid="shared-file-delete">
+                    {selectedFileIsShared
+                      ? 'Delete'
+                      : (isInsideMount || (selectedContextFile && context?.getEnclosingMount(selectedContextFile.relativePath))
+                        ? 'Delete on host'
+                        : 'Delete')}
                   </button>}
               </>
           )}
@@ -1339,8 +1608,8 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
         document.body
       )}
 
-      {isMdEditorOpen && selectedContextFile && createPortal(
-        <FullScreenEditor content={mdEditorContent} onSave={saveMarkdownEditor} onCancel={closeMarkdownEditor} mode={'edit'} title={`Edit File: ${selectedContextFile.fileName}`} placeholder={selectedContextFile.fileName} submitLabel={'Save'} isLoading={mdEditorLoading} error={mdEditorError} projectId={projectId} notebookId={notebookId} basePath={selectedContextFile.relativePath.includes('/') ? selectedContextFile.relativePath.substring(0, selectedContextFile.relativePath.lastIndexOf('/')) : undefined} />,
+      {isMdEditorOpen && createPortal(
+        <FullScreenEditor content={mdEditorContent} onSave={saveMarkdownEditor} onCancel={closeMarkdownEditor} mode='edit' title={selectedContextFile ? `Edit File: ${selectedContextFile.fileName}` : creatingMdFileName ? `Create File: ${creatingMdFileName}` : 'Edit File'} placeholder={selectedContextFile?.fileName || creatingMdFileName || 'Markdown'} submitLabel='Save' isLoading={mdEditorLoading} error={mdEditorError} projectId={projectId} notebookId={notebookId} basePath={selectedContextFile && selectedContextFile.relativePath.includes('/') ? selectedContextFile.relativePath.substring(0, selectedContextFile.relativePath.lastIndexOf('/')) : undefined} />,
         document.body
       )}
 
@@ -1407,6 +1676,32 @@ const NotebookFolderTreeComponent: React.FC<NotebookFolderTreeProps> = ({
   const { projectId, notebookId } = useParams<{ projectId: string; notebookId: string }>();
   const { showToast } = useToast();
   const { mounts: hostMounts, refresh: refreshHostMounts } = useNotebookHostMounts(projectId, notebookId, isAdmin);
+  // Shared working folders (plan §9.2): NOT admin-gated — every authenticated user
+  // sees shared roots and can mutate children (server guards enforce RBAC).
+  const {
+    folders: sharedFolders,
+    getSharedFolderForPath,
+    getEnclosingSharedFolder: hookGetEnclosingSharedFolder,
+  } = useNotebookSharedFolders(projectId);
+  const getSharedRootForPath = useCallback(
+    (path: string) => getSharedFolderForPath(path),
+    [getSharedFolderForPath],
+  );
+  const getEnclosingSharedFolderFn = useCallback(
+    (path: string) => hookGetEnclosingSharedFolder(path),
+    [hookGetEnclosingSharedFolder],
+  );
+  const isSharedRootPath = useCallback(
+    (path: string) => getSharedFolderForPath(path) != null,
+    [getSharedFolderForPath],
+  );
+  const isInsideSharedFolderPath = useCallback(
+    (path: string) => {
+      const enclosing = hookGetEnclosingSharedFolder(path);
+      return enclosing != null && getSharedFolderForPath(path) == null;
+    },
+    [hookGetEnclosingSharedFolder, getSharedFolderForPath],
+  );
   const requestNotebookFilesRefresh = useCallback(() => {
     if (onRefreshFiles) {
       onRefreshFiles();
@@ -1967,6 +2262,11 @@ const NotebookFolderTreeComponent: React.FC<NotebookFolderTreeProps> = ({
       isAdmin,
       getMountForPath,
       getEnclosingMount,
+      sharedFolders,
+      getSharedRootForPath,
+      getEnclosingSharedFolder: getEnclosingSharedFolderFn,
+      isSharedRoot: isSharedRootPath,
+      isInsideSharedFolder: isInsideSharedFolderPath,
       loadHostMountListing,
       listingCompletePaths,
       onOpenMapHostFolderDialog: () => setShowMapHostFolderDialog(true),
@@ -1991,14 +2291,25 @@ const NotebookFolderTreeComponent: React.FC<NotebookFolderTreeProps> = ({
         }
     };
     
+    // Test-plan §1 convention: context menus close on Escape. Only fires
+    // while a menu is open, so Escape still reaches rename inputs/dialogs.
+    const handleEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && closeCurrentMenuRef.current) {
+            event.stopPropagation();
+            handleClose();
+        }
+    };
+
     window.addEventListener('click', handleClose);
     window.addEventListener('focusin', handleClose);
     window.addEventListener('close-context-menus', handleClose);
+    window.addEventListener('keydown', handleEscape);
     
     return () => {
         window.removeEventListener('click', handleClose);
         window.removeEventListener('focusin', handleClose);
         window.removeEventListener('close-context-menus', handleClose);
+        window.removeEventListener('keydown', handleEscape);
     };
   }, []);
 
