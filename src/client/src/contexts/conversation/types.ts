@@ -9,6 +9,13 @@ export interface ConversationContextProps extends EnhancedConversationState {
   sendMessage: (content: string, attachments?: PendingAttachment[]) => Promise<void>;
   editAssistantMessage: (messageId: string, content: string) => Promise<void>;
   undoLastTurn: () => Promise<void>;
+  /**
+   * Prunes the target user message's turn and everything after it, restoring the message
+   * into the draft. Returns the pruned content + attachments on success (callers that
+   * navigate away - e.g. Fork - need them to seed the new conversation's draft), or null
+   * when the action was rejected or failed.
+   */
+  pruneFromMessage: (messageId: string) => Promise<{ content: string; attachments: PendingAttachment[] } | null>;
   setSelectedAssistant: (name: string) => void;
   setDraftUserContent: (text: string) => void;
   startEditingAssistant: (messageId: string) => void;
@@ -23,6 +30,7 @@ export interface ConversationContextProps extends EnhancedConversationState {
   isInitialized: boolean;
   isCancelling: boolean;
   isUndoing: boolean;
+  isPruning: boolean;
   streamingError?: string;
   streamingMode: StreamingMode;
   activeStreamingUser?: { userId: string; userName: string };
@@ -57,6 +65,14 @@ export interface ProviderProps {
    * swapping only this object, never the terminal owner or the SSE/transport layers.
    */
   composerTerminalPolicy?: ComposerTerminalPolicy;
+  /**
+   * One-shot draft seed for a conversation this provider mounts into (e.g. a Fork
+   * navigating here). Applied once during initialization; the page layer clears its
+   * copy so a later remount of the same conversation does not re-apply it.
+   */
+  initialDraft?: { content: string; attachments: PendingAttachment[] } | null;
+  /** Called once after initialDraft has been applied, so the page can clear its copy. */
+  onInitialDraftConsumed?: () => void;
   children: React.ReactNode;
 }
 
@@ -94,9 +110,9 @@ export interface SendStreamState {
 }
 
 export interface ActionType {
-  type: 'SET_MESSAGES' | 'ADD_MESSAGE' | 'UPDATE_MESSAGE' | 'REMOVE_LAST_TURN' | 'SET_STREAMING' | 'SET_ASSISTANT' | 'SET_DRAFT' | 'SET_ATTACHMENTS' | 'SET_EDITING' | 'SET_EDIT_ERROR' | 'SET_EDIT_LOADING' | 'APPEND_TOKEN' | 'FINALIZE_STREAMING_MESSAGE' | 'SET_ASSISTANTS' | 'SET_CONVERSATION_STARTERS' | 'SET_INITIALIZED' | 'SET_JUST_COMPLETED_STREAMING' | 'SET_CANCELLING' | 'SET_USER_PROFILES' | 'SET_STREAMING_ERROR' | 'SET_NOTEBOOK_TEMPLATE' |
+  type: 'SET_MESSAGES' | 'ADD_MESSAGE' | 'UPDATE_MESSAGE' | 'REMOVE_LAST_TURN' | 'REMOVE_MESSAGES_FROM' | 'SET_STREAMING' | 'SET_ASSISTANT' | 'SET_DRAFT' | 'SET_ATTACHMENTS' | 'SET_EDITING' | 'SET_EDIT_ERROR' | 'SET_EDIT_LOADING' | 'APPEND_TOKEN' | 'FINALIZE_STREAMING_MESSAGE' | 'SET_ASSISTANTS' | 'SET_CONVERSATION_STARTERS' | 'SET_INITIALIZED' | 'SET_JUST_COMPLETED_STREAMING' | 'SET_CANCELLING' | 'SET_USER_PROFILES' | 'SET_STREAMING_ERROR' | 'SET_NOTEBOOK_TEMPLATE' |
   'START_STREAMING_TURN' | 'SET_TOOL_CALLS' | 'ENSURE_TOOL_CALL' | 'ADD_TOOL_RESULT' | 'ADD_FINAL_RESPONSE' | 'COMPLETE_STREAMING_TURN' | 'UPDATE_STREAMING_PROGRESS' | 'ADD_TOOL_ERROR' | 'SET_ACTIVE_TOOL_ACTIVITY' | 'ADD_ATTACHMENT' | 'REMOVE_ATTACHMENT' | 'CLEAR_ATTACHMENTS' | 'CONVERT_STREAMING_IDS' | 'CLEAR_STREAMING_CELL' | 'SET_PENDING_CELL_CLEAR' |
-  'SET_STREAMING_MODE' | 'SET_UNDOING' | 'SET_CONTEXT_STATUS' | 'MERGE_CONTEXT_STATUS_AFTER_COMPACT';
+  'SET_STREAMING_MODE' | 'SET_UNDOING' | 'SET_PRUNING' | 'SET_CONTEXT_STATUS' | 'MERGE_CONTEXT_STATUS_AFTER_COMPACT';
   payload?: any;
 }
 
@@ -113,6 +129,7 @@ export interface ExtendedConversationState extends EnhancedConversationState {
   _justCompletedStreaming?: boolean;
   _isCancelling?: boolean;
   _isUndoing?: boolean;
+  _isPruning?: boolean;
   pendingAttachments?: PendingAttachment[];
   userProfiles?: Record<string, UserInfo>;
   notebookTemplate?: NotebookTemplateDto;

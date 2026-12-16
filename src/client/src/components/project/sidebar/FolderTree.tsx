@@ -1266,7 +1266,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                     )}
                     {isSharedRoot && (
                         <span
-                            className={`ml-2 flex-shrink-0 rounded border px-1.5 py-0.5 text-[10px] ${SHARED_DISPLAY_STATE_CLASSES[deriveSharedDisplayState((folder.sharedStatus as 'Active' | 'Error' | 'Removed') ?? 'Active', 'Linked')]}`}
+                            className={`ml-2 inline-flex flex-shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${SHARED_DISPLAY_STATE_CLASSES[deriveSharedDisplayState((folder.sharedStatus as 'Active' | 'Error' | 'Removed') ?? 'Active', 'Linked')]}`}
                             data-testid={`shared-badge-${folder.sharedFolderId}`}
                         >
                             {SHARED_DISPLAY_STATE_LABELS[deriveSharedDisplayState((folder.sharedStatus as 'Active' | 'Error' | 'Removed') ?? 'Active', 'Linked')]}

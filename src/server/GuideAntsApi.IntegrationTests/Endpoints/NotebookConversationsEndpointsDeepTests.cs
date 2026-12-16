@@ -375,4 +375,91 @@ public sealed class NotebookConversationsEndpointsDeepTests : BaseEndpointTest
         convDto.Messages.Select(m => m.Content).Should().Contain("Done.");
     }
 
+    [TestMethod]
+    public async Task CreateConversation_WithForkBeforeMessageId_CopiesOnlyEarlierTurns()
+    {
+        var created = await CreateProjectNotebookConversationAsync();
+        await SeedTurnWithMessagesAsync(created.ConversationId, "Do the thing", "Done.");
+
+        // A second turn after the fork point.
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.ConversationTurns.Add(new ConversationTurn
+            {
+                NotebookConversationId = created.ConversationId,
+                TurnIndex = 2,
+                AssistantName = "assistant",
+                Instructions = "Second turn",
+                Created = DateTime.UtcNow,
+                LastUpdated = DateTime.UtcNow,
+                Status = "completed"
+            });
+            db.NotebookConversationMessages.AddRange(
+                new NotebookConversationMessage
+                {
+                    NotebookConversationId = created.ConversationId,
+                    TurnIndex = 2,
+                    MessageSequence = 1,
+                    Role = DataModelChatRole.User,
+                    Content = "Second turn",
+                    Created = DateTime.UtcNow
+                },
+                new NotebookConversationMessage
+                {
+                    NotebookConversationId = created.ConversationId,
+                    TurnIndex = 2,
+                    MessageSequence = 2,
+                    Role = DataModelChatRole.Assistant,
+                    Content = "Second reply.",
+                    Created = DateTime.UtcNow
+                });
+            await db.SaveChangesAsync();
+        }
+
+        // Fork point: the first turn's user message. The fork must contain only turn 1.
+        Guid forkPointMessageId;
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            forkPointMessageId = await db.NotebookConversationMessages
+                .Where(m => m.NotebookConversationId == created.ConversationId
+                    && m.TurnIndex == 1 && m.Role == DataModelChatRole.User)
+                .Select(m => m.Id)
+                .FirstAsync();
+        }
+
+        var forkResp = await Client.PostAsJsonAsync(
+            $"/api/projects/{created.ProjectId}/notebooks/{created.NotebookId}/conversations",
+            new { title = "Deep Test (Fork)", sourceConversationId = created.ConversationId, forkBeforeMessageId = forkPointMessageId });
+
+        forkResp.EnsureSuccessStatusCode();
+        var fork = await forkResp.Content.ReadFromJsonAsync<NotebookConversationListDto>();
+        fork!.Id.Should().NotBe(created.ConversationId);
+        fork.Title.Should().Be("Deep Test (Fork)");
+
+        var getResp = await Client.GetAsync(
+            $"/api/projects/{created.ProjectId}/notebooks/{created.NotebookId}/conversations/{fork.Id}");
+        getResp.EnsureSuccessStatusCode();
+        var forkDto = await getResp.Content.ReadFromJsonAsync<NotebookConversationWithMessagesDto>();
+        forkDto!.Messages.Should().NotBeNullOrEmpty();
+        forkDto.Messages.Select(m => m.Content).Should().Contain("Do the thing");
+        forkDto.Messages.Select(m => m.Content).Should().Contain("Done.");
+        forkDto.Messages.Select(m => m.Content).Should().NotContain("Second turn");
+        forkDto.Messages.Select(m => m.Content).Should().NotContain("Second reply.");
+    }
+
+    [TestMethod]
+    public async Task CreateConversation_WithUnknownForkBeforeMessageId_ReturnsNotFound()
+    {
+        var created = await CreateProjectNotebookConversationAsync();
+        await SeedTurnWithMessagesAsync(created.ConversationId, "Do the thing", "Done.");
+
+        var forkResp = await Client.PostAsJsonAsync(
+            $"/api/projects/{created.ProjectId}/notebooks/{created.NotebookId}/conversations",
+            new { title = "Deep Test (Fork)", sourceConversationId = created.ConversationId, forkBeforeMessageId = Guid.NewGuid() });
+
+        forkResp.StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+    }
+
 }

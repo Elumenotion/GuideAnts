@@ -96,8 +96,15 @@ public static class NotebookConversationsEndpoints
         // Create
         group.MapPost("/", async ([FromServices] IConversationService svc, Guid notebookId, [FromBody] CreateConversationRequest req) =>
         {
-            var dto = await svc.CreateConversationAsync(notebookId, req.Title, req.SourceConversationId);
-            return Results.Ok(dto);
+            try
+            {
+                var dto = await svc.CreateConversationAsync(notebookId, req.Title, req.SourceConversationId, req.ForkBeforeMessageId);
+                return Results.Ok(dto);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound(new { error = "Source conversation or fork point not found" });
+            }
         })
         .RequireAuthorization("RequireContributor")
         .Produces<NotebookConversationListDto>(StatusCodes.Status200OK)
@@ -481,7 +488,11 @@ public static class NotebookConversationsEndpoints
     /// Creates a conversation. When <see cref="SourceConversationId"/> is set, the new
     /// conversation is a full copy of that conversation (messages + turn rows cloned).
     /// </summary>
-    public record CreateConversationRequest(string Title, Guid? SourceConversationId = null);
+    /// When <see cref="ForkBeforeMessageId"/> is set (requires
+    /// <see cref="SourceConversationId"/>), the copy is truncated at the message's turn:
+    /// only turns strictly before the fork-point message are cloned (same cut point as the
+    /// Prune delete path).
+    public record CreateConversationRequest(string Title, Guid? SourceConversationId = null, Guid? ForkBeforeMessageId = null);
     public record RenameConversationRequest(string Title);
     public record EditMessageRequest(string Content);
 

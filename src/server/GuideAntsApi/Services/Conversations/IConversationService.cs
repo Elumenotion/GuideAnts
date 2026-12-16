@@ -12,6 +12,14 @@ public interface IConversationService
 
     /// <summary>Creates a conversation, optionally as a full copy of <paramref name="sourceConversationId"/>.</summary>
     Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId = null);
+
+    /// <summary>
+    /// Clone path with an optional fork cut point: when <paramref name="forkBeforeMessageId"/>
+    /// is set (requires <paramref name="sourceConversationId"/>), only turns strictly before
+    /// that message's TurnIndex are cloned. Throws KeyNotFoundException for an unknown source
+    /// conversation or fork-point message.
+    /// </summary>
+    Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId, Guid? forkBeforeMessageId);
     Task RenameConversationAsync(Guid conversationId, string title);
     Task DeleteConversationAsync(Guid conversationId);
     

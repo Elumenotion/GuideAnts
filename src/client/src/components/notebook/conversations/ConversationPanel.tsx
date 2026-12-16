@@ -12,6 +12,10 @@ interface ConversationPanelProps {
   onNewConversation?: (conversationId: string) => void;
   isRuntimeLoading?: boolean;
   isChatModelMissing?: boolean;
+  /** Existing conversation title; defaults the Fork dialog name to "[title] (Fork)". */
+  conversationTitle?: string;
+  /** Fork handler owned by the page layer (creates the truncated copy, navigates). */
+  onFork?: (messageId: string, name: string) => Promise<boolean> | boolean;
 }
 
 /**
@@ -23,23 +27,27 @@ export const ConversationPanel: React.FC<ConversationPanelProps> = ({
   canEdit = false,
   onNewConversation,
   isRuntimeLoading = false,
-  isChatModelMissing = false
+  isChatModelMissing = false,
+  conversationTitle,
+  onFork
 }) => {
   return (
     <div className="flex flex-col h-full min-h-0 w-full overflow-hidden relative">
-      <ConversationPanelContent canEdit={canEdit} onNewConversation={onNewConversation} isRuntimeLoading={isRuntimeLoading} isChatModelMissing={isChatModelMissing} />
+      <ConversationPanelContent canEdit={canEdit} onNewConversation={onNewConversation} isRuntimeLoading={isRuntimeLoading} isChatModelMissing={isChatModelMissing} conversationTitle={conversationTitle} onFork={onFork} />
     </div>
   );
 };
 
-const ConversationPanelContent: React.FC<{ canEdit: boolean; onNewConversation?: (conversationId: string) => void; isRuntimeLoading?: boolean; isChatModelMissing?: boolean }> = ({ canEdit, onNewConversation, isRuntimeLoading, isChatModelMissing }) => {
+const ConversationPanelContent: React.FC<{ canEdit: boolean; onNewConversation?: (conversationId: string) => void; isRuntimeLoading?: boolean; isChatModelMissing?: boolean; conversationTitle?: string; onFork?: (messageId: string, name: string) => Promise<boolean> | boolean }> = ({ canEdit, onNewConversation, isRuntimeLoading, isChatModelMissing, conversationTitle, onFork }) => {
   const { 
     messages, 
     isStreaming, 
     isUndoing,
+    isPruning,
     streamingMode,
     sendMessage, 
     undoLastTurn,
+    pruneFromMessage,
     draftUserContent,
     setDraftUserContent,
     editingAssistantId,
@@ -61,6 +69,9 @@ const ConversationPanelContent: React.FC<{ canEdit: boolean; onNewConversation?:
   // Undo and assistant/new-conversation controls do not need a chat model or a ready runtime;
   // they are only blocked by lack of edit permission or an undo already in flight.
   const conversationBusy = !canEdit || !!isUndoing;
+  // Prune/Fork on user cells are disabled while the conversation is busy (streaming, an
+  // undo or prune in flight, locked, or no edit permission) - the composer is hidden then.
+  const cellActionsDisabled = !canEdit || isStreaming || !!isUndoing || !!isPruning;
 
   return (
     <div className="flex flex-col h-full min-h-0 w-full overflow-hidden">
@@ -99,6 +110,10 @@ const ConversationPanelContent: React.FC<{ canEdit: boolean; onNewConversation?:
         onAssistantSelect={!sendBlocked ? setSelectedAssistant : () => {}}
         onUndo={!conversationBusy ? undoLastTurn : () => {}}
         canUndo={!conversationBusy}
+        onPrune={canEdit ? (messageId) => { void pruneFromMessage(messageId); } : undefined}
+        onFork={onFork ? (messageId, name) => { void onFork(messageId, name); } : undefined}
+        conversationTitle={conversationTitle}
+        cellActionsDisabled={cellActionsDisabled}
         editError={editError}
         isEditLoading={isEditLoading}
         turnBasedMode={true}

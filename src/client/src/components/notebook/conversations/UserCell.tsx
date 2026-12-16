@@ -1,7 +1,7 @@
 import ChatMarkdownViewer from './ChatMarkdownViewer';
 import UserAvatar from '../../common/UserAvatar';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
-import { FaUndoAlt, FaExpandAlt } from 'react-icons/fa';
+import { FaUndoAlt, FaExpandAlt, FaCut, FaCodeBranch } from 'react-icons/fa';
 import { useState } from 'react';
 import { AttachedFile } from '../../../types/conversation';
 
@@ -9,6 +9,14 @@ interface UserCellProps {
   content: string;
   isLast: boolean;
   onUndo?: () => void;
+  /** Removes this message's turn and everything after it (confirmation-gated). */
+  onPrune?: () => void;
+  /** Creates a truncated fork of the conversation (confirmation-gated, user-named). */
+  onFork?: (name: string) => void;
+  /** Existing conversation title; default fork name is "[title] (Fork)". */
+  conversationTitle?: string;
+  /** Disable Prune/Fork (streaming / locked / busy). */
+  actionsDisabled?: boolean;
   userId?: string;
   userName?: string;
   userEmail?: string;
@@ -28,6 +36,10 @@ export default function UserCell({
   content,
   isLast,
   onUndo,
+  onPrune,
+  onFork,
+  conversationTitle,
+  actionsDisabled = false,
   userId,
   userName,
   userEmail,
@@ -39,6 +51,9 @@ export default function UserCell({
 }: UserCellProps) {
   const [isFull, setIsFull] = useState(false);
   const [showUndoConfirm, setShowUndoConfirm] = useState(false);
+  const [showPruneConfirm, setShowPruneConfirm] = useState(false);
+  const [showForkConfirm, setShowForkConfirm] = useState(false);
+  const [forkName, setForkName] = useState('');
 
   const handleUndoClick = () => {
     setShowUndoConfirm(true);
@@ -53,6 +68,25 @@ export default function UserCell({
 
   const handleUndoCancel = () => {
     setShowUndoConfirm(false);
+  };
+
+  const handlePruneConfirm = () => {
+    setShowPruneConfirm(false);
+    if (onPrune) {
+      onPrune();
+    }
+  };
+
+  const openForkConfirm = () => {
+    setForkName(conversationTitle ? `${conversationTitle} (Fork)` : '(Fork)');
+    setShowForkConfirm(true);
+  };
+
+  const handleForkConfirm = () => {
+    const name = forkName.trim();
+    if (!name || !onFork) return;
+    setShowForkConfirm(false);
+    onFork(name);
   };
 
   if (isFull) {
@@ -146,30 +180,61 @@ export default function UserCell({
           </div>
         )}
 
-        {/* Action buttons container - only if last message */}
-        {isLast && (
-          <div className="absolute top-2 right-2 flex flex-col items-center space-y-1">
+        {/* Action buttons - horizontal row matching AssistantCell's layout.
+            Exclusive modes are owned by the caller (CellList passes onUndo only on the
+            last turn, onPrune/onFork only elsewhere). Full screen and Undo keep their
+            original isLast gating - this change does not touch their behavior. */}
+        <div className="absolute top-1 right-3 flex flex-row items-center space-x-2">
+          {onPrune && (
             <button
-              onClick={() => setIsFull(true)}
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setShowPruneConfirm(true); }}
+              className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-700 disabled:opacity-50"
+              aria-label="Prune from here"
+              title="Prune from here"
+              disabled={actionsDisabled}
+            >
+              <FaCut className="w-4 h-4" />
+            </button>
+          )}
+
+          {onFork && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); openForkConfirm(); }}
+              className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-700 disabled:opacity-50"
+              aria-label="Fork conversation"
+              title="Fork conversation"
+              disabled={actionsDisabled}
+            >
+              <FaCodeBranch className="w-4 h-4" />
+            </button>
+          )}
+
+          {isLast && onUndo && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); handleUndoClick(); }}
+              className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-700"
+              aria-label="Undo last turn"
+              title="Undo last turn"
+            >
+              <FaUndoAlt className="w-4 h-4" />
+            </button>
+          )}
+
+          {isLast && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setIsFull(true); }}
               className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-700"
               aria-label="Full screen"
               title="Full screen"
             >
               <FaExpandAlt className="w-4 h-4" />
             </button>
-
-            {onUndo && (
-              <button
-                onClick={handleUndoClick}
-                className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-700"
-                aria-label="Undo last turn"
-                title="Undo last turn"
-              >
-                <FaUndoAlt className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Undo confirmation dialog */}
@@ -182,6 +247,46 @@ export default function UserCell({
         confirmText="Undo"
         cancelText="Cancel"
         confirmButtonClass="bg-red-600 hover:bg-red-700 text-white"
+      />
+
+      {/* Prune confirmation dialog */}
+      <ConfirmationDialog
+        isOpen={showPruneConfirm}
+        onClose={() => setShowPruneConfirm(false)}
+        onConfirm={handlePruneConfirm}
+        title="Prune from Here"
+        message="Warning! this cannot be undone. This will remove this message and everything after it. The message will be moved to the draft so you can edit and resubmit it."
+        confirmText="Prune"
+        cancelText="Cancel"
+        confirmButtonClass="bg-red-600 hover:bg-red-700 text-white"
+      />
+
+      {/* Fork confirmation dialog (name input) */}
+      <ConfirmationDialog
+        isOpen={showForkConfirm}
+        onClose={() => setShowForkConfirm(false)}
+        onConfirm={handleForkConfirm}
+        title="Fork Conversation"
+        message="This creates a copy of the conversation up to this message. The message will be moved to the draft in the new conversation."
+        confirmText="Fork"
+        cancelText="Cancel"
+        confirmButtonClass="bg-blue-600 hover:bg-blue-700 text-white"
+        confirmDisabled={forkName.trim().length === 0}
+        body={
+          <div className="mt-3 text-left">
+            <label htmlFor="fork-conversation-name" className="block text-sm font-medium text-gray-700 mb-1">
+              New conversation name
+            </label>
+            <input
+              id="fork-conversation-name"
+              type="text"
+              value={forkName}
+              onChange={(e) => setForkName(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              autoFocus
+            />
+          </div>
+        }
       />
     </>
   );

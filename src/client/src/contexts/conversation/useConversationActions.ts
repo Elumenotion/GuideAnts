@@ -1257,6 +1257,84 @@ export function useConversationActions(
     }
   }, [projectId, notebookId, assistantByName]);
 
+  // Prune from an arbitrary user message: the target turn and everything after it are
+  // removed (server: DELETE /messages/{messageId}, same cut point as undo), and the
+  // pruned user message's content + attachments are restored into the draft - the same
+  // draft-restore terminal as undoLastTurn (owner rule at the top of this file).
+  const pruneFromMessage = useCallback(async (messageId: string): Promise<{ content: string; attachments: PendingAttachment[] } | null> => {
+    if (state._isUndoing || state._isPruning || state.isStreaming || state._isCancelling || pendingStopRef.current) {
+      return null;
+    }
+
+    const target = state.messages.find((m) => m.id === messageId && (m.role || '').toLowerCase() === 'user');
+    if (!target) {
+      console.warn('Prune target user message not found', messageId);
+      return null;
+    }
+
+    // Same pre-flight finalization as undo: close any in-flight streaming state before
+    // flagging the prune, so the flags cannot clobber each other.
+    dispatch({ type: 'FINALIZE_STREAMING_MESSAGE', payload: {} });
+    dispatch({ type: 'CONVERT_STREAMING_IDS' });
+    dispatch({ type: 'COMPLETE_STREAMING_TURN' });
+
+    dispatch({ type: 'SET_PRUNING', payload: true });
+
+    const originalMessages = [...state.messages];
+    const previousDraft = state.draftUserContent || '';
+    const previousAttachments = [...(state.pendingAttachments ?? [])];
+
+    const prunedContent = (target.content ?? '').toString();
+    const prunedAttachments = (target.attachments ?? [])
+      .map(attachmentDtoToPendingAttachment)
+      .filter((attachment): attachment is PendingAttachment => attachment !== null);
+
+    dispatch({ type: 'REMOVE_MESSAGES_FROM', payload: { messageId } });
+    dispatch({ type: 'SET_DRAFT', payload: prunedContent });
+    dispatch({ type: 'SET_ATTACHMENTS', payload: prunedAttachments });
+
+    try {
+      await api.projects.notebooks.conversations.undoMessage(projectId, notebookId, conversationId, messageId);
+      return { content: prunedContent, attachments: prunedAttachments };
+    } catch (err: any) {
+      console.error('Prune failed', err);
+      dispatch({ type: 'SET_MESSAGES', payload: originalMessages });
+      dispatch({ type: 'SET_DRAFT', payload: previousDraft });
+      dispatch({ type: 'SET_ATTACHMENTS', payload: previousAttachments });
+      try {
+        const serverConversation = await api.projects.notebooks.conversations.get(
+          projectId,
+          notebookId,
+          conversationId,
+        );
+        if ((serverConversation?.activeTurn
+          && ['streaming', 'pending_client_tool'].includes((serverConversation.activeTurn.status ?? '').toLowerCase()))
+          || serverConversation?.lock
+          || serverConversation?.streamingPreview) {
+          await refreshConversation({ force: true });
+        } else {
+          dispatch({ type: 'SET_STREAMING', payload: false });
+          dispatch({ type: 'SET_STREAMING_MODE', payload: { mode: 'at-rest' } });
+        }
+      } catch (reconcileError) {
+        // Do not unlock after a failed prune when the server state cannot be confirmed.
+        dispatch({ type: 'SET_STREAMING', payload: true });
+        dispatch({ type: 'SET_STREAMING_MODE', payload: { mode: 'observing' } });
+        console.warn('Failed to reconcile conversation after prune failure:', reconcileError);
+      }
+      showToast({
+        type: 'error',
+        title: 'Prune Failed',
+        message: err?.status === 409
+          ? 'The conversation is busy right now. Wait for the current response to finish and try again.'
+          : 'Could not prune the conversation. Please try again.'
+      });
+      return null;
+    } finally {
+      dispatch({ type: 'SET_PRUNING', payload: false });
+    }
+  }, [projectId, notebookId, conversationId, state.messages, state._isUndoing, state._isPruning, state.isStreaming, state._isCancelling, state.draftUserContent, state.pendingAttachments, refreshConversation, showToast]);
+
   const setDraftUserContent = useCallback((text: string) => dispatch({ type: 'SET_DRAFT', payload: text }), []);
 
   const addPendingAttachment = useCallback((att: PendingAttachment) => {
@@ -1278,6 +1356,7 @@ export function useConversationActions(
     clearPendingStop,
     cancelStream,
     undoLastTurn,
+    pruneFromMessage,
     setSelectedAssistant,
     setDraftUserContent,
     addPendingAttachment,

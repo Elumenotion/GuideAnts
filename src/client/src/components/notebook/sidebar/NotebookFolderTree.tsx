@@ -1401,7 +1401,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
           {mountEntry && <HostMountStateBadge state={mountEntry.displayState} className="ml-2 flex-shrink-0" />}
           {isSharedRootNode && sharedRootEntry && (
             <span
-              className={`ml-2 flex-shrink-0 rounded border px-1.5 py-0.5 text-[10px] ${SHARED_DISPLAY_STATE_CLASSES[sharedRootEntry.displayState]}`}
+              className={`ml-2 inline-flex flex-shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${SHARED_DISPLAY_STATE_CLASSES[sharedRootEntry.displayState]}`}
               data-testid={`shared-badge-${sharedRootEntry.folderId}`}
               title={sharedRootEntry.errorMessage ?? undefined}
             >

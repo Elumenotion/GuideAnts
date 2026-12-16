@@ -50,6 +50,23 @@ export function reducer(state: ExtendedConversationState, action: ActionType): E
       return { ...state, messages: msgs, _renderCounter: (state._renderCounter || 0) + 1 };
     }
 
+    // Prune: remove the target message's turn and everything after it, mirroring the
+    // server's cut point (ConversationUndoService deletes TurnIndex >= target). The
+    // target user message itself leaves the transcript; its content is restored into
+    // the draft by the caller (same terminal rules as REMOVE_LAST_TURN / undo).
+    case 'REMOVE_MESSAGES_FROM': {
+      const target = state.messages.find((m) => m.id === action.payload.messageId);
+      if (!target || typeof target.turnIndex !== 'number') {
+        return state;
+      }
+      const targetTurnIndex = target.turnIndex;
+      return {
+        ...state,
+        messages: state.messages.filter((m) => typeof m.turnIndex !== 'number' || m.turnIndex < targetTurnIndex),
+        _renderCounter: (state._renderCounter || 0) + 1,
+      };
+    }
+
     case 'SET_STREAMING':
       return { ...state, isStreaming: action.payload };
 
@@ -120,6 +137,9 @@ export function reducer(state: ExtendedConversationState, action: ActionType): E
 
     case 'SET_UNDOING':
       return { ...state, _isUndoing: action.payload };
+
+    case 'SET_PRUNING':
+      return { ...state, _isPruning: action.payload };
 
     case 'SET_USER_PROFILES':
       return { ...state, userProfiles: { ...(state.userProfiles || {}), ...action.payload } };

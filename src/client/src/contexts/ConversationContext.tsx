@@ -43,7 +43,7 @@ function assistantsEqual(
   return true;
 }
 
-export function ConversationProvider({ projectId, notebookId, conversationId, guideId, assistants: notebookAssistants, notebookTemplate: initialTemplate, onPreviewFile, onPreviewFileByPath, composerTerminalPolicy, children }: ProviderProps) {
+export function ConversationProvider({ projectId, notebookId, conversationId, guideId, assistants: notebookAssistants, notebookTemplate: initialTemplate, onPreviewFile, onPreviewFileByPath, composerTerminalPolicy, initialDraft, onInitialDraftConsumed, children }: ProviderProps) {
   const [state, dispatch] = useReducer(reducer, {
     ...initialState,
     assistants: notebookAssistants || [],
@@ -54,6 +54,7 @@ export function ConversationProvider({ projectId, notebookId, conversationId, gu
     _isInitialized: false,
     _isCancelling: false,
     _isUndoing: false,
+    _isPruning: false,
     pendingAttachments: [],
     userProfiles: {},
   });
@@ -207,6 +208,20 @@ export function ConversationProvider({ projectId, notebookId, conversationId, gu
       dispatch({ type: 'SET_MESSAGES', payload: [] });
     }
   }, [projectId, notebookId, conversationId, state.assistants]);
+
+  // --- One-shot initial draft (Fork handoff) ---
+  // The provider is keyed by conversationId, so this effect runs once per mounted
+  // conversation. The page layer clears its copy of the seed after navigating, so a
+  // later remount of the same conversation never re-applies it.
+  const initialDraftAppliedRef = React.useRef(false);
+  useEffect(() => {
+    if (initialDraftAppliedRef.current) return;
+    if (!initialDraft) return;
+    initialDraftAppliedRef.current = true;
+    dispatch({ type: 'SET_DRAFT', payload: initialDraft.content ?? '' });
+    dispatch({ type: 'SET_ATTACHMENTS', payload: initialDraft.attachments ?? [] });
+    onInitialDraftConsumed?.();
+  }, [initialDraft, onInitialDraftConsumed]);
 
   // --- Initialization effect ---
   useEffect(() => {
@@ -461,6 +476,7 @@ export function ConversationProvider({ projectId, notebookId, conversationId, gu
     sendMessage: actions.sendMessage,
     editAssistantMessage: actions.editAssistantMessage,
     undoLastTurn: actions.undoLastTurn,
+    pruneFromMessage: actions.pruneFromMessage,
     setSelectedAssistant: actions.setSelectedAssistant,
     setDraftUserContent: actions.setDraftUserContent,
     startEditingAssistant: actions.startEditingAssistant,
@@ -475,6 +491,7 @@ export function ConversationProvider({ projectId, notebookId, conversationId, gu
     isInitialized: state._isInitialized ?? false,
     isCancelling: state._isCancelling ?? false,
     isUndoing: state._isUndoing ?? false,
+    isPruning: state._isPruning ?? false,
     streamingError: state.streamingError,
     streamingMode: state.streamingMode ?? 'at-rest',
     activeStreamingUser: state.activeStreamingUser,

@@ -22,7 +22,14 @@ public class ConversationCommandService : IConversationCommandService
     public Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title)
         => CreateConversationAsync(notebookId, title, null);
 
-    public async Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId)
+    public Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId) =>
+        CreateConversationAsync(notebookId, title, sourceConversationId, null);
+
+    public async Task<NotebookConversationListDto> CreateConversationAsync(
+        Guid notebookId,
+        string title,
+        Guid? sourceConversationId,
+        Guid? forkBeforeMessageId)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -45,6 +52,27 @@ public class ConversationCommandService : IConversationCommandService
             if (!sourceExists)
                 throw new KeyNotFoundException($"Source conversation {sourceConversationId} not found in notebook {notebookId}");
 
+            // Fork cut point: resolve the fork-point message and keep only turns strictly
+            // before it. This is the same cut point the Prune delete path uses
+            // (ConversationUndoService deletes TurnIndex >= target), so a fork contains
+            // exactly what pruning the source at that message would leave behind.
+            int? forkBeforeTurnIndex = null;
+            if (forkBeforeMessageId.HasValue)
+            {
+                if (!sourceConversationId.HasValue)
+                {
+                    throw new KeyNotFoundException("ForkBeforeMessageId requires SourceConversationId");
+                }
+                forkBeforeTurnIndex = await db.NotebookConversationMessages
+                    .Where(m => m.Id == forkBeforeMessageId.Value && m.NotebookConversationId == sourceId)
+                    .Select(m => (int?)m.TurnIndex)
+                    .FirstOrDefaultAsync();
+                if (forkBeforeTurnIndex == null)
+                {
+                    throw new KeyNotFoundException($"Fork point message {forkBeforeMessageId} not found in conversation {sourceId}");
+                }
+            }
+
             // Read ONLY the columns the clone needs, as three flat projections.
             //
             // This replaces an entity-graph load (Messages + TurnsWithIncludes).
@@ -60,6 +88,7 @@ public class ConversationCommandService : IConversationCommandService
             var sourceMessages = await db.NotebookConversationMessages
                 .AsNoTracking()
                 .Where(m => m.NotebookConversationId == sourceId)
+                .Where(m => forkBeforeTurnIndex == null || m.TurnIndex < forkBeforeTurnIndex.Value)
                 .OrderBy(m => m.TurnIndex)
                 .ThenBy(m => m.MessageSequence)
                 .Select(m => new
@@ -189,6 +218,7 @@ public class ConversationCommandService : IConversationCommandService
             var sourceTurns = await db.ConversationTurns
                 .AsNoTracking()
                 .Where(t => t.NotebookConversationId == sourceId)
+                .Where(t => forkBeforeTurnIndex == null || t.TurnIndex < forkBeforeTurnIndex.Value)
                 .OrderBy(t => t.TurnIndex)
                 .Select(t => new
                 {

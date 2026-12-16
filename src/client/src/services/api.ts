@@ -1175,10 +1175,10 @@ export const api = {
                     callApi<import('../types/notebook').NotebookConversationDto[]>(`/projects/${projectId}/notebooks/${notebookId}/conversations`),
                 get: (projectId: string, notebookId: string, convoId: string) =>
                     callApi<import('../types/notebook').NotebookConversationWithMessagesDto>(`/projects/${projectId}/notebooks/${notebookId}/conversations/${convoId}`),
-                create: (projectId: string, notebookId: string, title: string, sourceConversationId?: string) =>
+                create: (projectId: string, notebookId: string, title: string, sourceConversationId?: string, forkBeforeMessageId?: string) =>
                     callApi<import('../types/notebook').NotebookConversationDto>(`/projects/${projectId}/notebooks/${notebookId}/conversations`, {
                         method: 'POST',
-                        body: JSON.stringify(sourceConversationId ? { title, sourceConversationId } : { title }),
+                        body: JSON.stringify({ title, sourceConversationId, forkBeforeMessageId }),
                     }),
                 rename: (projectId: string, notebookId: string, convoId: string, title: string) =>
                     callApi<void>(`/projects/${projectId}/notebooks/${notebookId}/conversations/${convoId}`, {
@@ -1509,6 +1509,14 @@ export const api = {
                 undoLast: (projectId: string, notebookId: string, convoId: string) =>
                     callApi<void>(
                         `/projects/${projectId}/notebooks/${notebookId}/conversations/${convoId}/messages/last`,
+                        {
+                            method: 'DELETE',
+                        }
+                    ),
+
+                undoMessage: (projectId: string, notebookId: string, convoId: string, messageId: string) =>
+                    callApi<void>(
+                        `/projects/${projectId}/notebooks/${notebookId}/conversations/${convoId}/messages/${messageId}`,
                         {
                             method: 'DELETE',
                         }
