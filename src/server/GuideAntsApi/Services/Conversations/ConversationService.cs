@@ -115,6 +115,9 @@ public class ConversationService : IConversationService
     public Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId) =>
         _commandService.CreateConversationAsync(notebookId, title, sourceConversationId);
 
+    public Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId, Guid? forkBeforeMessageId) =>
+        _commandService.CreateConversationAsync(notebookId, title, sourceConversationId, forkBeforeMessageId);
+
     public Task RenameConversationAsync(Guid conversationId, string title) =>
         _commandService.RenameConversationAsync(conversationId, title);
 
@@ -123,6 +126,9 @@ public class ConversationService : IConversationService
 
     public Task<PagedUserConversationsDto> GetUserConversationsAsync(UserConversationsQuery query) =>
         _queryService.GetUserConversationsAsync(query);
+
+    public Task<IReadOnlyList<ConversationSearchResultDto>> SearchConversationsAsync(ConversationSearchQuery query) =>
+        _queryService.SearchConversationsAsync(query);
 
     public async IAsyncEnumerable<StreamingEvent> SendMessageStreamToConversationAsync(
         Guid conversationId,

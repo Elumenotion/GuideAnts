@@ -2664,4 +2664,311 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         byNotebook.Should().NotBeNull();
         byNotebook!.Items.Should().HaveCount(2);
     }
+
+    // ----- SearchConversationsAsync (scoped full-text search, weight, ordering) -----
+    /// <summary>
+    /// SQL Server only: waits until the conversation-search full-text catalog is idle and has
+    /// indexed every row of NotebookConversationMessages, mirroring the wait in
+    /// HybridSearchBehaviorTests. Postgres computes the tsvector column as each row is written.
+    /// </summary>
+    private static async Task WaitForConversationSearchIndexAsync()
+    {
+        if (SharedFactory == null)
+        {
+            return;
+        }
+
+        using var scope = SharedFactory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        if (!db.Database.IsSqlServer())
+        {
+            return;
+        }
+
+        const string Status = """
+            SELECT ISNULL(CAST(FULLTEXTCATALOGPROPERTY('ConversationSearch_Catalog', 'PopulateStatus') AS int), -1),
+                   ISNULL(CAST(OBJECTPROPERTYEX(OBJECT_ID('NotebookConversationMessages'), 'TableFulltextPendingChanges') AS int), -1),
+                   ISNULL(CAST(OBJECTPROPERTYEX(OBJECT_ID('NotebookConversationMessages'), 'TableFulltextItemCount') AS int), -1),
+                   (SELECT COUNT(*) FROM NotebookConversationMessages)
+            """;
+
+        var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync();
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+        while (true)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = Status;
+            await using var reader = await command.ExecuteReaderAsync();
+            await reader.ReadAsync();
+            var (status, pending, indexed, rows) = (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3));
+            if (status == 0 && pending == 0 && indexed == rows)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail($"Conversation search full-text population did not finish (status {status}, pending {pending}, indexed {indexed}/{rows}).");
+            }
+
+            await Task.Delay(250);
+        }
+    }
+
+
+    [TestMethod]
+    public async Task SearchConversations_global_finds_message_matches_and_orders_by_activity_then_weight()
+    {
+        var currentUserId = Guid.NewGuid();
+        SetupAuthentication(userId: currentUserId, email: "searcher@example.com", name: "Searcher User");
+
+        Guid GetConvId(string title)
+        {
+            using var s = SharedFactory!.Services.CreateScope();
+            var d = s.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            return d.NotebookConversations.AsNoTracking().Single(c => c.Title == title).Id;
+        }
+
+        Guid convAId() => GetConvId("Alpha plan");
+        Guid convBId() => GetConvId("Beta ideas");
+        Guid convCId() => GetConvId("Gamma synth");
+        Guid convDId() => GetConvId("Ziggy titled conversation");
+        Guid convEId() => GetConvId("Ziggy deleted");
+
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await EnsureUserAsync(db, currentUserId, "searcher@example.com", "Searcher User");
+
+            var (_, notebookA) = await SeedProjectNotebookAsync(db);
+            var (_, notebookB) = await SeedProjectNotebookAsync(db);
+
+            // Conversation A: two matching messages, older activity.
+            var convA = new NotebookConversation { NotebookId = notebookA, Title = "Alpha plan", Created = DateTime.UtcNow.AddHours(-5) };
+            db.NotebookConversations.Add(convA);
+            await db.SaveChangesAsync();
+            AddTurn(db, convA.Id, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convA.Id, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "ziggy stardust overview", Created = DateTime.UtcNow.AddHours(-2)
+            });
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convA.Id, TurnIndex = 1, MessageSequence = 2,
+                Role = DataModelChatRole.Assistant,
+                Content = "ziggy stardust again", Created = DateTime.UtcNow.AddHours(-2)
+            });
+
+            // Conversation B: one matching message, newer activity (same weight as A? no: A has 2 hits).
+            var convB = new NotebookConversation { NotebookId = notebookB, Title = "Beta ideas", Created = DateTime.UtcNow.AddHours(-5) };
+            db.NotebookConversations.Add(convB);
+            await db.SaveChangesAsync();
+            AddTurn(db, convB.Id, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convB.Id, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "a single ziggy mention", Created = DateTime.UtcNow.AddMinutes(-10)
+            });
+
+            // Synthetic messages must never count as hits.
+            var (_, notebookC) = await SeedProjectNotebookAsync(db);
+            var convC = new NotebookConversation { NotebookId = notebookC, Title = "Gamma synth", Created = DateTime.UtcNow.AddHours(-5) };
+            db.NotebookConversations.Add(convC);
+            await db.SaveChangesAsync();
+            AddTurn(db, convC.Id, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convC.Id, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.Assistant, Content = "ziggy hidden",
+                IsSynthetic = true, Created = DateTime.UtcNow
+            });
+
+            // Title-only match: no message hits, title contains the term.
+            var (_, notebookD) = await SeedProjectNotebookAsync(db);
+            var convD = new NotebookConversation { NotebookId = notebookD, Title = "Ziggy titled conversation", Created = DateTime.UtcNow.AddHours(-5) };
+            db.NotebookConversations.Add(convD);
+            await db.SaveChangesAsync();
+            AddTurn(db, convD.Id, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convD.Id, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "unrelated content", Created = DateTime.UtcNow.AddHours(-1)
+            });
+
+            // Deleted project must be excluded.
+            var (_, deletedNotebook) = await SeedProjectNotebookAsync(db, projectDeleted: true);
+            var convE = new NotebookConversation { NotebookId = deletedNotebook, Title = "Ziggy deleted", Created = DateTime.UtcNow };
+            db.NotebookConversations.Add(convE);
+            await db.SaveChangesAsync();
+            AddTurn(db, convE.Id, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convE.Id, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "ziggy deleted project", Created = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await WaitForConversationSearchIndexAsync();
+
+        var resp = await Client.GetAsync("/api/conversations/search?search=ziggy&scope=global");
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var results = await resp.Content.ReadFromJsonAsync<List<ConversationSearchResultDto>>(CamelCase);
+        results.Should().NotBeNull();
+
+        // Expected matches: B (1 hit, newest activity), A (2 hits), D (title match).
+        // C (synthetic) and E (deleted project) excluded.
+        results!.Select(r => r.ConversationId).Should().Contain(new[] { convBId(), convAId(), convDId() })
+            .And.NotContain(convCId()).And.NotContain(convEId());
+
+        // Ordering: newest LastActivity first (date primary); weight only breaks ties.
+        // B activity -10min, D -1h, A -2h, so the order is B, D, A even though A has the
+        // higher weight (2 message hits vs D's 1 title hit).
+        var order = results.Select(r => r.ConversationId).ToList();
+        order.IndexOf(convBId()).Should().BeLessThan(order.IndexOf(convDId()));
+        order.IndexOf(convDId()).Should().BeLessThan(order.IndexOf(convAId()));
+
+        // Weights: A=2 message hits, B=1, D=1 title hit.
+        results.First(r => r.ConversationId == convAId()).Weight.Should().Be(2);
+        results.First(r => r.ConversationId == convBId()).Weight.Should().Be(1);
+        results.First(r => r.ConversationId == convDId()).Weight.Should().Be(1);
+
+        // Url shape.
+        var urlA = results.First(r => r.ConversationId == convAId()).Url;
+        urlA.Should().StartWith("/projects/").And.Contain("/notebooks/").And.Contain($"conversation={convAId()}");
+
+    }
+
+    [TestMethod]
+    public async Task SearchConversations_project_scope_limits_results_to_the_project()
+    {
+        var currentUserId = Guid.NewGuid();
+        SetupAuthentication(userId: currentUserId, email: "scoped@example.com", name: "Scoped User");
+
+        Guid projectId, otherProjectId, convIn, convOut;
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await EnsureUserAsync(db, currentUserId, "scoped@example.com", "Scoped User");
+
+            var (p1, nb1) = await SeedProjectNotebookAsync(db);
+            var (p2, nb2) = await SeedProjectNotebookAsync(db);
+            projectId = p1; otherProjectId = p2;
+
+            convIn = Guid.NewGuid();
+            var cIn = new NotebookConversation { Id = convIn, NotebookId = nb1, Title = "In scope", Created = DateTime.UtcNow };
+            db.NotebookConversations.Add(cIn);
+            await db.SaveChangesAsync();
+            AddTurn(db, convIn, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convIn, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "walrus and the carpenter", Created = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+
+            convOut = Guid.NewGuid();
+            var cOut = new NotebookConversation { Id = convOut, NotebookId = nb2, Title = "Out of scope", Created = DateTime.UtcNow };
+            db.NotebookConversations.Add(cOut);
+            await db.SaveChangesAsync();
+            AddTurn(db, convOut, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convOut, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "walrus elsewhere", Created = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await WaitForConversationSearchIndexAsync();
+
+        var resp = await Client.GetAsync($"/api/conversations/search?search=walrus&scope=project&projectId={projectId}");
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var results = await resp.Content.ReadFromJsonAsync<List<ConversationSearchResultDto>>(CamelCase);
+        results!.Select(r => r.ConversationId).Should().Equal(convIn);
+    }
+
+    [TestMethod]
+    public async Task SearchConversations_notebook_scope_requires_notebook_id_and_limits_results()
+    {
+        var currentUserId = Guid.NewGuid();
+        SetupAuthentication(userId: currentUserId, email: "nb@example.com", name: "Nb User");
+
+        Guid notebookId, convIn, convOut;
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await EnsureUserAsync(db, currentUserId, "nb@example.com", "Nb User");
+
+            var (_, nb1) = await SeedProjectNotebookAsync(db);
+            var (_, nb2) = await SeedProjectNotebookAsync(db);
+            notebookId = nb1;
+
+            convIn = Guid.NewGuid();
+            var cIn = new NotebookConversation { Id = convIn, NotebookId = nb1, Title = "Here", Created = DateTime.UtcNow };
+            db.NotebookConversations.Add(cIn);
+            await db.SaveChangesAsync();
+            AddTurn(db, convIn, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convIn, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "snicket reference", Created = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+
+            convOut = Guid.NewGuid();
+            var cOut = new NotebookConversation { Id = convOut, NotebookId = nb2, Title = "There", Created = DateTime.UtcNow };
+            db.NotebookConversations.Add(cOut);
+            await db.SaveChangesAsync();
+            AddTurn(db, convOut, 1);
+            await db.SaveChangesAsync();
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = convOut, TurnIndex = 1, MessageSequence = 1,
+                Role = DataModelChatRole.User, UserId = currentUserId,
+                Content = "snicket elsewhere", Created = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // Missing notebook id -> 400.
+        var bad = await Client.GetAsync("/api/conversations/search?search=snicket&scope=notebook");
+        bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        await WaitForConversationSearchIndexAsync();
+
+        var resp = await Client.GetAsync($"/api/conversations/search?search=snicket&scope=notebook&notebookId={notebookId}");
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var results = await resp.Content.ReadFromJsonAsync<List<ConversationSearchResultDto>>(CamelCase);
+        results!.Select(r => r.ConversationId).Should().Equal(convIn);
+    }
+
+    [TestMethod]
+    public async Task SearchConversations_rejects_unknown_scope_and_empty_search()
+    {
+        var badScope = await Client.GetAsync("/api/conversations/search?search=anything&scope=galaxy");
+        badScope.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var empty = await Client.GetAsync("/api/conversations/search?search=%20&scope=global");
+        empty.StatusCode.Should().Be(HttpStatusCode.OK);
+        var results = await empty.Content.ReadFromJsonAsync<List<ConversationSearchResultDto>>(CamelCase);
+        results.Should().BeEmpty();
+    }
 }

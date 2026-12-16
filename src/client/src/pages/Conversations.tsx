@@ -269,7 +269,7 @@ const Conversations = () => {
         <div className="mb-6 flex items-center justify-between gap-2">
           <h1 className="min-w-0 flex-1 truncate text-xl font-semibold text-gray-900 sm:text-2xl">All Conversations</h1>
           <HeaderActionsBar>
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope="global" />
             <HomeButton />
             <GuidesButton />
             <SettingsButton />

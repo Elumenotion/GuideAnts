@@ -593,10 +593,10 @@ export function NotebookProvider({ children, notebookId, projectId }: NotebookPr
         }
     }, [projectId, notebookId]);
 
-    const createConversation = useCallback(async (title: string, sourceConversationId?: string) => {
+    const createConversation = useCallback(async (title: string, sourceConversationId?: string, forkBeforeMessageId?: string) => {
         if (!projectId || !notebookId) return null;
         try {
-            const convo = await api.projects.notebooks.conversations.create(projectId, notebookId, title, sourceConversationId);
+            const convo = await api.projects.notebooks.conversations.create(projectId, notebookId, title, sourceConversationId, forkBeforeMessageId);
             dispatch({ type: 'ADD_CONVERSATION', payload: convo as any });
             return convo as any;
         } catch (err) {

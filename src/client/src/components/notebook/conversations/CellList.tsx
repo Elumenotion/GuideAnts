@@ -65,6 +65,14 @@ interface CellListProps {
   onAssistantSelect: (assistantName: string) => void;
 
   onUndo: () => void;
+  /** Prune from an arbitrary user message: removes the message's turn and everything after it. */
+  onPrune?: (messageId: string) => void;
+  /** Fork the conversation truncated at the given user message; name is user-provided. */
+  onFork?: (messageId: string, name: string) => void;
+  /** Existing conversation title, used to default the fork name. */
+  conversationTitle?: string;
+  /** Disable Prune/Fork on user cells (streaming / locked / busy). */
+  cellActionsDisabled?: boolean;
   editError?: string;
   isEditLoading?: boolean;
   conversationId?: string;
@@ -86,6 +94,10 @@ function UserCellWrapper({
   message, 
   isLast, 
   onUndo,
+  onPrune,
+  onFork,
+  conversationTitle,
+  actionsDisabled,
   getUserInfo,
   attachments,
   onPreviewFile,
@@ -96,6 +108,10 @@ function UserCellWrapper({
   message: MessageDto; 
   isLast: boolean; 
   onUndo?: () => void;
+  onPrune?: (messageId: string) => void;
+  onFork?: (messageId: string, name: string) => void;
+  conversationTitle?: string;
+  actionsDisabled?: boolean;
   getUserInfo: (userId?: string) => Promise<UserInfo | null>;
   attachments?: AttachedFile[];
   onPreviewFile?: (fileId: string) => void;
@@ -152,6 +168,10 @@ function UserCellWrapper({
       content={message.content}
       isLast={isLast}
       onUndo={onUndo}
+      onPrune={onPrune ? () => onPrune(message.id) : undefined}
+      onFork={onFork ? (name) => onFork(message.id, name) : undefined}
+      conversationTitle={conversationTitle}
+      actionsDisabled={actionsDisabled}
       userId={userInfo?.id ?? message.userId}
       userName={userInfo?.name ?? message.userName}
       userEmail={userInfo?.email ?? message.userEmail}
@@ -298,6 +318,10 @@ const CellList = React.memo(function CellList({
   onAssistantSelect,
 
   onUndo,
+  onPrune,
+  onFork,
+  conversationTitle,
+  cellActionsDisabled = false,
   editError,
   isEditLoading = false,
   conversationId,
@@ -818,13 +842,169 @@ const CellList = React.memo(function CellList({
     setShouldAutoScroll(true);
   };
 
+  // ---------- Keyboard navigation (Home / End / PageUp / PageDown) ----------
+  // Navigation units are the rendered message cells (user or assistant). Workflow
+  // sections are deliberately not units. The draft user cell and the streaming
+  // assistant cell are also targets for End.
+  const getNavigationCells = useCallback((): HTMLElement[] => {
+    const container = containerRef.current;
+    if (!container) return [];
+    return Array.from(container.querySelectorAll<HTMLElement>('[data-testid="message"]'));
+  }, []);
+
+  /** The bottom-most scroll target: the streaming assistant cell while streaming,
+   *  otherwise the draft user cell when present, otherwise the last message cell. */
+  const getBottomTarget = useCallback((): HTMLElement | null => {
+    const container = containerRef.current;
+    if (!container) return null;
+    const cells = getNavigationCells();
+    if (isStreaming && cells.length > 0) {
+      return cells[cells.length - 1];
+    }
+    const draft = container.querySelector<HTMLElement>('[aria-label="Compose message"]');
+    if (draft) return draft;
+    return cells.length > 0 ? cells[cells.length - 1] : null;
+  }, [getNavigationCells, isStreaming]);
+
+  /** Suppress bottom auto-follow until the user scrolls back down or presses End. */
+  const breakAutoFollow = useCallback(() => {
+    wasViewingBottomRef.current = false;
+    setShouldAutoScroll(false);
+  }, []);
+
+  /** Re-enable bottom auto-follow after a programmatic bottom scroll settles. */
+  const resumeAutoFollow = useCallback(() => {
+    isManualScrollingRef.current = true;
+    setShouldAutoScroll(true);
+    setTimeout(() => {
+      isManualScrollingRef.current = false;
+      wasViewingBottomRef.current = true;
+    }, 500);
+  }, []);
+
+  const handleConversationKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Option B: leave caret/editing keys alone while the draft editor (or any other
+    // editable/input) has focus; navigation applies when focus is on the conversation area.
+    const target = e.target as HTMLElement | null;
+    const isEditableTarget = !!target && (
+      target.isContentEditable
+      || target.tagName === 'INPUT'
+      || target.tagName === 'TEXTAREA'
+      // contenteditable attribute check: jsdom and some hosts do not compute isContentEditable.
+      || !!target.closest('[contenteditable]:not([contenteditable="false"])')
+    );
+    if (isEditableTarget) {
+      return;
+    }
+    // Don't fight modifier-driven or IME keys.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const container = containerRef.current;
+    if (!container) return;
+
+    if (e.key === 'Home') {
+      e.preventDefault();
+      breakAutoFollow();
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (e.key === 'End') {
+      e.preventDefault();
+      const targetEl = getBottomTarget();
+      if (!targetEl) return;
+      const fullyFits = targetEl.getBoundingClientRect().height <= container.clientHeight;
+      if (fullyFits) {
+        // Bottom is reachable and auto-follow is useful again: same behavior as the
+        // scroll-to-bottom button.
+        resumeAutoFollow();
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      } else {
+        // Oversized draft/output: show its bottom edge (its full height cannot fit).
+        breakAutoFollow();
+        targetEl.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (e.key === 'PageUp' || e.key === 'PageDown') {
+      e.preventDefault();
+      const cells = getNavigationCells();
+      if (cells.length === 0) return;
+      const containerTop = container.getBoundingClientRect().top;
+      const tolerance = 4;
+      // Current cell: the last one whose top is at or above the viewport top.
+      // When a cell taller than the viewport fills the view, fall back to the cell
+      // that spans the viewport top so paging within it still works.
+      let currentIndex = -1;
+      cells.forEach((cell, i) => {
+        if (cell.getBoundingClientRect().top <= containerTop + tolerance) {
+          currentIndex = i;
+        }
+      });
+      if (currentIndex === -1) {
+        const first = cells[0];
+        if (first && first.getBoundingClientRect().top <= containerTop + container.clientHeight - tolerance) {
+          currentIndex = 0;
+        }
+      }
+
+      const page = Math.max(container.clientHeight, 1);
+      const maxScrollTop = container.scrollHeight - container.clientHeight;
+      let desiredScrollTop: number;
+
+      if (e.key === 'PageDown') {
+        const currentCell = currentIndex >= 0 ? cells[currentIndex] : null;
+        if (currentCell && currentCell.getBoundingClientRect().height > page) {
+          // Tall current cell: page forward within it by one viewport.
+          desiredScrollTop = container.scrollTop + page;
+        } else {
+          const nextCell = cells[Math.min(currentIndex + 1, cells.length - 1)];
+          if (!nextCell) return;
+          const cellTop = nextCell.getBoundingClientRect().top - containerTop;
+          desiredScrollTop = Math.max(0, container.scrollTop + cellTop);
+          if (nextCell.getBoundingClientRect().height > page) {
+            // Next cell is taller than the viewport: its top may sit beyond the
+            // maximum scroll offset. Cap so the press still moves one viewport
+            // forward instead of collapsing to the bottom and appearing dead.
+            desiredScrollTop = Math.min(desiredScrollTop, container.scrollTop + page);
+          }
+        }
+      } else {
+        const currentCell = currentIndex >= 0 ? cells[currentIndex] : null;
+        if (currentCell && currentCell.getBoundingClientRect().height > page) {
+          // Tall current cell: page backward within it by one viewport.
+          desiredScrollTop = container.scrollTop - page;
+        } else {
+          const prevCell = cells[Math.max(currentIndex - 1, 0)];
+          if (!prevCell) return;
+          const cellTop = prevCell.getBoundingClientRect().top - containerTop;
+          desiredScrollTop = Math.max(0, container.scrollTop + cellTop);
+        }
+      }
+
+      desiredScrollTop = Math.max(0, Math.min(desiredScrollTop, maxScrollTop));
+      if (desiredScrollTop >= maxScrollTop - 1) {
+        // Landing at the very bottom: resume bottom auto-follow.
+        resumeAutoFollow();
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      } else {
+        breakAutoFollow();
+        container.scrollTo({ top: desiredScrollTop, behavior: 'smooth' });
+      }
+      return;
+    }
+  }, [breakAutoFollow, resumeAutoFollow, getBottomTarget, getNavigationCells]);
+
 
   return (
     <>
       <div 
         ref={containerRef}
-        className="flex-1 overflow-y-auto py-2 bg-gray-50 relative"
+        className="flex-1 overflow-y-auto py-2 bg-gray-50 relative focus:outline-none"
         onScroll={handleScroll}
+        onKeyDown={handleConversationKeyDown}
+        tabIndex={0}
         data-tour-id={dataTourId}
       >
         {/* Responsive grid container with consistent avatar columns */}
@@ -931,6 +1111,10 @@ const CellList = React.memo(function CellList({
                         message={um}
                         isLast={isLastUser}
                         onUndo={canUndo && isLastUser && isLastTurn ? onUndo : undefined}
+                        onPrune={!isLastTurn ? onPrune : undefined}
+                        onFork={!isLastTurn ? onFork : undefined}
+                        conversationTitle={conversationTitle}
+                        actionsDisabled={cellActionsDisabled}
                         getUserInfo={getUserInfo}
                         attachments={turn.attachedFiles}
                         onPreviewFile={onPreviewFile}

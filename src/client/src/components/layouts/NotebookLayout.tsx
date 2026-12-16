@@ -100,7 +100,7 @@ function NotebookHeader({
                         {headerCenter ?? null}
                     </div>
                     <HeaderActionsBar className="w-full justify-self-end">
-                        <GuideAntsGuideButton />
+                        <GuideAntsGuideButton scope="notebook" />
                         {canEdit && onEdit && (
                             <button
                                 onClick={onEdit}

@@ -12,6 +12,7 @@ import { NotebookTemplateDto } from '../types/project';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNotebookWorkspaceControls } from '../hooks/useNotebookWorkspaceControls';
 import type { ModelDto } from '../types/guides';
+import type { PendingAttachment } from '../types/conversation';
 import { NotebookServiceToolbar } from '../components/notebook/header-toolbar/NotebookServiceToolbar';
 import { PublishToProjectDialog } from '../components/notebook/dialogs/PublishToProjectDialog';
 import { notebookFilesApi } from '../services/notebookFiles';
@@ -57,6 +58,8 @@ function NotebookDetailsContent() {
         moveFile,
         copyFromProject,
 
+        conversations,
+        createConversation,
         isLoading: isNotebookLoading,
         error: notebookError,
         filesError,
@@ -686,6 +689,69 @@ function NotebookDetailsContent() {
             setIsMobileSidebarOpen(false);
         }
     }, []);
+
+    // --- Fork (truncated conversation copy from a user cell) ---
+    // The fork's content comes from the server snapshot at the fork-point message
+    // (everything before its turn), so no source-conversation mutation is needed. The
+    // pruned message's content seeds the fork's draft via pendingForkDraft ->
+    // ConversationProvider initialDraft (one-shot; the provider is keyed by
+    // conversationId, so a dispatch from this page cannot reach it).
+    const [pendingForkDraft, setPendingForkDraft] = useState<{ content: string; attachments: PendingAttachment[] } | null>(null);
+    const [isForking, setIsForking] = useState(false);
+    const handleInitialDraftConsumed = useCallback(() => {
+        setPendingForkDraft(null);
+    }, []);
+
+    const activeConversationTitle = (conversations ?? []).find((c) => c.id === activeConversationId)?.title;
+
+    const handleForkConversation = useCallback(async (messageId: string, name: string): Promise<boolean> => {
+        if (isForking || !projectId || !notebookId || !activeConversationId) return false;
+        setIsForking(true);
+        try {
+            // 1. Read the source snapshot: the fork-point message feeds the draft seed.
+            const source = await api.projects.notebooks.conversations.get(projectId, notebookId, activeConversationId);
+            const target = source?.messages?.find((m) => m.id === messageId);
+            if (!target) {
+                showToast({ type: 'error', title: 'Fork failed', message: 'The message to fork from was not found. Please try again.', duration: 5000 });
+                return false;
+            }
+
+            // 2. Create the truncated copy: turns strictly before the fork-point message.
+            const forked = await createConversation(name, activeConversationId, messageId);
+            if (!forked) return false;
+
+            // 3. Navigate to the fork, seeding its draft with the fork-point message.
+            // Attachment mapping mirrors attachmentDtoToPendingAttachment (the undo
+            // path): real ids are kept, path references use the path: sentinel.
+            const attachments: PendingAttachment[] = (target.attachments ?? [])
+                .filter((att) => !!att.notebookFileId || !!att.relativePath)
+                .map((att) => {
+                    const hasRealId = !!att.notebookFileId && !att.notebookFileId.startsWith('path:');
+                    return {
+                        notebookFileId: hasRealId ? att.notebookFileId! : `path:${att.relativePath}`,
+                        relativePath: hasRealId ? undefined : att.relativePath,
+                        fileName: att.fileName,
+                        uploadType: att.fileType ?? 'other',
+                    };
+                });
+            setPendingForkDraft({ content: (target.content ?? '').toString(), attachments });
+            window.dispatchEvent(new Event('refresh-conversations'));
+            handleItemSelect('conversations', forked.id);
+            showToast({ type: 'success', title: `Forked "${name}"`, duration: 3000 });
+            return true;
+        } catch (error) {
+            console.error('Failed to fork conversation:', error);
+            showToast({
+                type: 'error',
+                title: 'Fork failed',
+                message: 'Could not fork the conversation. Please try again.',
+                duration: 5000,
+            });
+            return false;
+        } finally {
+            setIsForking(false);
+        }
+    }, [isForking, projectId, notebookId, activeConversationId, createConversation, handleItemSelect, showToast]);
 
     const handleConversationDeleted = useCallback((deletedConversationId: string, nextConversationId: string | null) => {
         // Sidebar/tree chooses the next navigation target after delete.
@@ -1460,6 +1526,8 @@ function NotebookDetailsContent() {
                           notebookTemplate={notebookTemplate || undefined}
                           onPreviewFile={handlePreviewFileById}
                           onPreviewFileByPath={handlePreviewFileByPath}
+                          initialDraft={pendingForkDraft}
+                          onInitialDraftConsumed={handleInitialDraftConsumed}
                         >
                           <ConversationPanel 
                             key={activeConversationId}
@@ -1470,6 +1538,8 @@ function NotebookDetailsContent() {
                             collaboratorCount={1}
                             isRuntimeLoading={isPolling || contributorRuntimeLoading}
                             isChatModelMissing={chatModelMissing}
+                            conversationTitle={activeConversationTitle}
+                            onFork={handleForkConversation}
                             onNewConversation={(newConvoId) => handleItemSelect('conversations', newConvoId)}
                           />
                         </ConversationProvider>

@@ -16,6 +16,12 @@ public interface IConversationCommandService
     /// in the notebook.
     /// </summary>
     Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId = null);
+
+    /// <summary>
+    /// Clone with an optional fork cut point: when <paramref name="forkBeforeMessageId"/>
+    /// is set, only turns strictly before that message's TurnIndex are cloned.
+    /// </summary>
+    Task<NotebookConversationListDto> CreateConversationAsync(Guid notebookId, string title, Guid? sourceConversationId, Guid? forkBeforeMessageId);
     Task RenameConversationAsync(Guid conversationId, string title);
     Task DeleteConversationAsync(Guid conversationId);
     Task EditMessageAsync(Guid messageId, string newContent);
