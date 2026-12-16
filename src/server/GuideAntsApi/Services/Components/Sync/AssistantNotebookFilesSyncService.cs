@@ -356,10 +356,10 @@ public sealed class AssistantNotebookFilesSyncService(
                         Directory.CreateDirectory(linkParent);
                     }
 
-                    // Windows symlink target must be absolute (mklink semantics).
-                    var absoluteTarget = Path.GetFullPath(
-                        Path.Combine(Path.GetDirectoryName(symlinkPath)!, targetRelative));
-                    File.CreateSymbolicLink(symlinkPath, absoluteTarget);
+                    // Relative target, resolved from the link's own directory by Windows:
+                    // keeps the link portable across host and container mounts (Linux parity).
+                    var relativeTarget = targetRelative.Replace('\'', '\\');
+                    File.CreateSymbolicLink(symlinkPath, relativeTarget);
                 }
                 catch (UnauthorizedAccessException)
                 {
