@@ -358,6 +358,43 @@ public sealed class NotebookFileChangeReporterTests
         modifiedFiles.Should().BeEmpty();
     }
 
+    [TestMethod]
+    public async Task DetectChangesAsync_IgnoresSymlinks_IncludingDanglingOnes()
+    {
+        using var storage = new TempStorage();
+        var projectId = Guid.NewGuid();
+        var notebookId = Guid.NewGuid();
+        var outputDir = storage.OutputDir(projectId, notebookId);
+
+        // Chromium-style singleton links: a dangling relative link whose target is a bare
+        // identifier, and a dangling absolute link into a temp dir that does not exist.
+        var danglingRelative = Path.Combine(outputDir, "SingletonCookie");
+        var danglingAbsolute = Path.Combine(outputDir, "SingletonSocket");
+        // A valid symlink to a real file elsewhere in the notebook - also not user content here.
+        var realTarget = Path.Combine(storage.NotebookRoot(projectId, notebookId), "real-target.txt");
+        File.WriteAllText(realTarget, "content");
+        var validLink = Path.Combine(outputDir, "linked.txt");
+
+        if (!TryCreateFileSymlink(danglingRelative, "14571364805828927742")
+            || !TryCreateFileSymlink(danglingAbsolute, Path.Combine(Path.GetTempPath(), "no-such-dir-xyz", "SingletonSocket"))
+            || !TryCreateFileSymlink(validLink, Path.Combine("..", "..", "..", "..", "..", "real-target.txt")))
+        {
+            Assert.Inconclusive("File symlink creation is not available in this environment.");
+        }
+
+        File.WriteAllText(Path.Combine(outputDir, "keep.txt"), "real output");
+
+        var provider = BuildProvider(storage.Root, projectId, notebookId);
+        var context = new InvocationContext(projectId, notebookId, Guid.NewGuid()) { IsPublished = false };
+
+        var (newFiles, modifiedFiles) = await NotebookFileChangeReporter.DetectChangesAsync(provider, storage.Root, context);
+
+        newFiles.Should().BeEquivalentTo(["keep.txt", "../real-target.txt"]);
+        modifiedFiles.Should().BeEmpty();
+        newFiles.Should().NotContain(f => f.Contains("Singleton", StringComparison.OrdinalIgnoreCase));
+        newFiles.Should().NotContain(f => f.Contains("linked.txt", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static NotebookFile MakeFile(Guid notebookId, string relativePath, long size, DateTime lastModifiedUtc, string hash)
     {
         var file = new NotebookFile

@@ -683,9 +683,12 @@ export interface UpdatePublishedGuideDto {
   mcpDescription?: string;
 }
 
+export type SandboxWireTargetMode = 'assistant' | 'projectApi';
+
 export interface SandboxWireApiConfigDto {
   enabled?: boolean;
   targetAssistantId?: string;
+  targetMode?: SandboxWireTargetMode;
   endpointFlags?: PublishedWireApiEndpointFlagsDto;
   aliasMap?: Record<string, string>;
   maxRequestSizes?: PublishedWireApiMaxRequestSizesDto;

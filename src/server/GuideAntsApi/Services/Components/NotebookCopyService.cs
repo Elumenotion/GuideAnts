@@ -228,6 +228,35 @@ using var scope = CreateDbScope();
                     .ExecuteAsync();
                 // best-effort: ignore non-zero exit
             }
+            else if (OperatingSystem.IsWindows())
+            {
+                if (File.Exists(symlinkPath) || Directory.Exists(symlinkPath))
+                {
+                    try { File.Delete(symlinkPath); } catch { }
+                }
+
+                try
+                {
+                    var linkParent = Path.GetDirectoryName(symlinkPath);
+                    if (!string.IsNullOrEmpty(linkParent))
+                    {
+                        Directory.CreateDirectory(linkParent);
+                    }
+
+                    // Windows symlink target must be absolute (mklink semantics).
+                    var absoluteTarget = Path.GetFullPath(
+                        Path.Combine(Path.GetDirectoryName(symlinkPath)!, targetRelative));
+                    File.CreateSymbolicLink(symlinkPath, absoluteTarget);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // best-effort: warn via Console (logger not injected here)
+                    Console.WriteLine(
+                        $"[WARN] Symlink creation failed for {symlinkPath} -> {targetRelative}: "
+                        + "Windows requires Developer Mode or elevation to create symlinks "
+                        + "(SeCreateSymbolicLinkPrivilege).");
+                }
+            }
             else
             {
                 // best-effort: warn via Console (logger not injected here)

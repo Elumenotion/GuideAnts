@@ -467,6 +467,26 @@ namespace GuideAntsApi.Services
                 $"Unable to resolve GuideId scope for ProjectId={context.ProjectId} NotebookId={context.NotebookId}.");
         }
 
+        /// <summary>
+        /// Sandbox wire JWT lifetime in minutes, read from SandboxWireApi:DefaultLifetimeMinutes
+        /// (settable via the SandboxWireApi__DefaultLifetimeMinutes environment variable).
+        /// A non-positive value falls back to 35 minutes.
+        /// </summary>
+        private TimeSpan ResolveSandboxWireLifetimeMinutes()
+            => ResolveSandboxWireLifetimeMinutes(_configuration);
+
+        internal static TimeSpan ResolveSandboxWireLifetimeMinutes(IConfiguration configuration)
+        {
+            var configured = 35;
+            var raw = configuration[$"{Options.SandboxWireApiOptions.SectionName}:{nameof(Options.SandboxWireApiOptions.DefaultLifetimeMinutes)}"];
+            if (!string.IsNullOrWhiteSpace(raw) && int.TryParse(raw, out var parsed) && parsed > 0)
+            {
+                configured = parsed;
+            }
+
+            return TimeSpan.FromMinutes(configured);
+        }
+
         private async Task<IReadOnlyDictionary<string, string>?> ResolveExecutionEnvironmentAsync(
             InvocationContext context,
             Guid guideScopeId,
@@ -503,7 +523,7 @@ namespace GuideAntsApi.Services
                         NotebookId: context.NotebookId,
                         OwnerAssistantId: guideScopeId,
                         AttributionConversationId: attributionConversationId,
-                        Lifetime: TimeSpan.FromMinutes(35),
+                        Lifetime: ResolveSandboxWireLifetimeMinutes(),
                         OverrideTargetAssistantId: overrides?.TargetAssistantId,
                         JobDailyLimitUsd: overrides?.DailyLimitUsd,
                         JobMonthlyLimitUsd: overrides?.MonthlyLimitUsd,

@@ -1,0 +1,18 @@
+[
+  {
+    "key": "files",
+    "value": "[@files]"
+  },
+  {
+    "key": "test.currentDate",
+    "value": "[@currentDate]"
+  },
+  {
+    "key": "test.reporter",
+    "value": "[@userName]"
+  },
+  {
+    "key": "test.targetProject",
+    "value": ""
+  }
+]

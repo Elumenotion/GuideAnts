@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../../services/api';
-import type { SandboxWireApiConfigDto } from '../../../types/guides';
+import type { SandboxWireApiConfigDto, SandboxWireTargetMode } from '../../../types/guides';
 
 interface TargetAssistantOption {
   id: string;
@@ -26,6 +26,31 @@ export function SandboxWireApiPanel({
 }: SandboxWireApiPanelProps) {
   const [targetAssistants, setTargetAssistants] = useState<TargetAssistantOption[]>([]);
   const [loadingAssistants, setLoadingAssistants] = useState(false);
+  const [hasProjectPublishedApi, setHasProjectPublishedApi] = useState(false);
+
+  useEffect(() => {
+    if (!projectId) {
+      setHasProjectPublishedApi(false);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const publishedApi = await api.guides.guides.getProjectPublishedApi(projectId);
+        if (!cancelled) {
+          setHasProjectPublishedApi(publishedApi != null);
+        }
+      } catch {
+        if (!cancelled) {
+          setHasProjectPublishedApi(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   useEffect(() => {
     if (!projectId) {
@@ -87,6 +112,16 @@ export function SandboxWireApiPanel({
     onDirtyChange?.();
   };
 
+  const targetMode: SandboxWireTargetMode = config.targetMode === 'projectApi' ? 'projectApi' : 'assistant';
+  const selectTargetMode = (mode: SandboxWireTargetMode) => {
+    if (mode === 'projectApi') {
+      // Mutually exclusive: project mode drops any assistant target.
+      patchConfig({ targetMode: 'projectApi', targetAssistantId: undefined });
+      return;
+    }
+    patchConfig({ targetMode: 'assistant' });
+  };
+
   return (
     <div className="mt-6 border-t border-gray-200 pt-6 space-y-5" data-tour-id="guide.tools.sandbox-wire">
       <div>
@@ -112,6 +147,34 @@ export function SandboxWireApiPanel({
 
       {config.enabled && (
         <div className="space-y-5 pl-1">
+          {hasProjectPublishedApi && (
+            <div>
+              <h4 className="block text-sm font-medium text-gray-700 mb-2">Target</h4>
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="sandbox-wire-target-mode"
+                    checked={targetMode === 'assistant'}
+                    onChange={() => selectTargetMode('assistant')}
+                    className="border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  A crew member (assistant)
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="sandbox-wire-target-mode"
+                    checked={targetMode === 'projectApi'}
+                    onChange={() => selectTargetMode('projectApi')}
+                    className="border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  This project's published API
+                </label>
+              </div>
+            </div>
+          )}
+          {targetMode === 'assistant' && (
           <div>
             <label htmlFor="sandbox-wire-target" className="block text-sm font-medium text-gray-700 mb-1">
               Target assistant
@@ -139,6 +202,7 @@ export function SandboxWireApiPanel({
               </select>
             )}
           </div>
+          )}
 
           <div>
             <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Cost limits (USD)</h4>

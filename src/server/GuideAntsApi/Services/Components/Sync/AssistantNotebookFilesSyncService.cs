@@ -341,6 +341,35 @@ public sealed class AssistantNotebookFilesSyncService(
                         symlinkPath, targetRelative, result.ExitCode);
                 }
             }
+            else if (OperatingSystem.IsWindows())
+            {
+                if (File.Exists(symlinkPath) || Directory.Exists(symlinkPath))
+                {
+                    try { File.Delete(symlinkPath); } catch { /* best-effort, replaced below */ }
+                }
+
+                try
+                {
+                    var linkParent = Path.GetDirectoryName(symlinkPath);
+                    if (!string.IsNullOrEmpty(linkParent))
+                    {
+                        Directory.CreateDirectory(linkParent);
+                    }
+
+                    // Windows symlink target must be absolute (mklink semantics).
+                    var absoluteTarget = Path.GetFullPath(
+                        Path.Combine(Path.GetDirectoryName(symlinkPath)!, targetRelative));
+                    File.CreateSymbolicLink(symlinkPath, absoluteTarget);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(
+                        "Symlink creation failed for {Symlink} -> {Target}: "
+                        + "Windows requires Developer Mode or elevation to create symlinks "
+                        + "(SeCreateSymbolicLinkPrivilege). Enable Developer Mode and re-sync.",
+                        symlinkPath, targetRelative);
+                }
+            }
             else
             {
                 _logger.LogWarning(

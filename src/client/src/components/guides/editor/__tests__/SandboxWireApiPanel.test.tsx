@@ -15,6 +15,9 @@ vi.mock('../../../../services/api', () => ({
       catalogs: {
         globalAssistants: vi.fn(),
       },
+      guides: {
+        getProjectPublishedApi: vi.fn(),
+      },
     },
   },
 }));
@@ -22,6 +25,7 @@ vi.mock('../../../../services/api', () => ({
 describe('SandboxWireApiPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.guides.guides.getProjectPublishedApi).mockResolvedValue(null);
   });
 
   it('loads crew assistants for a guide and patches config when enabled', async () => {
@@ -93,5 +97,110 @@ describe('SandboxWireApiPanel', () => {
     expect(
       await screen.findByText(/Add crew members to this guide/i),
     ).toBeInTheDocument();
+  });
+
+  it('hides the target mode selector when the project has no published API', async () => {
+    vi.mocked(api.projects.notebookTemplates.getAssistants).mockResolvedValue([
+      { id: 'crew-1', name: 'Researcher' },
+    ]);
+
+    render(
+      <SandboxWireApiPanel
+        projectId="project-1"
+        guideId="guide-1"
+        crewMemberIds={[]}
+        config={{ enabled: true, targetAssistantId: 'crew-1' }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(api.guides.guides.getProjectPublishedApi).toHaveBeenCalledWith('project-1');
+    });
+    expect(screen.queryByText("This project's published API")).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Target assistant')).toBeInTheDocument();
+  });
+
+  it('offers project API mode when the project has a published API', async () => {
+    vi.mocked(api.projects.notebookTemplates.getAssistants).mockResolvedValue([
+      { id: 'crew-1', name: 'Researcher' },
+    ]);
+    vi.mocked(api.guides.guides.getProjectPublishedApi).mockResolvedValue({
+      projectId: 'project-1',
+      active: true,
+      hasApiKey: true,
+      models: [],
+    } as never);
+
+    render(
+      <SandboxWireApiPanel
+        projectId="project-1"
+        guideId="guide-1"
+        crewMemberIds={[]}
+        config={{ enabled: true, targetAssistantId: 'crew-1' }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const projectRadio = await screen.findByRole('radio', { name: "This project's published API" });
+    expect(projectRadio).toBeInTheDocument();
+    expect(screen.getByLabelText('Target assistant')).toBeInTheDocument();
+  });
+
+  it('selecting project API mode clears the assistant target and hides the selector', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    vi.mocked(api.projects.notebookTemplates.getAssistants).mockResolvedValue([
+      { id: 'crew-1', name: 'Researcher' },
+    ]);
+    vi.mocked(api.guides.guides.getProjectPublishedApi).mockResolvedValue({
+      projectId: 'project-1',
+      active: true,
+      hasApiKey: true,
+      models: [],
+    } as never);
+
+    render(
+      <SandboxWireApiPanel
+        projectId="project-1"
+        guideId="guide-1"
+        crewMemberIds={[]}
+        config={{ enabled: true, targetAssistantId: 'crew-1' }}
+        onChange={onChange}
+      />,
+    );
+
+    const projectRadio = await screen.findByRole('radio', { name: "This project's published API" });
+    await user.click(projectRadio);
+
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetMode: 'projectApi', targetAssistantId: undefined }),
+    );
+  });
+
+  it('renders project mode for a saved projectApi config without an assistant selector', async () => {
+    vi.mocked(api.projects.notebookTemplates.getAssistants).mockResolvedValue([
+      { id: 'crew-1', name: 'Researcher' },
+    ]);
+    vi.mocked(api.guides.guides.getProjectPublishedApi).mockResolvedValue({
+      projectId: 'project-1',
+      active: true,
+      hasApiKey: true,
+      models: [],
+    } as never);
+
+    render(
+      <SandboxWireApiPanel
+        projectId="project-1"
+        guideId="guide-1"
+        crewMemberIds={[]}
+        config={{ enabled: true, targetMode: 'projectApi' }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const projectRadio = await screen.findByRole('radio', { name: "This project's published API" });
+    expect(projectRadio).toBeChecked();
+    expect(screen.queryByLabelText('Target assistant')).not.toBeInTheDocument();
   });
 });

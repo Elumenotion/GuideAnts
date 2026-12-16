@@ -313,9 +313,9 @@ public sealed class SkillNotebookSyncService(
         {
             if (OperatingSystem.IsLinux())
             {
-                if (File.Exists(symlinkPath) || Directory.Exists(symlinkPath))
+                if (LinkExists(symlinkPath))
                 {
-                    try { File.Delete(symlinkPath); } catch { /* best-effort, replaced below */ }
+                    TryDeleteExistingLink(symlinkPath);
                 }
 
                 var result = await Cli.Wrap("ln")
@@ -330,6 +330,35 @@ public sealed class SkillNotebookSyncService(
                         symlinkPath, targetRelative, result.ExitCode);
                 }
             }
+            else if (OperatingSystem.IsWindows())
+            {
+                if (LinkExists(symlinkPath))
+                {
+                    TryDeleteExistingLink(symlinkPath);
+                }
+
+                try
+                {
+                    var linkParent = Path.GetDirectoryName(symlinkPath);
+                    if (!string.IsNullOrEmpty(linkParent))
+                    {
+                        Directory.CreateDirectory(linkParent);
+                    }
+
+                    // Windows symlink target must be absolute (mklink semantics).
+                    var absoluteTarget = Path.GetFullPath(
+                        Path.Combine(Path.GetDirectoryName(symlinkPath)!, targetRelative));
+                    File.CreateSymbolicLink(symlinkPath, absoluteTarget);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(
+                        "Symlink creation failed for {Symlink} -> {Target}: "
+                        + "Windows requires Developer Mode or elevation to create symlinks "
+                        + "(SeCreateSymbolicLinkPrivilege). Enable Developer Mode and re-push the skill.",
+                        symlinkPath, targetRelative);
+                }
+            }
             else
             {
                 _logger.LogWarning(
@@ -340,6 +369,35 @@ public sealed class SkillNotebookSyncService(
         {
             _logger.LogError(ex, "Error creating symlink {Symlink} -> {Target}",
                 symlinkPath, targetRelative);
+        }
+    }
+
+    private static bool LinkExists(string path)
+    {
+        try
+        {
+            File.GetAttributes(path);
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private void TryDeleteExistingLink(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not delete existing link {Path}", path);
         }
     }
 }

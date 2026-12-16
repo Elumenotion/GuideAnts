@@ -1,0 +1,6 @@
+[
+  "Verify that a Reader cannot open the guide editor, and report what they see instead.",
+  "Test the publish dialog: publishing a guide with an already-taken friendly name must show an inline error.",
+  "Check that the Settings page shows only the Personalization tab to a non-admin.",
+  "Reproduce a bug I describe and capture the evidence for it."
+]

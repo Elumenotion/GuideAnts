@@ -83,8 +83,19 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
 
         var config = DeserializeConfig(ownerGuide.SandboxWireApiConfigJson);
         var enabled = config.Enabled || request.ForceEnabled;
+        if (!enabled)
+        {
+            return null;
+        }
+
+        var targetMode = SandboxWireTargetMode.Normalize(config.TargetMode);
+        if (targetMode == SandboxWireTargetMode.ProjectApi)
+        {
+            return await BuildProjectApiEnvironmentAsync(request, config, ct);
+        }
+
         var targetAssistantId = request.OverrideTargetAssistantId ?? config.TargetAssistantId;
-        if (!enabled || !targetAssistantId.HasValue)
+        if (!targetAssistantId.HasValue)
         {
             return null;
         }
@@ -122,9 +133,7 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
 
         var ancestors = await _cycleDetector.BuildAncestorChainAsync(request.OwnerAssistantId, ct);
         var allowedEndpoints = ResolveAllowedEndpoints(config);
-        var lifetime = request.Lifetime > TimeSpan.Zero
-            ? request.Lifetime
-            : TimeSpan.FromMinutes(_options.DefaultLifetimeMinutes);
+        var lifetime = ResolveLifetime(request);
         var dailyLimitUsd = request.JobDailyLimitUsd ?? config.DailyLimitUsd;
         var monthlyLimitUsd = request.JobMonthlyLimitUsd ?? config.MonthlyLimitUsd;
 
@@ -140,7 +149,8 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
             AncestorAssistantIds: ancestors,
             Lifetime: lifetime,
             DailyLimitUsd: dailyLimitUsd,
-            MonthlyLimitUsd: monthlyLimitUsd);
+            MonthlyLimitUsd: monthlyLimitUsd,
+            TargetMode: SandboxWireTargetMode.Assistant);
 
         var issued = _jwtService.Mint(grant);
         _logger.LogDebug(
@@ -154,6 +164,77 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
             ["OPENAI_API_KEY"] = issued.Token,
         };
     }
+
+    /// <summary>
+    /// Project API mode: the guide's Python runs receive the project's published
+    /// wire endpoint instead of the assistant wire endpoint. The JWT carries the
+    /// same claims the project wire resolver validates; the project must have an
+    /// active published API configuration or the wire is silently disabled.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>?> BuildProjectApiEnvironmentAsync(
+        SandboxWireProvisionRequest request,
+        SandboxWireApiConfigDto config,
+        CancellationToken ct)
+    {
+        var hasActiveProjectApi = await _db.ProjectPublishedApis
+            .AsNoTracking()
+            .Where(a => a.ProjectId == request.ProjectId && a.Active)
+            .AnyAsync(ct);
+
+        if (!hasActiveProjectApi)
+        {
+            _logger.LogWarning(
+                "Sandbox wire disabled: project {ProjectId} has no active published API for project API mode.",
+                request.ProjectId);
+            return null;
+        }
+
+        var allowedEndpoints = ResolveAllowedEndpoints(config);
+        var grant = new SandboxWireExecutionGrant(
+            ExecutionId: request.ExecutionId,
+            ProjectId: request.ProjectId,
+            NotebookId: request.NotebookId,
+            OwnerAssistantId: request.OwnerAssistantId,
+            TargetAssistantId: Guid.Empty,
+            TargetAssistantName: string.Empty,
+            AllowedEndpoints: allowedEndpoints,
+            AttributionConversationId: request.AttributionConversationId,
+            AncestorAssistantIds: [],
+            Lifetime: ResolveLifetime(request),
+            TargetMode: SandboxWireTargetMode.ProjectApi);
+
+        var issued = _jwtService.Mint(grant);
+        _logger.LogDebug(
+            "Minted sandbox wire JWT (project API mode) for execution {ExecutionId}, expires {ExpiresUtc}.",
+            request.ExecutionId,
+            issued.ExpiresAtUtc);
+
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["OPENAI_BASE_URL"] = BuildProjectWireBaseUrl(request.ProjectId),
+            ["OPENAI_API_KEY"] = issued.Token,
+        };
+    }
+
+    /// <summary>
+    /// Project wire route (/api/published/project/{projectId}/v1) derived from the
+    /// configured internal base URL, which shares the API host.
+    /// </summary>
+    internal string BuildProjectWireBaseUrl(Guid projectId)
+    {
+        if (!Uri.TryCreate(_options.InternalBaseUrl, UriKind.Absolute, out var baseUri))
+        {
+            throw new InvalidOperationException(
+                "SandboxWireApi:InternalBaseUrl is not a valid absolute URI; cannot derive the project wire base URL.");
+        }
+
+        return $"{baseUri.Scheme}://{baseUri.Authority}/api/published/project/{projectId:D}/v1";
+    }
+
+    private TimeSpan ResolveLifetime(SandboxWireProvisionRequest request) =>
+        request.Lifetime > TimeSpan.Zero
+            ? request.Lifetime
+            : TimeSpan.FromMinutes(_options.DefaultLifetimeMinutes);
 
     internal static IReadOnlyList<string> ResolveAllowedEndpoints(SandboxWireApiConfigDto config)
     {

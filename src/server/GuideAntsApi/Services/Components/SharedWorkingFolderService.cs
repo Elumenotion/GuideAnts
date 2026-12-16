@@ -740,7 +740,7 @@ public sealed class SharedWorkingFolderService : ISharedWorkingFolderService
             }
             else
             {
-                Directory.CreateSymbolicLink(linkPath, contentsRoot);
+                CreateDirectoryLink(linkPath, contentsRoot);
             }
 
             link.LinkRelativePath = folder.Name;
@@ -830,12 +830,12 @@ public sealed class SharedWorkingFolderService : ISharedWorkingFolderService
                     if (!IsDirectorySymlinkPointingAt(linkPath, contentsRoot))
                     {
                         RemoveSymlinkIfPresent(linkPath);
-                        Directory.CreateSymbolicLink(linkPath, contentsRoot);
+                        CreateDirectoryLink(linkPath, contentsRoot);
                     }
                 }
                 else
                 {
-                    Directory.CreateSymbolicLink(linkPath, contentsRoot);
+                    CreateDirectoryLink(linkPath, contentsRoot);
                 }
 
                 link.LinkRelativePath = folder.Name;
@@ -1038,7 +1038,27 @@ public sealed class SharedWorkingFolderService : ISharedWorkingFolderService
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(linkPath)!);
-        Directory.CreateSymbolicLink(linkPath, target);
+        CreateDirectoryLink(linkPath, target);
+    }
+
+    /// <summary>
+    /// Creates a directory symlink on every platform. Windows requires Developer Mode
+    /// (or elevation) for CreateSymbolicLink; there is no silent fallback, so a missing
+    /// privilege surfaces as a clear LinkError instead of a missing link.
+    /// </summary>
+    private static void CreateDirectoryLink(string linkPath, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(linkPath, target);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new UnauthorizedAccessException(
+                $"Cannot create the shared folder link '{linkPath}': Windows requires "
+                + "Developer Mode or elevation to create symlinks (SeCreateSymbolicLinkPrivilege). "
+                + "Enable Developer Mode and re-link the folder.");
+        }
     }
 
     private static void InvalidateSharedCaches(Guid folderId, string? leafName)

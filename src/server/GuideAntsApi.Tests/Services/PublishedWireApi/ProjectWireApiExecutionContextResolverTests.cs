@@ -4,6 +4,8 @@ using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Models;
 using GuideAntsApi.Services.PublishedWireApi;
+using GuideAntsApi.Options;
+using GuideAntsApi.Services.SandboxWireApi;
 using GuideAntsApi.Tests.BackgroundJobs;
 using GuideAntsApi.Tests.TestUtils;
 using Microsoft.AspNetCore.Http;
@@ -149,8 +151,105 @@ public sealed class ProjectWireApiExecutionContextResolverTests
         result.Success.Should().BeFalse();
     }
 
+    [TestMethod]
+    public async Task ResolveAsync_Accepts_sandbox_wire_jwt_without_api_key()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"projwire-jwt-{Guid.NewGuid():N}");
+        var (projectId, guideId) = await SeedProjectAsync(options, apiKeyHash: null, modelName: null);
+        await using var db = new ApplicationDbContext(options);
+        var resolver = CreateResolver(db);
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = $"Bearer {MintWireToken(projectId, guideId, Guid.NewGuid())}";
+
+        var result = await resolver.ResolveAsync(ctx, projectId, null, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        result.Context!.ProjectId.Should().Be(projectId);
+        result.Context.AuthMode.Should().Be(PublishedApiAuthMode.AppIdentity);
+        result.Context.ExternalUserIdentity.Should().StartWith("sandbox:");
+    }
+
+    [TestMethod]
+    public async Task ResolveAsync_Rejects_sandbox_wire_jwt_for_other_project()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"projwire-jwt-xproject-{Guid.NewGuid():N}");
+        var (projectId, guideId) = await SeedProjectAsync(options, apiKeyHash: null, modelName: null);
+        await using var db = new ApplicationDbContext(options);
+        var resolver = CreateResolver(db);
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = $"Bearer {MintWireToken(Guid.NewGuid(), guideId, Guid.NewGuid())}";
+
+        var result = await resolver.ResolveAsync(ctx, projectId, null, CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task ResolveAsync_Rejects_invalid_sandbox_wire_jwt_when_no_valid_api_key()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"projwire-jwt-bad-{Guid.NewGuid():N}");
+        var (projectId, _) = await SeedProjectAsync(options, apiKeyHash: PublishedGuideAuthService.HashApiKey(ApiKey), modelName: null);
+        await using var db = new ApplicationDbContext(options);
+        var resolver = CreateResolver(db);
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = "Bearer not-a-jwt";
+
+        var result = await resolver.ResolveAsync(ctx, projectId, null, CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task ResolveAsync_FallsBack_to_api_key_when_bearer_is_not_a_wire_jwt()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"projwire-fallback-{Guid.NewGuid():N}");
+        var (projectId, _) = await SeedProjectAsync(options, apiKeyHash: PublishedGuideAuthService.HashApiKey(ApiKey), modelName: null);
+        await using var db = new ApplicationDbContext(options);
+        var resolver = CreateResolver(db);
+        // OpenAI SDK sends the API key as a bearer token; an unparseable bearer
+        // must not mask a valid x-guideants-apikey header.
+        var ctx = WithKey(new DefaultHttpContext());
+        ctx.Request.Headers.Authorization = "Bearer gak_project_test";
+
+        var result = await resolver.ResolveAsync(ctx, projectId, null, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        result.Context!.AuthMode.Should().Be(PublishedApiAuthMode.ApiKey);
+    }
+
     private static ProjectWireApiExecutionContextResolver CreateResolver(ApplicationDbContext db) =>
-        new(db, new FakeNotebookService(db), NullLogger<ProjectWireApiExecutionContextResolver>.Instance);
+        new(db, new FakeNotebookService(db), CreateJwtService(), NullLogger<ProjectWireApiExecutionContextResolver>.Instance);
+
+    private const string WireSigningKey = "guideants-unit-tests-sandbox-wire-signing-key-2026";
+
+    private static SandboxWireJwtService CreateJwtService() =>
+        new(Microsoft.Extensions.Options.Options.Create(new SandboxWireApiOptions
+        {
+            Issuer = "GuideAnts.Test",
+            Audience = SandboxWireApiOptions.DefaultAudience,
+            SigningKey = WireSigningKey,
+            InternalBaseUrl = "http://localhost/api/internal/sandbox/openai/v1",
+            DefaultLifetimeMinutes = 35,
+        }));
+
+    private static string MintWireToken(Guid projectId, Guid ownerAssistantId, Guid targetAssistantId)
+    {
+        var jwtService = CreateJwtService();
+        var issued = jwtService.Mint(new SandboxWireExecutionGrant(
+            ExecutionId: Guid.NewGuid(),
+            ProjectId: projectId,
+            NotebookId: Guid.NewGuid(),
+            OwnerAssistantId: ownerAssistantId,
+            TargetAssistantId: targetAssistantId,
+            TargetAssistantName: "Wire Target",
+            AllowedEndpoints: ["chat.completions"],
+            AttributionConversationId: null,
+            AncestorAssistantIds: [],
+            Lifetime: TimeSpan.FromMinutes(35),
+            DailyLimitUsd: null,
+            MonthlyLimitUsd: null));
+        return issued.Token;
+    }
 
     private static DefaultHttpContext WithKey(DefaultHttpContext ctx, string key = ApiKey)
     {

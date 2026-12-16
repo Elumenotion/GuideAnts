@@ -3,6 +3,7 @@ using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Endpoints;
 using GuideAntsApi.Services.Components;
+using GuideAntsApi.Services.SandboxWireApi;
 using GuideAntsApi.Services.Usage;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,9 +29,11 @@ public sealed record ProjectWireApiResolution(
 
 /// <summary>
 /// Resolves a request against the project-level published wire API:
-/// config exists and is active, the API key is present and valid, the requested
-/// model maps to a configured guide, and the guide's notebook exists -
-/// created on first invocation ("{Guide.Name} for Project API") when it does not.
+/// config exists and is active, the caller is authenticated - either with the
+/// project API key or with a sandbox wire execution JWT (same validation the
+/// sandbox wire API uses) - the requested model maps to a configured guide,
+/// and the guide's notebook exists - created on first invocation
+/// ("{Guide.Name} for Project API") when it does not.
 /// </summary>
 public interface IProjectWireApiExecutionContextResolver
 {
@@ -47,15 +50,18 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
 
     private readonly ApplicationDbContext _db;
     private readonly INotebookService _notebookService;
+    private readonly ISandboxWireJwtService _jwtService;
     private readonly ILogger<ProjectWireApiExecutionContextResolver> _logger;
 
     public ProjectWireApiExecutionContextResolver(
         ApplicationDbContext db,
         INotebookService notebookService,
+        ISandboxWireJwtService jwtService,
         ILogger<ProjectWireApiExecutionContextResolver> logger)
     {
         _db = db;
         _notebookService = notebookService;
+        _jwtService = jwtService;
         _logger = logger;
     }
 
@@ -76,23 +82,25 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
             return ProjectWireApiResolution.Fail(OpenAiWireErrorResults.EndpointDisabled("project"));
         }
 
-        // The API key is required: a missing hash or a missing/wrong header both fail with 401.
-        if (string.IsNullOrWhiteSpace(api.ApiKeyHash))
+        // Sandbox wire execution JWTs are accepted alongside the project API key:
+        // the same per-run token the sandbox wire API mints and validates. The JWT
+        // carries its own project binding, which must match the routed project.
+        var sandboxWireGrant = TryReadSandboxWireGrant(httpContext);
+        if (sandboxWireGrant is null && !ApiKeyIsValid(api, httpContext, out var apiKeyFailure))
         {
-            return ProjectWireApiResolution.Fail(
-                OpenAiWireErrorResults.AuthenticationFailed(
-                    "This project's published API requires an API key. None is configured.",
-                    code: "api_key_not_configured"));
+            return ProjectWireApiResolution.Fail(apiKeyFailure!);
         }
 
-        var providedKey = ReadApiKey(httpContext);
-        if (string.IsNullOrWhiteSpace(providedKey) ||
-            !string.Equals(PublishedGuideAuthService.HashApiKey(providedKey), api.ApiKeyHash, StringComparison.OrdinalIgnoreCase))
+        if (sandboxWireGrant is not null && sandboxWireGrant.ProjectId != projectId)
         {
+            _logger.LogWarning(
+                "Sandbox wire JWT for project {TokenProjectId} presented to project {RouteProjectId} wire API.",
+                sandboxWireGrant.ProjectId,
+                projectId);
             return ProjectWireApiResolution.Fail(
                 OpenAiWireErrorResults.AuthenticationFailed(
-                    "Invalid API key.",
-                    code: "invalid_api_key"));
+                    "Invalid sandbox wire token.",
+                    code: "invalid_sandbox_wire_token"));
         }
 
         var model = ResolveModel(api, requestedModel);
@@ -135,8 +143,10 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
             GuideId: model.GuideId,
             PublishedGuide: null!,
             WireApiConfig: new PublishedWireApiConfigDto { Enabled = true },
-            AuthMode: PublishedApiAuthMode.ApiKey,
-            ExternalUserIdentity: null,
+            AuthMode: sandboxWireGrant is null ? PublishedApiAuthMode.ApiKey : PublishedApiAuthMode.AppIdentity,
+            ExternalUserIdentity: sandboxWireGrant is null
+                ? null
+                : $"sandbox:{sandboxWireGrant.ExecutionId:N}",
             InternalUserId: null,
             SourceChannel: WireApiSourceChannel,
             ExternalRequestId: ResolveExternalRequestId(httpContext),
@@ -151,7 +161,7 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
                 PublishedGuideId: null,
                 SourceChannel: WireApiSourceChannel,
                 ExternalRequestId: context.ExternalRequestId,
-                ExternalUserIdentity: null));
+                ExternalUserIdentity: context.ExternalUserIdentity));
 
         return ProjectWireApiResolution.Pass(context, model);
     }
@@ -211,6 +221,63 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
             _logger.LogError(ex, "Failed to provision project API notebook for guide {GuideId}", model.GuideId);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Reads a sandbox wire execution JWT from the bearer token, using the same
+    /// validation as the sandbox wire API. Returns null when no bearer token is
+    /// present or the token does not validate; callers fall back to the API key.
+    /// </summary>
+    private SandboxWireExecutionGrant? TryReadSandboxWireGrant(HttpContext httpContext)
+    {
+        var authorization = httpContext.Request.Headers.Authorization.ToString();
+        if (string.IsNullOrWhiteSpace(authorization) ||
+            !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var token = authorization["Bearer ".Length..].Trim();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        if (!_jwtService.TryValidate(token, out var grant, out var failureReason))
+        {
+            _logger.LogWarning("Project wire API rejected sandbox wire token: {Reason}", failureReason);
+            return null;
+        }
+
+        return grant;
+    }
+
+    private static bool ApiKeyIsValid(
+        DataModel.Models.ProjectPublishedApi api,
+        HttpContext httpContext,
+        out IResult? failure)
+    {
+        // The API key is required: a missing hash or a missing/wrong header both fail with 401.
+        if (string.IsNullOrWhiteSpace(api.ApiKeyHash))
+        {
+            failure = OpenAiWireErrorResults.AuthenticationFailed(
+                "This project's published API requires an API key. None is configured.",
+                code: "api_key_not_configured");
+            return false;
+        }
+
+        var providedKey = ReadApiKey(httpContext);
+        if (string.IsNullOrWhiteSpace(providedKey) ||
+            !string.Equals(PublishedGuideAuthService.HashApiKey(providedKey), api.ApiKeyHash, StringComparison.OrdinalIgnoreCase))
+        {
+            failure = OpenAiWireErrorResults.AuthenticationFailed(
+                "Invalid API key.",
+                code: "invalid_api_key");
+            return false;
+        }
+
+        failure = null;
+        return true;
     }
 
     private static string? ReadApiKey(HttpContext httpContext)

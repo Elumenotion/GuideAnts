@@ -1,0 +1,5 @@
+{
+  "name": "UI Tester",
+  "description": "Drives the GuideAnts user interface with Playwright and captures screenshot evidence. UI-only: no API calls, no workarounds, blocked is terminal.",
+  "tools": []
+}

@@ -64,4 +64,71 @@ public sealed class SandboxWireJwtServiceTests
 
         endpoints.Should().Equal("models");
     }
+
+    [TestMethod]
+    public void Mint_and_validate_round_trips_project_api_mode()
+    {
+        var sut = CreateSut();
+        var owner = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+
+        var issued = sut.Mint(new SandboxWireExecutionGrant(
+            ExecutionId: Guid.NewGuid(),
+            ProjectId: projectId,
+            NotebookId: Guid.NewGuid(),
+            OwnerAssistantId: owner,
+            TargetAssistantId: Guid.Empty,
+            TargetAssistantName: string.Empty,
+            AllowedEndpoints: ["chat.completions"],
+            AttributionConversationId: null,
+            AncestorAssistantIds: [],
+            Lifetime: TimeSpan.FromMinutes(35),
+            TargetMode: SandboxWireTargetMode.ProjectApi));
+
+        sut.TryValidate(issued.Token, out var grant, out _).Should().BeTrue();
+        grant!.TargetMode.Should().Be(SandboxWireTargetMode.ProjectApi);
+        grant.TargetAssistantId.Should().Be(Guid.Empty);
+        grant.ProjectId.Should().Be(projectId);
+    }
+
+    [TestMethod]
+    public void Mint_rejects_empty_target_in_assistant_mode()
+    {
+        var sut = CreateSut();
+
+        Action act = () => sut.Mint(new SandboxWireExecutionGrant(
+            ExecutionId: Guid.NewGuid(),
+            ProjectId: Guid.NewGuid(),
+            NotebookId: Guid.NewGuid(),
+            OwnerAssistantId: Guid.NewGuid(),
+            TargetAssistantId: Guid.Empty,
+            TargetAssistantName: string.Empty,
+            AllowedEndpoints: ["chat.completions"],
+            AttributionConversationId: null,
+            AncestorAssistantIds: [],
+            Lifetime: TimeSpan.FromMinutes(35)));
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*target assistant is required*");
+    }
+
+    [TestMethod]
+    public void Mint_rejects_non_empty_target_in_project_mode()
+    {
+        var sut = CreateSut();
+
+        Action act = () => sut.Mint(new SandboxWireExecutionGrant(
+            ExecutionId: Guid.NewGuid(),
+            ProjectId: Guid.NewGuid(),
+            NotebookId: Guid.NewGuid(),
+            OwnerAssistantId: Guid.NewGuid(),
+            TargetAssistantId: Guid.NewGuid(),
+            TargetAssistantName: "Target",
+            AllowedEndpoints: ["chat.completions"],
+            AttributionConversationId: null,
+            AncestorAssistantIds: [],
+            Lifetime: TimeSpan.FromMinutes(35),
+            TargetMode: SandboxWireTargetMode.ProjectApi));
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*must be empty in project API mode*");
+    }
 }
