@@ -127,6 +127,9 @@ public class ConversationService : IConversationService
     public Task<PagedUserConversationsDto> GetUserConversationsAsync(UserConversationsQuery query) =>
         _queryService.GetUserConversationsAsync(query);
 
+    public Task<IReadOnlyList<ConversationSearchResultDto>> SearchConversationsAsync(ConversationSearchQuery query) =>
+        _queryService.SearchConversationsAsync(query);
+
     public async IAsyncEnumerable<StreamingEvent> SendMessageStreamToConversationAsync(
         Guid conversationId,
         SendMessageRequest request,

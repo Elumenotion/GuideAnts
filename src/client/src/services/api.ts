@@ -2354,6 +2354,17 @@ export const api = {
         getWorkspace: () => callApi<import('../types/systemGuide').SystemGuideWorkspaceDto>('/system-guide/workspace'),
     },
     conversations: {
+        search: (query: import('../types/conversation').ConversationSearchQuery) => {
+            const params = new URLSearchParams();
+            params.append('search', query.search);
+            params.append('scope', query.scope);
+            if (query.projectId) params.append('projectId', query.projectId);
+            if (query.notebookId) params.append('notebookId', query.notebookId);
+            if (query.maxResults) params.append('maxResults', query.maxResults.toString());
+            return callApi<import('../types/conversation').ConversationSearchResultDto[]>(
+                `/conversations/search?${params.toString()}`
+            );
+        },
         getUserConversations: (query?: import('../types/conversation').UserConversationsQuery) => {
             const params = new URLSearchParams();
             if (query?.page) params.append('page', query.page.toString());

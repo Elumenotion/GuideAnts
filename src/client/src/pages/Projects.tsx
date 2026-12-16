@@ -314,7 +314,7 @@ const Projects = () => {
             </div>
           </div>
           <HeaderActionsBar>
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope="global" />
             <HomeButton />
             <GuidesButton />
             <SettingsButton />

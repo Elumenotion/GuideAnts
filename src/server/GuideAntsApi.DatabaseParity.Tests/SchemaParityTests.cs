@@ -39,6 +39,14 @@ public sealed class SchemaParityTests
     internal static readonly (string Table, string Column, string Index) PostgresFullTextObjects =
         ("DocumentChunks", "ContentTsv", "IX_DocumentChunks_ContentTsv");
 
+    /// <summary>
+    /// The same stand-in for the scoped conversation search (migration AddConversationMessageFullText):
+    /// a generated <c>tsvector</c> column and GIN index on <c>NotebookConversationMessages</c>, standing
+    /// in for the SQL Server full-text index on the same column (catalog ConversationSearch_Catalog).
+    /// </summary>
+    internal static readonly (string Table, string Column, string Index) ConversationMessageFullTextObjects =
+        ("NotebookConversationMessages", "ContentTsv", "IX_NotebookConversationMessages_ContentTsv");
+
     private static SchemaSnapshot _sqlServer = null!;
     private static SchemaSnapshot _postgres = null!;
     private static IReadOnlyList<SchemaTable> _sqlServerTables = null!;
@@ -97,13 +105,18 @@ public sealed class SchemaParityTests
             _postgres.Tables[Name(table)].Columns.Select(c => c.Name).Should().NotContain(new[] { column, "xmin" });
         }
 
-        // The full-text column is Postgres-only by design (see PostgresFullTextObjects).
+        // The full-text columns are Postgres-only by design (see PostgresFullTextObjects and
+        // ConversationMessageFullTextObjects).
         _postgres.Tables[PostgresFullTextObjects.Table].Columns.Should().ContainSingle(c => c.Name == PostgresFullTextObjects.Column)
+            .Which.TypeCategory.Should().Be("other:tsvector");
+        _postgres.Tables[ConversationMessageFullTextObjects.Table].Columns.Should().ContainSingle(c => c.Name == ConversationMessageFullTextObjects.Column)
             .Which.TypeCategory.Should().Be("other:tsvector");
 
         ShouldMatch(
             ColumnLines(_sqlServerTables.Select(t => (t.Name, t.Columns.Where(c => c.TypeCategory != SchemaSnapshot.RowVersionCategory))), nullability: true),
-            ColumnLines(_postgres.Tables.Values.Select(t => (t.Name, t.Columns.Where(c => (t.Name, c.Name) != (PostgresFullTextObjects.Table, PostgresFullTextObjects.Column)))), nullability: true),
+            ColumnLines(_postgres.Tables.Values.Select(t => (t.Name, t.Columns.Where(c =>
+                (t.Name, c.Name) != (PostgresFullTextObjects.Table, PostgresFullTextObjects.Column)
+                && (t.Name, c.Name) != (ConversationMessageFullTextObjects.Table, ConversationMessageFullTextObjects.Column)))), nullability: true),
             "Columns");
     }
 
@@ -125,12 +138,17 @@ public sealed class SchemaParityTests
         noOpTable.Indexes.Single(i => i.Name == NoOpSqlServerFilter.Index).HasFilter.Should().BeTrue();
         noOpTable.Columns.Single(c => c.Name == NoOpSqlServerFilter.Column).IsNullable.Should().BeFalse();
 
-        // The full-text index is Postgres-only by design (see PostgresFullTextObjects).
+        // The full-text indexes are Postgres-only by design (see PostgresFullTextObjects and
+        // ConversationMessageFullTextObjects).
         _postgres.Tables[PostgresFullTextObjects.Table].Indexes.Should().ContainSingle(i => i.Name == PostgresFullTextObjects.Index)
             .Which.Columns.Should().Equal(PostgresFullTextObjects.Column);
+        _postgres.Tables[ConversationMessageFullTextObjects.Table].Indexes.Should().ContainSingle(i => i.Name == ConversationMessageFullTextObjects.Index)
+            .Which.Columns.Should().Equal(ConversationMessageFullTextObjects.Column);
         var postgresTables = _postgres.Tables.Values.Select(t => t with
         {
-            Indexes = t.Indexes.Where(i => (t.Name, i.Name) != (PostgresFullTextObjects.Table, PostgresFullTextObjects.Index)).ToList(),
+            Indexes = t.Indexes.Where(i =>
+                (t.Name, i.Name) != (PostgresFullTextObjects.Table, PostgresFullTextObjects.Index)
+                && (t.Name, i.Name) != (ConversationMessageFullTextObjects.Table, ConversationMessageFullTextObjects.Index)).ToList(),
         });
 
         ShouldMatch(
@@ -157,7 +175,9 @@ public sealed class SchemaParityTests
                 JOIN sys.indexes i ON i.object_id = fi.object_id AND i.index_id = fi.unique_index_id
                 JOIN sys.fulltext_catalogs fc ON fc.fulltext_catalog_id = fi.fulltext_catalog_id
                 """).ToListAsync();
-            sqlServerFullText.Should().Equal("DocumentChunks(Content) KEY PK_DocumentChunks ON DocumentChunks_Catalog");
+            sqlServerFullText.Should().Equal(
+                "DocumentChunks(Content) KEY PK_DocumentChunks ON DocumentChunks_Catalog",
+                "NotebookConversationMessages(Content) KEY PK_NotebookConversationMessages ON ConversationSearch_Catalog");
         }
 
         await using var postgres = ParityAssembly.Databases.CreateContext(DatabaseProvider.Postgres);
@@ -195,14 +215,14 @@ public sealed class SchemaParityTests
         try
         {
             await context.Database.MigrateAsync();
-            (await FullTextObjectsAsync()).Should().Equal("column", "config", "dictionary", "function", "index");
+            (await FullTextObjectsAsync()).Should().Equal("column", "column", "config", "dictionary", "function", "index", "index");
 
             var baseline = context.Database.GetMigrations().First();
             await context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync(baseline);
             (await FullTextObjectsAsync()).Should().BeEmpty();
 
             await context.Database.MigrateAsync();
-            (await FullTextObjectsAsync()).Should().Equal("column", "config", "dictionary", "function", "index");
+            (await FullTextObjectsAsync()).Should().Equal("column", "column", "config", "dictionary", "function", "index", "index");
         }
         finally
         {
@@ -212,7 +232,9 @@ public sealed class SchemaParityTests
         Task<List<string>> FullTextObjectsAsync() => context.Database.SqlQueryRaw<string>("""
             SELECT kind AS "Value" FROM (
                 SELECT 'column' AS kind FROM pg_attribute WHERE attrelid = '"DocumentChunks"'::regclass AND attname = 'ContentTsv' AND NOT attisdropped
+                UNION ALL SELECT 'column' AS kind FROM pg_attribute WHERE attrelid = '"NotebookConversationMessages"'::regclass AND attname = 'ContentTsv' AND NOT attisdropped
                 UNION ALL SELECT 'index' FROM pg_class WHERE relname = 'IX_DocumentChunks_ContentTsv'
+                UNION ALL SELECT 'index' FROM pg_class WHERE relname = 'IX_NotebookConversationMessages_ContentTsv'
                 UNION ALL SELECT 'function' FROM pg_proc WHERE proname = 'guideants_fts_normalize'
                 UNION ALL SELECT 'config' FROM pg_ts_config WHERE cfgname = 'guideants_english_nostem'
                 UNION ALL SELECT 'dictionary' FROM pg_ts_dict WHERE dictname = 'guideants_simple_english'

@@ -1,7 +1,8 @@
 import { FiDownload, FiLoader, FiSave, FiX } from 'react-icons/fi';
 import { TourStartButton } from '../../../tour/TourStartButton';
 import { HeaderActionsBar } from '../../common/HeaderActionsBar';
-import { GuideAntsGuideButton } from '../../../features/guideantsGuide/GuideAntsGuideButton';
+import { GuideAntsGuideButton, type GuideButtonScope } from '../../../features/guideantsGuide/GuideAntsGuideButton';
+import { useLocation } from 'react-router';
 import { HomeButton } from '../../common/HomeButton';
 import { GuidesButton } from '../../common/GuidesButton';
 import { SettingsButton } from '../../common/SettingsButton';
@@ -23,6 +24,10 @@ const headerIconButtonClass =
   'flex h-10 w-10 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 transition-colors hover:bg-gray-50';
 
 export function EditorHeader({ isEditing, saving, showExport, entityType, entityName, hasValidationErrors, onCancel, onSave, onExport, tourScreenId }: EditorHeaderProps) {
+  const location = useLocation();
+  // The guide editor is served at both /guides/... (global) and
+  // /projects/:projectId/guides/... (project); derive the scope from the route.
+  const searchScope: GuideButtonScope = /^\/projects\/[\w-]+\//.test(location.pathname) ? 'project' : 'global';
   const entityLabel = entityType.charAt(0).toUpperCase() + entityType.slice(1);
   const backLabel = entityType === 'guide' ? 'Back to Guides' : 'Back to Assistants';
   const saveLabel = saving ? 'Saving...' : `Save ${entityLabel}`;
@@ -45,7 +50,7 @@ export function EditorHeader({ isEditing, saving, showExport, entityType, entity
             </h1>
           </div>
           <HeaderActionsBar>
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope={searchScope} />
             {isEditing && showExport && (
               <button
                 type="button"

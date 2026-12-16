@@ -148,6 +148,11 @@ public class NotebookConversationStreamingToolCallsTests
                 TotalPages: 0
             ));
         }
+
+        public Task<IReadOnlyList<ConversationSearchResultDto>> SearchConversationsAsync(ConversationSearchQuery query)
+        {
+            return Task.FromResult<IReadOnlyList<ConversationSearchResultDto>>(Array.Empty<ConversationSearchResultDto>());
+        }
     }
 
     [ClassInitialize]
@@ -357,6 +362,11 @@ public class NotebookConversationStreamingToolCallsTests
                 PageSize: query.PageSize,
                 TotalPages: 0
             ));
+        }
+
+        public Task<IReadOnlyList<ConversationSearchResultDto>> SearchConversationsAsync(ConversationSearchQuery query)
+        {
+            return Task.FromResult<IReadOnlyList<ConversationSearchResultDto>>(Array.Empty<ConversationSearchResultDto>());
         }
         
         public async IAsyncEnumerable<StreamingEvent> SendMessageStreamToConversationAsync(Guid conversationId, SendMessageRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default, Guid? resolvedAssistantId = null)

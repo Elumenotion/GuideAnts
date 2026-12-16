@@ -72,7 +72,7 @@ function ProjectHeader({
                     )}
                 </div>
                 <HeaderActionsBar>
-                    <GuideAntsGuideButton />
+                    <GuideAntsGuideButton scope="project" />
                     {canEdit && onEdit && (
                         <button
                             onClick={onEdit}

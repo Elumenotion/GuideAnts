@@ -5,6 +5,7 @@ using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Conversations.Mapping;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using GuideAntsApi.BackgroundJobs.Services.Search;
 using DataModelChatRole = GuideAntsApi.DataModel.Models.ChatRole;
 
 namespace GuideAntsApi.Services.Conversations.Queries;
@@ -435,4 +436,247 @@ public class ConversationQueryService : IConversationQueryService
             TotalPages: totalPages
         );
     }
+
+    /// <summary>
+    /// Full-text search over conversation titles and user-visible message content
+    /// (synthetic run-loop rows excluded), scoped to global, project or notebook.
+    /// Weight = number of full-text matches (title tokens + message rows); ordered by
+    /// LastActivity desc, then weight desc.
+    /// </summary>
+    public async Task<IReadOnlyList<ConversationSearchResultDto>> SearchConversationsAsync(ConversationSearchQuery query)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var searchTerm = query.Search?.Trim();
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            return Array.Empty<ConversationSearchResultDto>();
+        }
+
+        if (query.Scope == ConversationSearchScope.Project && query.ProjectId is null)
+        {
+            throw new ArgumentException("ProjectId is required for project-scoped search.", nameof(query));
+        }
+        if (query.Scope == ConversationSearchScope.Notebook && query.NotebookId is null)
+        {
+            throw new ArgumentException("NotebookId is required for notebook-scoped search.", nameof(query));
+        }
+
+        var maxResults = Math.Max(1, Math.Min(100, query.MaxResults));
+
+        // Any authenticated user may search any visible conversation: no participation filter.
+        // Deleted and system projects are always excluded.
+        var scopeClause = query.Scope switch
+        {
+            ConversationSearchScope.Project => " AND p.\"Id\" = {0}",
+            ConversationSearchScope.Notebook => " AND nb.\"Id\" = {0}",
+            _ => string.Empty
+        };
+
+        if (db.Database.IsSqlServer())
+        {
+            return await SearchSqlServerAsync(db, searchTerm, query.Scope, query.ProjectId, query.NotebookId, maxResults);
+        }
+
+        return await SearchPostgresAsync(db, searchTerm, query.Scope, query.ProjectId, query.NotebookId, maxResults);
+    }
+
+    private static async Task<IReadOnlyList<ConversationSearchResultDto>> SearchSqlServerAsync(
+        ApplicationDbContext db,
+        string searchTerm,
+        ConversationSearchScope scope,
+        Guid? projectId,
+        Guid? notebookId,
+        int maxResults)
+    {
+        // Phrase match (double-quoted term) against the full-text index on
+        // NotebookConversationMessages.Content, plus a LIKE match on the conversation title.
+        // Weight = matching message rows + 1 when the title matches.
+        // Escaping follows HybridSearcher: double the quotes inside the phrase, then
+        // double single quotes for the SQL string literal.
+        var phrase = searchTerm.Replace("\"", "\"\"");
+        // CONTAINS takes a single-quoted string literal whose content is the
+        // double-quoted phrase; double single quotes for the literal itself.
+        var escapedPhrase = "\"" + phrase.Replace("'", "''") + "\"";
+
+        var scopeJoin = scope switch
+        {
+            ConversationSearchScope.Project => " AND p.\"Id\" = @scopeId",
+            ConversationSearchScope.Notebook => " AND nb.\"Id\" = @scopeId",
+            _ => string.Empty
+        };
+        var scopeParam = scope switch
+        {
+            ConversationSearchScope.Project => projectId!.Value,
+            ConversationSearchScope.Notebook => notebookId!.Value,
+            _ => (Guid?)null
+        };
+
+        var sql = $"""
+            WITH matches AS (
+                SELECT c."Id" AS ConversationId,
+                       COUNT(m."Id") AS MessageHits
+                FROM NotebookConversations c
+                JOIN Notebooks nb ON nb."Id" = c."NotebookId"
+                JOIN Projects p ON p."Id" = nb."ProjectId"
+                LEFT JOIN NotebookConversationMessages m
+                       ON m."NotebookConversationId" = c."Id"
+                      AND m."IsSynthetic" = 0
+                      AND CONTAINS(m."Content", '{escapedPhrase}')
+                WHERE p."Deleted" = 0 AND p."IsSystemProject" = 0{scopeJoin}
+                GROUP BY c."Id"
+            )
+            SELECT TOP (@maxResults)
+                   c."Id" AS ConversationId,
+                   c."Title" AS Title,
+                   p."Id" AS ProjectId,
+                   nb."Id" AS NotebookId,
+                   COALESCE((SELECT MAX(m2."Created") FROM NotebookConversationMessages m2
+                             WHERE m2."NotebookConversationId" = c."Id"), c."Created") AS LastActivity,
+                   CAST(matches.MessageHits AS INT)
+                     + CASE WHEN c."Title" LIKE @like THEN 1 ELSE 0 END AS Weight
+            FROM NotebookConversations c
+            JOIN matches ON matches.ConversationId = c."Id"
+            JOIN Notebooks nb ON nb."Id" = c."NotebookId"
+            JOIN Projects p ON p."Id" = nb."ProjectId"
+            WHERE (matches.MessageHits > 0 OR c."Title" LIKE @like){scopeJoin}
+            ORDER BY 5 DESC, 6 DESC, 1 ASC
+            """;
+
+        var connection = db.Database.GetDbConnection();
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@maxResults", System.Data.SqlDbType.Int) { Value = maxResults });
+            command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@like", System.Data.SqlDbType.NVarChar) { Value = $"%{searchTerm}%" });
+            if (scopeParam is not null)
+            {
+                command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@scopeId", System.Data.SqlDbType.UniqueIdentifier) { Value = scopeParam.Value });
+            }
+
+            var results = new List<ConversationSearchResultDto>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var id = reader.GetGuid(0);
+                results.Add(new ConversationSearchResultDto(
+                    id,
+                    reader.GetString(1),
+                    reader.GetDateTime(4),
+                    reader.GetInt32(5),
+                    BuildConversationUrl(reader.GetGuid(2), reader.GetGuid(3), id)));
+            }
+            return results;
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static async Task<IReadOnlyList<ConversationSearchResultDto>> SearchPostgresAsync(
+        ApplicationDbContext db,
+        string searchTerm,
+        ConversationSearchScope scope,
+        Guid? projectId,
+        Guid? notebookId,
+        int maxResults)
+    {
+        // Mirrors the SQL Server path: phrase match against the tsvector index on
+        // NotebookConversationMessages."ContentTsv" plus a LIKE match on the title.
+        var scopeJoin = scope switch
+        {
+            ConversationSearchScope.Project => " AND p.\"Id\" = @scopeId",
+            ConversationSearchScope.Notebook => " AND nb.\"Id\" = @scopeId",
+            _ => string.Empty
+        };
+        var scopeParam = scope switch
+        {
+            ConversationSearchScope.Project => projectId!.Value,
+            ConversationSearchScope.Notebook => notebookId!.Value,
+            _ => (Guid?)null
+        };
+
+        var sql = $"""
+            WITH q AS (
+                SELECT {PostgresFullText.NormalizeFunction}(@query) AS norm
+            ),
+            matches AS (
+                SELECT c."Id" AS "ConversationId",
+                       COUNT(m."Id") AS "MessageHits"
+                FROM "NotebookConversations" c
+                JOIN "Notebooks" nb ON nb."Id" = c."NotebookId"
+                JOIN "Projects" p ON p."Id" = nb."ProjectId"
+                CROSS JOIN q
+                LEFT JOIN "NotebookConversationMessages" m
+                       ON m."NotebookConversationId" = c."Id"
+                      AND m."IsSynthetic" = false
+                      AND m."ContentTsv" @@ phraseto_tsquery('{PostgresFullText.Config}', q.norm)
+                WHERE p."Deleted" = false AND p."IsSystemProject" = false{scopeJoin}
+                GROUP BY c."Id"
+            )
+            SELECT c."Id" AS "ConversationId",
+                   c."Title" AS "Title",
+                   p."Id" AS "ProjectId",
+                   nb."Id" AS "NotebookId",
+                   COALESCE((SELECT MAX(m2."Created") FROM "NotebookConversationMessages" m2
+                             WHERE m2."NotebookConversationId" = c."Id"), c."Created") AS "LastActivity",
+                   CAST(matches."MessageHits" AS INT)
+                     + CASE WHEN c."Title" LIKE @like THEN 1 ELSE 0 END AS "Weight"
+            FROM "NotebookConversations" c
+            JOIN matches ON matches."ConversationId" = c."Id"
+            JOIN "Notebooks" nb ON nb."Id" = c."NotebookId"
+            JOIN "Projects" p ON p."Id" = nb."ProjectId"
+            WHERE (matches."MessageHits" > 0 OR c."Title" LIKE @like){scopeJoin}
+            ORDER BY 5 DESC, 6 DESC, 1 ASC
+            LIMIT @maxResults
+            """;
+
+        var connection = db.Database.GetDbConnection();
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            AddParameter(command, "query", searchTerm);
+            AddParameter(command, "like", $"%{searchTerm}%");
+            AddParameter(command, "maxResults", maxResults);
+            if (scopeParam is not null)
+            {
+                AddParameter(command, "scopeId", scopeParam.Value);
+            }
+
+            var results = new List<ConversationSearchResultDto>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var id = reader.GetGuid(0);
+                results.Add(new ConversationSearchResultDto(
+                    id,
+                    reader.GetString(1),
+                    reader.GetDateTime(4),
+                    reader.GetInt32(5),
+                    BuildConversationUrl(reader.GetGuid(2), reader.GetGuid(3), id)));
+            }
+            return results;
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name.StartsWith('@') ? name : "@" + name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    private static string BuildConversationUrl(Guid projectId, Guid notebookId, Guid conversationId) =>
+        $"/projects/{projectId}/notebooks/{notebookId}?conversation={conversationId}";
 }

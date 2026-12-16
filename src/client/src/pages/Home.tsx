@@ -457,7 +457,7 @@ const Home = () => {
             </div>
           </div>
           <HeaderActionsBar>
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope="global" />
             {canCreateContent ? (
               <HeaderIconLinkButton
                 to="/new-project"

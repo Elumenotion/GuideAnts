@@ -250,7 +250,7 @@ export default function GlobalGuides() {
             </div>
           </div>
           <HeaderActionsBar>
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope="global" />
             <HomeButton />
             <GuidesButton />
             <SettingsButton />

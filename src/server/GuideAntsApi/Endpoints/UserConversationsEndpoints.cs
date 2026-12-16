@@ -36,6 +36,45 @@ public static class UserConversationsEndpoints
         .WithName("GetUserConversations")
         .Produces<PagedUserConversationsDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized);
+
+        // Scoped full-text search over conversation titles and user-visible message content.
+        // scope=global|project|notebook; project/notebook require the matching id parameter.
+        group.MapGet("/search", async (
+            [FromServices] IConversationService svc,
+            [FromQuery] string search,
+            [FromQuery] string scope = "global",
+            [FromQuery] Guid? projectId = null,
+            [FromQuery] Guid? notebookId = null,
+            [FromQuery] int maxResults = 50) =>
+        {
+            if (!Enum.TryParse<ConversationSearchScope>(scope, ignoreCase: true, out var parsedScope))
+            {
+                return Results.BadRequest(new { error = $"Unknown scope '{scope}'. Expected global, project or notebook." });
+            }
+
+            var query = new ConversationSearchQuery
+            {
+                Search = search,
+                Scope = parsedScope,
+                ProjectId = projectId,
+                NotebookId = notebookId,
+                MaxResults = maxResults
+            };
+
+            try
+            {
+                var results = await svc.SearchConversationsAsync(query);
+                return Results.Ok(results);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithName("SearchConversations")
+        .Produces<IReadOnlyList<ConversationSearchResultDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized);
     }
 }
 

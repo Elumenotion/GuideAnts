@@ -216,6 +216,11 @@ public class NotebookConversationAssistantSwitchingTests
                 TotalPages: 0
             ));
         }
+
+        public Task<IReadOnlyList<ConversationSearchResultDto>> SearchConversationsAsync(ConversationSearchQuery query)
+        {
+            return Task.FromResult<IReadOnlyList<ConversationSearchResultDto>>(Array.Empty<ConversationSearchResultDto>());
+        }
     }
 
     [ClassInitialize]

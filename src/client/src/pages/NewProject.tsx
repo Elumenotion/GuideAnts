@@ -64,7 +64,7 @@ export default function NewProject() {
             <div className="max-w-2xl mx-auto">
                 <div className="mb-2">
                     <HeaderActionsBar>
-                        <GuideAntsGuideButton />
+                        <GuideAntsGuideButton scope="global" />
                         <HomeButton />
                         <GuidesButton />
                         <SettingsButton />

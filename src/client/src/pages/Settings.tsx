@@ -614,7 +614,7 @@ export default function Settings() {
             </div>
           </div>
           <HeaderActionsBar className="self-end sm:self-auto">
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope="global" />
             {isAdmin ? (
               <HeaderIconLinkButton
                 to="/settings/system-guides"

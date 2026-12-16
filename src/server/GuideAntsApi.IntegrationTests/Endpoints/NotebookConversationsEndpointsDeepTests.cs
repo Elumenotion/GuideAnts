@@ -417,14 +417,16 @@ public sealed class NotebookConversationsEndpointsDeepTests : BaseEndpointTest
             await db.SaveChangesAsync();
         }
 
-        // Fork point: the first turn's user message. The fork must contain only turn 1.
+        // Fork point: the SECOND turn's user message. The fork keeps only the turns
+        // strictly before it (turn 1); the fork-point message itself belongs to the
+        // draft, not the forked transcript (same cut point as Prune).
         Guid forkPointMessageId;
         using (var scope = SharedFactory!.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             forkPointMessageId = await db.NotebookConversationMessages
                 .Where(m => m.NotebookConversationId == created.ConversationId
-                    && m.TurnIndex == 1 && m.Role == DataModelChatRole.User)
+                    && m.TurnIndex == 2 && m.Role == DataModelChatRole.User)
                 .Select(m => m.Id)
                 .FirstAsync();
         }

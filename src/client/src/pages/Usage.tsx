@@ -138,7 +138,7 @@ const Usage = () => {
             </div>
           </div>
           <HeaderActionsBar>
-            <GuideAntsGuideButton />
+            <GuideAntsGuideButton scope="global" />
             <HomeButton />
             <GuidesButton />
             <SettingsButton />

@@ -266,6 +266,26 @@ export interface PagedUserConversationsDto {
   totalPages: number;
 }
 
+export type ConversationSearchScope = 'global' | 'project' | 'notebook';
+
+export interface ConversationSearchQuery {
+  search: string;
+  scope: ConversationSearchScope;
+  projectId?: string;
+  notebookId?: string;
+  maxResults?: number;
+}
+
+export interface ConversationSearchResultDto {
+  conversationId: string;
+  title: string;
+  /** UTC instant; render in the browser's locale. */
+  lastActivity: string;
+  weight: number;
+  /** Client route, e.g. /projects/{projectId}/notebooks/{notebookId}?conversation={id} */
+  url: string;
+}
+
 export interface UserConversationsQuery {
   page?: number;
   pageSize?: number;
