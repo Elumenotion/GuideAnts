@@ -1,4 +1,4 @@
-using AntRunner.Chat.Abstractions;
+﻿using AntRunner.Chat.Abstractions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Models.Conversations;
 using GuideAntsApi.Services.Auth;
@@ -493,12 +493,10 @@ public class ConversationQueryService : IConversationQueryService
         // Phrase match (double-quoted term) against the full-text index on
         // NotebookConversationMessages.Content, plus a LIKE match on the conversation title.
         // Weight = matching message rows + 1 when the title matches.
-        // Escaping follows HybridSearcher: double the quotes inside the phrase, then
-        // double single quotes for the SQL string literal.
+        // The CONTAINS search condition is built in C# (double the quotes inside the
+        // phrase) and passed as a parameter, so user input never enters the SQL text.
         var phrase = searchTerm.Replace("\"", "\"\"");
-        // CONTAINS takes a single-quoted string literal whose content is the
-        // double-quoted phrase; double single quotes for the literal itself.
-        var escapedPhrase = "\"" + phrase.Replace("'", "''") + "\"";
+        var ftQuery = "\"" + phrase + "\"";
 
         var scopeJoin = scope switch
         {
@@ -523,7 +521,7 @@ public class ConversationQueryService : IConversationQueryService
                 LEFT JOIN NotebookConversationMessages m
                        ON m."NotebookConversationId" = c."Id"
                       AND m."IsSynthetic" = 0
-                      AND CONTAINS(m."Content", '{escapedPhrase}')
+                      AND CONTAINS(m."Content", @ftQuery)
                 WHERE p."Deleted" = 0 AND p."IsSystemProject" = 0{scopeJoin}
                 GROUP BY c."Id"
             )
@@ -551,6 +549,7 @@ public class ConversationQueryService : IConversationQueryService
             using var command = connection.CreateCommand();
             command.CommandText = sql;
             command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@maxResults", System.Data.SqlDbType.Int) { Value = maxResults });
+            command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@ftQuery", System.Data.SqlDbType.NVarChar) { Value = ftQuery });
             command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@like", System.Data.SqlDbType.NVarChar) { Value = $"%{searchTerm}%" });
             if (scopeParam is not null)
             {
