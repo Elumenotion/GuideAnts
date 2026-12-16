@@ -903,6 +903,16 @@ const CellList = React.memo(function CellList({
               const workflowOnlyMessages = finalAssistantHasToolCalls
                 ? workflowMessages
                 : workflowMessages.filter(m => m.id !== finalAssistantMessage?.id);
+              // Mirror of the server's HasVisibleAssistantBody rule: an assistant message
+              // with no text, no attachments, and no turn-file record has no visible body.
+              // When it carries only tool calls those are already rendered inside the
+              // workflow section, so rendering it again as a cell produces an empty bubble.
+              const finalAssistantHasVisibleBody = !!finalAssistantMessage && (
+                (finalAssistantMessage.content ?? '').trim().length > 0
+                || (finalAssistantMessage.attachments?.length ?? 0) > 0
+                || (finalAssistantMessage.turnFilesCreated?.length ?? 0) > 0
+                || (finalAssistantMessage.turnFilesModified?.length ?? 0) > 0
+              );
               const isLastTurn = idx === groupedTurns.length - 1;
               const turnIndexOfThisTurn = turn.allMessages[0]?.turnIndex;
               // Anchored after the boundary turn rather than before the one following it, so the
@@ -942,8 +952,8 @@ const CellList = React.memo(function CellList({
                     </div>
                   )}
 
-                  {/* Show final assistant message as AssistantCell if it exists */}
-                  {finalAssistantMessage && (
+                  {/* Show final assistant message as AssistantCell if it has a visible body */}
+                  {finalAssistantMessage && finalAssistantHasVisibleBody && (
                     <AssistantCellWrapper
                       key={`final-assistant-${finalAssistantMessage.id}`}
                       message={finalAssistantMessage}

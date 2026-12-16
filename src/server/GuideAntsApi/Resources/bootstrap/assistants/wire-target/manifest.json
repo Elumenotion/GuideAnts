@@ -1,0 +1,6 @@
+{
+  "name": "Wire Target",
+  "description": "Sandbox wire API routing target with no instructions (E2E test).",
+  "tools": [],
+  "max_tool_calls_per_turn": 10
+}

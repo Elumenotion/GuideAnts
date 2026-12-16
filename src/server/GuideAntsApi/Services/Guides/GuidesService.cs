@@ -349,6 +349,13 @@ public class GuidesService(
             return;
         }
 
+        if (SandboxWireTargetMode.Normalize(config.TargetMode) == SandboxWireTargetMode.ProjectApi)
+        {
+            // Project API mode targets the project's published wire API; there is no
+            // assistant target to validate and the project binding is enforced at mint time.
+            return;
+        }
+
         if (!config.TargetAssistantId.HasValue)
         {
             throw new InvalidOperationException("Sandbox wire API requires a target assistant when enabled.");

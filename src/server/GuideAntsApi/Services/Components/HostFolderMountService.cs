@@ -974,7 +974,17 @@ public sealed class HostFolderMountService : IHostFolderMountService
             return;
         }
 
-        Directory.CreateSymbolicLink(linkPath, physicalSourcePath);
+        try
+        {
+            Directory.CreateSymbolicLink(linkPath, physicalSourcePath);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new UnauthorizedAccessException(
+                $"Cannot create the mount link '{linkPath}': Windows requires Developer "
+                + "Mode or elevation to create symlinks (SeCreateSymbolicLinkPrivilege). "
+                + "Enable Developer Mode and run reconcile.");
+        }
         link.LinkPhysicalPath = linkPath;
         link.LinkRelativePath = mount.LeafName;
     }

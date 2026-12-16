@@ -1,0 +1,30 @@
+{
+  "name": "Local GuideAnts Development",
+  "description": "Uses a bunch of skills in order to assist with video production workflows!",
+  "defaultAssistant": null,
+  "tools": [
+    {
+      "type": "run_bash"
+    },
+    {
+      "type": "run_python"
+    },
+    {
+      "type": "WebSearch"
+    },
+    {
+      "type": "GetContentFromUrl"
+    },
+    {
+      "type": "GetImageForInspection"
+    }
+  ],
+  "crew": [
+    {
+      "name": "Diagrams"
+    },
+    {
+      "name": "Wire Target"
+    }
+  ]
+}

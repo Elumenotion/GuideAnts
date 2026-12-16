@@ -1,0 +1,22 @@
+{
+  "name": "UI Test Guide",
+  "description": "Tests the GuideAnts application through its user interface with Playwright and delivers a report backed by screenshot evidence. UI-only: no API use, no workarounds, blocked means failed.",
+  "defaultAssistant": null,
+  "tools": [
+    {
+      "type": "run_python"
+    },
+    {
+      "type": "set_user_context_options"
+    },
+    {
+      "type": "GetImageForInspection"
+    }
+  ],
+  "crew": [
+    {
+      "name": "UI Tester",
+      "exclude_current_turn_tool_context": true
+    }
+  ]
+}

@@ -6,6 +6,13 @@ public class SandboxWireApiConfigDto
 
     public Guid? TargetAssistantId { get; set; }
 
+    /// <summary>
+    /// "assistant" (default, legacy) targets a crew assistant; "projectApi"
+    /// targets the project's published wire API. Mutually exclusive with
+    /// TargetAssistantId, which is ignored in project mode.
+    /// </summary>
+    public string? TargetMode { get; set; }
+
     public PublishedWireApiEndpointFlagsDto? EndpointFlags { get; set; }
 
     public Dictionary<string, string>? AliasMap { get; set; }

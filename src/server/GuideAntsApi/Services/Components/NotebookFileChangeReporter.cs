@@ -59,6 +59,13 @@ public static class NotebookFileChangeReporter
             DateTime lastModifiedUtc;
             try
             {
+                // Symlinks are never reported
+                var linkAttributes = File.GetAttributes(localFile);
+                if ((linkAttributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    continue;
+                }
+
                 var fileInfo = new FileInfo(localFile);
                 if (!fileInfo.Exists)
                 {

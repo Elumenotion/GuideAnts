@@ -1,5 +1,6 @@
 using FluentAssertions;
 using GuideAntsApi.Services;
+using Microsoft.Extensions.Configuration;
 
 namespace GuideAntsApi.Tests.Services;
 
@@ -81,5 +82,60 @@ public sealed class NotebookDockerScriptServiceTests
         message.Should().Contain("connection refused");
         message.Should().Contain("http://guideants-ai:80/sandbox");
         message.Should().Contain("docker inspect guideants-ai");
+    }
+
+    [TestMethod]
+    public void ResolveSandboxWireLifetimeMinutes_UsesConfiguredValue()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SandboxWireApi:DefaultLifetimeMinutes"] = "90",
+            })
+            .Build();
+
+        var lifetime = NotebookDockerScriptService.ResolveSandboxWireLifetimeMinutes(configuration);
+
+        lifetime.Should().Be(TimeSpan.FromMinutes(90));
+    }
+
+    [TestMethod]
+    public void ResolveSandboxWireLifetimeMinutes_FallsBackTo35WhenUnset()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var lifetime = NotebookDockerScriptService.ResolveSandboxWireLifetimeMinutes(configuration);
+
+        lifetime.Should().Be(TimeSpan.FromMinutes(35));
+    }
+
+    [TestMethod]
+    public void ResolveSandboxWireLifetimeMinutes_FallsBackTo35WhenInvalid()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SandboxWireApi:DefaultLifetimeMinutes"] = "not-a-number",
+            })
+            .Build();
+
+        var lifetime = NotebookDockerScriptService.ResolveSandboxWireLifetimeMinutes(configuration);
+
+        lifetime.Should().Be(TimeSpan.FromMinutes(35));
+    }
+
+    [TestMethod]
+    public void ResolveSandboxWireLifetimeMinutes_FallsBackTo35WhenNonPositive()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SandboxWireApi:DefaultLifetimeMinutes"] = "0",
+            })
+            .Build();
+
+        var lifetime = NotebookDockerScriptService.ResolveSandboxWireLifetimeMinutes(configuration);
+
+        lifetime.Should().Be(TimeSpan.FromMinutes(35));
     }
 }

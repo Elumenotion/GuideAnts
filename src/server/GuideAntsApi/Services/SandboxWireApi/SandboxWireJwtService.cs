@@ -21,6 +21,7 @@ public static class SandboxWireJwtClaimTypes
     public const string AncestorAssistantIds = "sandbox_ancestor_assistant_ids";
     public const string DailyLimitUsd = "sandbox_daily_limit_usd";
     public const string MonthlyLimitUsd = "sandbox_monthly_limit_usd";
+    public const string TargetMode = "sandbox_target_mode";
 }
 
 public sealed record IssuedSandboxWireJwt(string Token, DateTime ExpiresAtUtc, Guid ExecutionId);
@@ -53,14 +54,27 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
             throw new ArgumentOutOfRangeException(nameof(grant), "Lifetime must be positive.");
         }
 
-        if (grant.TargetAssistantId == grant.OwnerAssistantId)
+        var targetMode = SandboxWireTargetMode.Normalize(grant.TargetMode);
+        if (targetMode == SandboxWireTargetMode.Assistant)
         {
-            throw new InvalidOperationException("Target assistant cannot equal owner assistant.");
-        }
+            if (grant.TargetAssistantId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Target assistant is required in assistant mode.");
+            }
 
-        if (grant.AncestorAssistantIds.Contains(grant.TargetAssistantId))
+            if (grant.TargetAssistantId == grant.OwnerAssistantId)
+            {
+                throw new InvalidOperationException("Target assistant cannot equal owner assistant.");
+            }
+
+            if (grant.AncestorAssistantIds.Contains(grant.TargetAssistantId))
+            {
+                throw new InvalidOperationException("Circular sandbox wire reference detected.");
+            }
+        }
+        else if (grant.TargetAssistantId != Guid.Empty)
         {
-            throw new InvalidOperationException("Circular sandbox wire reference detected.");
+            throw new InvalidOperationException("Target assistant must be empty in project API mode.");
         }
 
         var nowUtc = DateTime.UtcNow;
@@ -71,10 +85,15 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
             new(SandboxWireJwtClaimTypes.ProjectId, grant.ProjectId.ToString("D")),
             new(SandboxWireJwtClaimTypes.NotebookId, grant.NotebookId.ToString("D")),
             new(SandboxWireJwtClaimTypes.OwnerAssistantId, grant.OwnerAssistantId.ToString("D")),
-            new(SandboxWireJwtClaimTypes.TargetAssistantId, grant.TargetAssistantId.ToString("D")),
-            new(SandboxWireJwtClaimTypes.TargetAssistantName, grant.TargetAssistantName),
+            new(SandboxWireJwtClaimTypes.TargetMode, targetMode),
             new(SandboxWireJwtClaimTypes.AllowedEndpoints, JsonSerializer.Serialize(grant.AllowedEndpoints, JsonOptions)),
         };
+
+        if (targetMode == SandboxWireTargetMode.Assistant)
+        {
+            claims.Add(new Claim(SandboxWireJwtClaimTypes.TargetAssistantId, grant.TargetAssistantId.ToString("D")));
+            claims.Add(new Claim(SandboxWireJwtClaimTypes.TargetAssistantName, grant.TargetAssistantName));
+        }
 
         if (grant.AttributionConversationId.HasValue)
         {
@@ -135,18 +154,21 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
             var handler = new JwtSecurityTokenHandler();
             var principal = handler.ValidateToken(bearerToken, _validationParameters, out _);
             grant = ParseGrant(principal.Claims);
-            if (grant.TargetAssistantId == grant.OwnerAssistantId)
+            if (grant.TargetMode == SandboxWireTargetMode.Assistant)
             {
-                failureReason = "Token targets owner assistant.";
-                grant = null;
-                return false;
-            }
+                if (grant.TargetAssistantId == grant.OwnerAssistantId)
+                {
+                    failureReason = "Token targets owner assistant.";
+                    grant = null;
+                    return false;
+                }
 
-            if (grant.AncestorAssistantIds.Contains(grant.TargetAssistantId))
-            {
-                failureReason = "Circular sandbox wire reference detected.";
-                grant = null;
-                return false;
+                if (grant.AncestorAssistantIds.Contains(grant.TargetAssistantId))
+                {
+                    failureReason = "Circular sandbox wire reference detected.";
+                    grant = null;
+                    return false;
+                }
             }
 
             return true;
@@ -171,6 +193,18 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
         var allowedEndpoints = JsonSerializer.Deserialize<string[]>(
             Require(SandboxWireJwtClaimTypes.AllowedEndpoints),
             JsonOptions) ?? [];
+
+        var targetMode = map.TryGetValue(SandboxWireJwtClaimTypes.TargetMode, out var modeRaw)
+            ? SandboxWireTargetMode.Normalize(modeRaw)
+            : SandboxWireTargetMode.Assistant;
+
+        Guid targetAssistantId = Guid.Empty;
+        string targetAssistantName = string.Empty;
+        if (targetMode == SandboxWireTargetMode.Assistant)
+        {
+            targetAssistantId = Guid.Parse(Require(SandboxWireJwtClaimTypes.TargetAssistantId));
+            targetAssistantName = Require(SandboxWireJwtClaimTypes.TargetAssistantName);
+        }
 
         Guid? attributionConversationId = null;
         if (map.TryGetValue(SandboxWireJwtClaimTypes.AttributionConversationId, out var attributionRaw)
@@ -209,14 +243,15 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
             ProjectId: Guid.Parse(Require(SandboxWireJwtClaimTypes.ProjectId)),
             NotebookId: Guid.Parse(Require(SandboxWireJwtClaimTypes.NotebookId)),
             OwnerAssistantId: Guid.Parse(Require(SandboxWireJwtClaimTypes.OwnerAssistantId)),
-            TargetAssistantId: Guid.Parse(Require(SandboxWireJwtClaimTypes.TargetAssistantId)),
-            TargetAssistantName: Require(SandboxWireJwtClaimTypes.TargetAssistantName),
+            TargetAssistantId: targetAssistantId,
+            TargetAssistantName: targetAssistantName,
             AllowedEndpoints: allowedEndpoints,
             AttributionConversationId: attributionConversationId,
             AncestorAssistantIds: ancestors,
             Lifetime: TimeSpan.Zero,
             DailyLimitUsd: dailyLimitUsd,
-            MonthlyLimitUsd: monthlyLimitUsd);
+            MonthlyLimitUsd: monthlyLimitUsd,
+            TargetMode: targetMode);
     }
 
     internal static void ValidateOptions(SandboxWireApiOptions options)

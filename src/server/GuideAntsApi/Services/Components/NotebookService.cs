@@ -681,6 +681,36 @@ using var scope = CreateDbScope();
                     _logger.LogWarning("Symlink creation failed for {Symlink} -> {Target} (exit {Code})", symlinkPath, targetRelative, result.ExitCode);
                 }
             }
+            else if (OperatingSystem.IsWindows())
+            {
+                // Remove existing link or file if present
+                if (File.Exists(symlinkPath) || Directory.Exists(symlinkPath))
+                {
+                    try { File.Delete(symlinkPath); } catch { /* best-effort */ }
+                }
+
+                try
+                {
+                    var linkParent = Path.GetDirectoryName(symlinkPath);
+                    if (!string.IsNullOrEmpty(linkParent))
+                    {
+                        Directory.CreateDirectory(linkParent);
+                    }
+
+                    // Relative target, resolved from the link's own directory by Windows:
+                    // keeps the link portable across host and container mounts (Linux parity).
+                    var relativeTarget = targetRelative.Replace('\'', '\\');
+                    File.CreateSymbolicLink(symlinkPath, relativeTarget);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(
+                        "Symlink creation failed for {Symlink} -> {Target}: "
+                        + "Windows requires Developer Mode or elevation to create symlinks "
+                        + "(SeCreateSymbolicLinkPrivilege). Enable Developer Mode and re-create/re-push.",
+                        symlinkPath, targetRelative);
+                }
+            }
             else
             {
                 _logger.LogWarning("Symlink creation skipped (unsupported platform) for {Symlink}", symlinkPath);
