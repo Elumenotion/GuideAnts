@@ -1,4 +1,4 @@
-using GuideAntsApi.Models;
+﻿using GuideAntsApi.Models;
 
 namespace GuideAntsApi.Services.Components;
 
@@ -6,6 +6,9 @@ public interface IContentFileService
 {
     Task<ContentFileDetailsDto> UploadFileAsync(Guid projectId, IFormFile file, bool index = false, Guid? folderId = null);
     Task<ContentFileDetailsDto?> MoveFileAsync(Guid projectId, Guid fileId, Guid? destinationFolderId);
+    Task<ContentFileDetailsDto> CopyFileAsync(Guid projectId, Guid fileId, Guid? destinationFolderId);
+    Task<ContentFileDetailsDto> ClipboardCopyAsync(Guid projectId, string sourcePath, string domain, string targetPath, bool destinationIsShared);
+    Task ClipboardMoveAsync(Guid projectId, string sourcePath, string domain, string targetPath, bool destinationIsShared);
     Task<bool> DeleteAsync(Guid projectId, Guid fileId);
     Task<ContentFileDetailsDto?> GetAsync(Guid projectId, Guid fileId);
     Task<IEnumerable<ContentFileDetailsDto>> GetAllForProjectAsync(Guid projectId);

@@ -1,4 +1,4 @@
-using GuideAntsApi.Models;
+﻿using GuideAntsApi.Models;
 
 namespace GuideAntsApi.Services.Components;
 
@@ -17,6 +17,9 @@ public interface INotebookFileService
     Task<bool> DeleteAsync(Guid projectId, Guid notebookId, string relativePath);
     Task<bool> RenameAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string newName);
     Task<bool> MoveAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string destinationRelativePath);
+    Task<NotebookFileDto> CopyAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string destinationRelativePath);
+    Task<NotebookFileDto> ClipboardCopyAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string domain, string? destinationRelativePath);
+    Task<NotebookFileDto> ClipboardMoveAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string domain, string? destinationRelativePath);
     
     // By-ID operations (no tree lookup required)
     Task<bool> DeleteByIdAsync(Guid projectId, Guid notebookId, Guid fileId);

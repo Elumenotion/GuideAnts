@@ -872,6 +872,35 @@ export const api = {
             });
         },
 
+        clipboardCopy: async (projectId: string, sourcePath: string, domain: 'db' | 'shared' | 'mount', targetPath: string, destinationIsShared: boolean) => {
+            const response = await fetchWithAuth(`${API_BASE_URL}/projects/${projectId}/files/clipboard/copy`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sourcePath, domain, targetPath, destinationIsShared }),
+            });
+            if (!response.ok) {
+                throw new Error('Failed to copy file');
+            }
+        },
+
+        clipboardMove: async (projectId: string, sourcePath: string, domain: 'db' | 'shared' | 'mount', targetPath: string, destinationIsShared: boolean) => {
+            const response = await fetchWithAuth(`${API_BASE_URL}/projects/${projectId}/files/clipboard/move`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sourcePath, domain, targetPath, destinationIsShared }),
+            });
+            if (!response.ok) {
+                throw new Error('Failed to move file');
+            }
+        },
+
+copyContentFile: async (projectId: string, fileId: string, destinationFolderId?: string | null) => {
+            return callApi<ContentFileDto>(`/projects/${projectId}/files/${fileId}/copy`, {
+                method: 'POST',
+                body: JSON.stringify({ destinationFolderId: destinationFolderId ?? null }),
+            });
+        },
+
         // File history
         getFileHistory: (projectId: string, fileId: string) =>
             callApi<FileLineageEvent[]>(`/projects/${projectId}/files/${fileId}/history`),
@@ -1127,6 +1156,24 @@ export const api = {
             moveNotebookItem: (projectId: string, notebookId: string, sourcePath: string, destinationPath: string | undefined) =>
                 callApi<void>(`/projects/${projectId}/notebooks/${notebookId}/files/move`, {
                     method: 'PATCH',
+                    body: JSON.stringify({ sourcePath, destinationPath }),
+                }),
+
+            clipboardCopy: (projectId: string, notebookId: string, sourcePath: string, domain: 'db' | 'shared' | 'mount', destinationPath: string | undefined) =>
+                callApi<unknown>(`/projects/${projectId}/notebooks/${notebookId}/files/clipboard/copy`, {
+                    method: 'POST',
+                    body: JSON.stringify({ sourcePath, domain, destinationPath }),
+                }),
+
+            clipboardMove: (projectId: string, notebookId: string, sourcePath: string, domain: 'db' | 'shared' | 'mount', destinationPath: string | undefined) =>
+                callApi<unknown>(`/projects/${projectId}/notebooks/${notebookId}/files/clipboard/move`, {
+                    method: 'POST',
+                    body: JSON.stringify({ sourcePath, domain, destinationPath }),
+                }),
+
+            copyNotebookItem: (projectId: string, notebookId: string, sourcePath: string, destinationPath: string | undefined) =>
+                callApi<import('../types/notebook').NotebookFileDto>(`/projects/${projectId}/notebooks/${notebookId}/files/copy`, {
+                    method: 'POST',
                     body: JSON.stringify({ sourcePath, destinationPath }),
                 }),
             

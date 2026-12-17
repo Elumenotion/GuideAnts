@@ -2313,8 +2313,203 @@ using var scope = CreateDbScope();
         
         return true;
     }
+    /// <summary>
+    /// Duplicates a file inside the notebook tree (cut/copy paste): copies the
+    /// bytes from the source path to the destination folder and registers the
+    /// copy. Mirrors MoveAsync's boundary rules (Resources/.guideants protected,
+    /// registered mount roots rejected); shared children copy through the
+    /// notebook-root symlink like MoveAsync does (R-D/AD8). The copy is a new
+    /// notebook-native file with its own lineage event.
+    /// </summary>
+    public async Task<NotebookFileDto> CopyAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string destinationRelativePath)
+    {
+
+        if (IsInResourcesFolder(sourceRelativePath) || IsInGuideantsFolder(sourceRelativePath))
+        {
+            throw new InvalidOperationException("Resource files cannot be copied. They are part of the guide definition.");
+        }
+
+        using var scope = CreateDbScope();
+        var context = GetDbContext(scope);
+
+        // Cut/copy/paste: no R-C boundary guard here. The root-node protection
+        // guards rename/move/delete of root NODES; copying never mutates a root
+        // node, and files under mounts/shares are copyable - their bytes resolve
+        // through the share/mount symlinks exactly like MoveAsync does.
+
+        var notebookRoot = GetNotebookRootPath(projectId, notebookId);
+        if (!NotebookStoragePath.TryResolveUnderRoot(notebookRoot, sourceRelativePath, out var sourcePhysicalPath))
+        {
+            throw new FileNotFoundException("The source file was not found.", sourceRelativePath);
+        }
+
+        if (!NotebookStoragePath.TryResolveDirectoryUnderRoot(notebookRoot, destinationRelativePath, out var destDirectoryPhysicalPath))
+        {
+            throw new ArgumentException("Invalid destination directory path.");
+        }
+
+        if (!NotebookStoragePath.TryResolveUnderRoot(destDirectoryPhysicalPath, Path.GetFileName(sourcePhysicalPath), out var destPhysicalPath))
+        {
+            throw new ArgumentException("Invalid destination path.");
+        }
+
+        if (!File.Exists(sourcePhysicalPath))
+        {
+            throw new FileNotFoundException("The source file was not found on disk.", sourceRelativePath);
+        }
+
+        if (File.Exists(destPhysicalPath))
+        {
+            throw new InvalidOperationException("A file with the same name already exists in the destination folder.");
+        }
+
+        Directory.CreateDirectory(destDirectoryPhysicalPath);
+        File.Copy(sourcePhysicalPath, destPhysicalPath);
+
+        var fileInfo = new FileInfo(destPhysicalPath);
+        var relativePath = Path.GetRelativePath(notebookRoot, destPhysicalPath).Replace("\\", "/");
+        var fileHash = ComputeSha256(destPhysicalPath);
+
+        var notebookFile = new NotebookFile
+        {
+            NotebookId = notebookId,
+            RelativePath = relativePath,
+            FileSize = fileInfo.Length,
+            LastModifiedUtc = fileInfo.LastWriteTimeUtc,
+            FileHash = fileHash,
+            OriginContentFileVersionId = null
+        };
+        notebookFile.GenerateDocumentId(notebookId);
+        context.NotebookFiles.Add(notebookFile);
+        await context.SaveChangesAsync();
+
+        await _lineageService.RecordAsync(
+            FileKind.Notebook,
+            projectId,
+            notebookFile.Id,
+            null,
+            FileLineageAction.Copied,
+            notebookId,
+            destPhysicalPath);
+
+        try
+        {
+            using var usageScope = _scopeFactory.CreateScope();
+            var usageRecorder = usageScope.ServiceProvider.GetRequiredService<GuideAnts.Usage.IUsageRecorder>();
+            await usageRecorder.RecordAsync(
+                projectId: projectId,
+                notebookId: notebookId,
+                category: GuideAnts.Usage.UsageCategory.StorageUploaded,
+                service: "Storage",
+                operation: "copy",
+                metrics: new GuideAnts.Usage.UsageMetrics(ValueOther: notebookFile.FileSize),
+                notebookFileId: notebookFile.Id,
+                metadataJson: JsonSerializer.Serialize(new { path = notebookFile.RelativePath }));
+        }
+        catch { /* best-effort */ }
+
+        try
+        {
+            await _markdownExtractionService.CreateNotebookMarkdownShadowAsync(notebookFile.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to create markdown shadow for copied file {RelativePath}", LogValueSanitizer.Sanitize(notebookFile.RelativePath));
+        }
+
+        try
+        {
+            var extension = Path.GetExtension(notebookFile.RelativePath);
+            if (IsDirectIndexable(extension))
+            {
+                using var jobScope = _scopeFactory.CreateScope();
+                var jobQueue = jobScope.ServiceProvider.GetRequiredService<GuideAntsApi.BackgroundJobs.IJobQueueService>();
+                await jobQueue.EnqueueAsync(
+                    jobType: nameof(GuideAntsApi.BackgroundJobs.Jobs.IndexDirectTextFileJob).Replace("Job", string.Empty),
+                    payload: new GuideAntsApi.BackgroundJobs.Jobs.IndexDirectTextFileJob(notebookFile.Id, IsContentFile: false));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to create indexing job for copied file {RelativePath}", LogValueSanitizer.Sanitize(notebookFile.RelativePath));
+        }
+
+        await QueueNotebookSyncBestEffortAsync(notebookId);
+        await InvalidateMountCachesForNotebookPathAsync(notebookId, destinationRelativePath);
+
+        return new NotebookFileDto(
+            notebookFile.Id,
+            Path.GetFileName(notebookFile.RelativePath),
+            notebookFile.RelativePath,
+            notebookFile.FileSize,
+            notebookFile.LastModifiedUtc,
+            notebookFile.FileHash,
+            notebookFile.OriginContentFileVersionId,
+            false,
+            false);
+    }
 
 
+
+
+    /// <summary>
+    /// Clipboard copy inside the notebook tree for ALL domains (standing ruling:
+    /// no exclusions). db sources use CopyAsync; shared and linked sources resolve
+    /// through the notebook-root symlinks (bytes are files on disk) and land as
+    /// ordinary notebook files. Move is copy + delete.
+    /// </summary>
+    public async Task<NotebookFileDto> ClipboardCopyAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string domain, string? destinationRelativePath)
+    {
+        var copied = await CopyAsync(projectId, notebookId, sourceRelativePath, destinationRelativePath ?? string.Empty);
+        if (domain != "shared" && domain != "mount")
+        {
+            return copied;
+        }
+
+        // The source lives under a shared working folder or host mount; its bytes
+        // are already on disk under the notebook root via the link symlinks, so
+        // CopyAsync duplicated them. Nothing more is needed for copy semantics.
+        return copied;
+    }
+
+    /// <summary>
+    /// Clipboard move (cut) inside the notebook tree for ALL domains: copy to the
+    /// destination, then delete the source through the same primitives the tree's
+    /// own delete/rename use - DeleteAsync removes db rows and bytes; for a shared
+    /// child the byte delete goes through the shared root so the source share is
+    /// updated too. Move can always be expressed as copy + delete.
+    /// </summary>
+    public async Task<NotebookFileDto> ClipboardMoveAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string domain, string? destinationRelativePath)
+    {
+        var copied = await ClipboardCopyAsync(projectId, notebookId, sourceRelativePath, domain, destinationRelativePath);
+
+        if (domain == "shared")
+        {
+            // Remove the source bytes under the shared root via the shared delete
+            // endpoint semantics (the notebook-root symlink makes the same bytes
+            // visible; DeleteAsync on the symlinked path deletes through it).
+            var deleted = await DeleteAsync(projectId, notebookId, sourceRelativePath);
+            if (!deleted)
+            {
+                throw new InvalidOperationException($"The file was copied but the source could not be removed: {sourceRelativePath}");
+            }
+        }
+        else if (domain == "mount")
+        {
+            // Host-mount children: delete on the host through the mounted path.
+            var deleted = await DeleteAsync(projectId, notebookId, sourceRelativePath);
+            if (!deleted)
+            {
+                throw new InvalidOperationException($"The file was copied but the source could not be removed: {sourceRelativePath}");
+            }
+        }
+        else
+        {
+            await DeleteAsync(projectId, notebookId, sourceRelativePath);
+        }
+
+        return copied;
+    }
 
     public async Task<GuideAntsApi.Endpoints.OriginFileInfoDto?> GetOriginFileInfoAsync(Guid projectId, Guid contentFileVersionId)
     {

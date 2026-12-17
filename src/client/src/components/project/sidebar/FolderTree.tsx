@@ -10,6 +10,7 @@ import { useListKeyboardNavigation } from '../../../hooks/useListKeyboardNavigat
 import { useSidebarKeyboardShortcuts } from '../../../hooks/useSidebarKeyboardShortcuts';
 import { useLongPress } from '../../../hooks/useLongPress';
 import { useCopyPath } from '../../../hooks/useCopyPath';
+import { useFileClipboard } from '../../../hooks/useFileClipboard';
 import { isDocumentServerLive } from '../../../services/documentServer';
 import {
   BLANK_OFFICE_DOCUMENTS,
@@ -52,6 +53,12 @@ interface FolderTreeContextType {
     isMobile: boolean;
     listingCompletePaths: Set<string>;
     loadHostMountListing: (relativePath: string) => Promise<void>;
+    /** In-app file clipboard (cut/copy/paste). Files only; folders are never cut/copied. */
+    fileClipboard: import('../../../hooks/useFileClipboard').FileClipboardPayload | null;
+    /** Queue the selected files (from the current selection or a specific file) for cut/copy. */
+    onClipboardCutCopy: (files: { id: string; relativePath: string }[], mode: 'cut' | 'copy') => void;
+    /** Paste the clipboard into the given destination folder (undefined = project root). */
+    onClipboardPasteInto: (destinationFolderId: string | undefined) => Promise<void>;
 }
 
 const FolderTreeContext = createContext<FolderTreeContextType | undefined>(undefined);
@@ -1444,6 +1451,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             {isAdmin && level === 0 && onMapHostFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="host-mount-menu-map" onClick={() => { setShowContextMenu(false); onMapHostFolder(); }}>Map host folder here</button>}
                             {isAdmin && level === 0 && onCheckMappedFolders && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="host-mount-menu-check" onClick={() => { setShowContextMenu(false); onCheckMappedFolders(''); }}>Check mapped folders</button>}
                             {folder.relativePath && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
+                            {context?.fileClipboard && !insideMount && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="folder-menu-paste" onClick={() => { if (context?.onClipboardPasteInto) { void context.onClipboardPasteInto(level === 0 ? undefined : folder.id); } setShowContextMenu(false); }}>Paste into this folder</button>}
                             {folder.id && onDeleteFolder && <button className={`block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 ${hasChildren ? 'opacity-50 cursor-not-allowed' : 'text-red-600'}`} onClick={hasChildren ? undefined : handleDeleteFolder} disabled={hasChildren}>Delete</button>}
                         </>
                     )}
@@ -1507,6 +1515,9 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             }}>
                                 Copy {context.multiSelect.selectedCount} Paths
                             </button>
+                            {canEditShared && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="multi-file-menu-cut" onClick={() => { if (context?.onClipboardCutCopy) { const files = context.multiSelect.getSelectedItems().filter(i => i.type === 'file').map(i => ({ id: i.id, relativePath: (i.data as ProjectContentFile).relativePath })); context.onClipboardCutCopy(files, 'cut'); } setShowFileContextMenu(false); }}>Cut {context.multiSelect.selectedCount} Files</button>}
+                            {canEditShared && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="multi-file-menu-copy" onClick={() => { if (context?.onClipboardCutCopy) { const files = context.multiSelect.getSelectedItems().filter(i => i.type === 'file').map(i => ({ id: i.id, relativePath: (i.data as ProjectContentFile).relativePath })); context.onClipboardCutCopy(files, 'copy'); } setShowFileContextMenu(false); }}>Copy {context.multiSelect.selectedCount} Files</button>}
+                            {canEditShared && context?.fileClipboard && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="multi-file-menu-paste" onClick={() => { if (context?.onClipboardPasteInto) { void context.onClipboardPasteInto(folder.id && folder.relativePath !== '' ? folder.id : undefined); } setShowFileContextMenu(false); }}>Paste into this folder</button>}
                             {!insideMount && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap text-red-600" onClick={() => {
                                 setShowFileContextMenu(false);
                                 setShowBatchDeleteConfirm(true);
@@ -1521,6 +1532,9 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleStartFileRename}>Rename</button>
                             <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDownloadSelectedFile}>Download</button>
                             {selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => handleCopyPaths([selectedContextFile.relativePath])}>Copy path</button>}
+                            {canEditShared && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="file-menu-cut" onClick={() => { if (selectedContextFile && context?.onClipboardCutCopy) { context.onClipboardCutCopy([{ id: selectedContextFile.id, relativePath: selectedContextFile.relativePath }], 'cut'); } setShowFileContextMenu(false); }}>Cut</button>}
+                            {canEditShared && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="file-menu-copy" onClick={() => { if (selectedContextFile && context?.onClipboardCutCopy) { context.onClipboardCutCopy([{ id: selectedContextFile.id, relativePath: selectedContextFile.relativePath }], 'copy'); } setShowFileContextMenu(false); }}>Copy</button>}
+                            {canEditShared && context?.fileClipboard && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="file-menu-paste" onClick={() => { if (context?.onClipboardPasteInto) { void context.onClipboardPasteInto(folder.id && folder.relativePath !== '' ? folder.id : undefined); } setShowFileContextMenu(false); }}>Paste</button>}
                             {filesInsideShared && canEditShared && onDeleteFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap text-red-600" onClick={handleDeleteFileWrapper} data-testid="shared-file-delete">Delete</button>}
                         </>
                     ) : (
@@ -1531,6 +1545,9 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                             {onRenameFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleStartFileRename}>Rename</button>}
                             <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDownloadSelectedFile}>Download</button>
                             {selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => handleCopyPaths([selectedContextFile.relativePath])}>Copy path</button>}
+                            {canEditShared && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="file-menu-cut" onClick={() => { if (selectedContextFile && context?.onClipboardCutCopy) { context.onClipboardCutCopy([{ id: selectedContextFile.id, relativePath: selectedContextFile.relativePath }], 'cut'); } setShowFileContextMenu(false); }}>Cut</button>}
+                            {canEditShared && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="file-menu-copy" onClick={() => { if (selectedContextFile && context?.onClipboardCutCopy) { context.onClipboardCutCopy([{ id: selectedContextFile.id, relativePath: selectedContextFile.relativePath }], 'copy'); } setShowFileContextMenu(false); }}>Copy</button>}
+                            {canEditShared && context?.fileClipboard && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="file-menu-paste" onClick={() => { if (context?.onClipboardPasteInto) { void context.onClipboardPasteInto(folder.id && folder.relativePath !== '' ? folder.id : undefined); } setShowFileContextMenu(false); }}>Paste</button>}
                             {onDeleteFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap text-red-600" onClick={handleDeleteFileWrapper}>Delete</button>}
                         </>
                     )}
@@ -1774,6 +1791,132 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
             listNav.setFocusedId(null);
         }
     }, [activeSection, multiSelect, listNav]);
+    // ---- Cut / copy / paste (in-app clipboard, files only) ----
+    const { clipboard: fileClipboard, setClipboard: setFileClipboard } = useFileClipboard();
+
+    // Collect every file in the tree, classified by domain: 'db' (content-file
+    // rows), 'shared' (children of a shared working folder root) or 'mount'
+    // (children of a host-mount root). Standing ruling: no file is excluded
+    // from cut/copy/paste; the domain only selects the routing.
+    const collectTreeFiles = useCallback((node: FolderTreeDto, insideSharedParent = false, insideMountParent = false): { id: string; relativePath: string; fileName: string; domain: 'db' | 'shared' | 'mount' }[] => {
+        const insideShared = insideSharedParent || !!node.isShared;
+        // The server tree flags mount roots (isHostMount) and their linked
+        // children (isLinked); shared roots take precedence for domain routing.
+        const insideMount = insideMountParent || !!node.isHostMount || !!node.isLinked;
+        const domain: 'db' | 'shared' | 'mount' = insideShared ? 'shared' : insideMount ? 'mount' : 'db';
+        let files = node.files.map(f => ({ id: f.id, relativePath: f.relativePath, fileName: f.fileName, domain }));
+        for (const sub of node.subFolders) {
+            files = files.concat(collectTreeFiles(sub, insideShared, insideMount || !!sub.isHostMount || !!sub.isLinked));
+        }
+        return files;
+    }, []);
+
+    // Resolve the paste destination: the focused folder when focus is on a
+    // folder node, otherwise the project root. Mirrors the drop-target
+    // resolution used by drag-and-drop (folder.id, falling back to a lookup
+    // through the folders list; root => undefined).
+    const resolvePasteDestinationFolderId = useCallback((): string | undefined => {
+        const focusedId = listNav.focusedId;
+        if (!focusedId || !effectiveFolderTree) return undefined;
+        const findFolder = (node: FolderTreeDto): FolderTreeDto | null => {
+            if (node.id === focusedId) return node;
+            for (const sub of node.subFolders) {
+                const found = findFolder(sub);
+                if (found) return found;
+            }
+            return null;
+        };
+        const target = findFolder(effectiveFolderTree);
+        if (!target) return undefined;
+        const isRoot = !target.id || target.relativePath === '' || target.id === effectiveFolderTree.id;
+        if (isRoot) return undefined;
+        return target.id || folders.find(f => f.relativePath === target.relativePath)?.id;
+    }, [listNav.focusedId, effectiveFolderTree, folders]);
+
+    const onClipboardCutCopy = useCallback((files: { id: string; relativePath: string }[], mode: 'cut' | 'copy') => {
+        if (files.length === 0) return;
+        setFileClipboard({ kind: 'project', paths: files.map(f => f.relativePath), mode });
+        showToast({
+            type: 'info',
+            title: mode === 'cut' ? 'Cut' : 'Copied',
+            message: files.length === 1 ? files[0].relativePath : `${files.length} files`,
+            duration: 2500,
+        });
+    }, [setFileClipboard, showToast]);
+
+    // Find the shared-root-relative prefix for a paste destination: if the
+    // destination folder (or an ancestor) is inside a shared working folder,
+    // the upload path must stay under that root.
+    const findSharedRootPathForPaste = useCallback((destinationFolderId: string | undefined): string | undefined => {
+        if (!effectiveFolderTree) return undefined;
+        const walk = (node: FolderTreeDto, prefix: string | undefined): string | undefined => {
+            const nodePrefix = node.isShared ? node.relativePath : prefix;
+            if (destinationFolderId && node.id === destinationFolderId) return nodePrefix;
+            for (const sub of node.subFolders) {
+                const found = walk(sub, nodePrefix);
+                if (found !== undefined) return found;
+            }
+            return undefined;
+        };
+        return walk(effectiveFolderTree, undefined);
+    }, [effectiveFolderTree]);
+
+    const onClipboardPasteInto = useCallback(async (destinationFolderId: string | undefined) => {
+        if (!fileClipboard || fileClipboard.kind !== 'project' || !effectiveFolderTree) return;
+        const allFiles = collectTreeFiles(effectiveFolderTree);
+        // Resolve the destination from the TREE (virtual shared/mount nodes are
+        // not in the folders prop); fall back to the folders list.
+        const findFolderNode = (node: FolderTreeDto): FolderTreeDto | undefined => {
+            if (node.id === destinationFolderId) return node;
+            for (const sub of node.subFolders) {
+                const found = findFolderNode(sub);
+                if (found) return found;
+            }
+            return undefined;
+        };
+        const destinationNode = destinationFolderId ? findFolderNode(effectiveFolderTree) : undefined;
+        const destinationFolder = destinationNode ?? folders.find(f => f.id === destinationFolderId);
+        // Domain classification (db | shared | mount) lives with the file in the
+        // tree; the SERVER owns every copy/move operation for all domains. The
+        // client resolves the destination path and calls the server endpoint.
+        const destIsShared = destinationFolder ? findSharedRootPathForPaste(destinationFolderId) !== undefined : false;
+        const destPath = destinationFolder?.relativePath || '';
+        let ok = 0;
+        const failures: string[] = [];
+        for (const relativePath of fileClipboard.paths) {
+            const file = allFiles.find(f => f.relativePath === relativePath);
+            if (!file) {
+                failures.push(relativePath);
+                continue;
+            }
+            try {
+                const targetPath = destPath ? `${destPath}/${file.fileName}` : file.fileName;
+                if (fileClipboard.mode === 'copy') {
+                    await api.projects.clipboardCopy(projectId, relativePath, file.domain, targetPath, destIsShared);
+                } else {
+                    await api.projects.clipboardMove(projectId, relativePath, file.domain, targetPath, destIsShared);
+                }
+                ok += 1;
+            } catch (error) {
+                console.error('Failed to paste file:', error);
+                failures.push(relativePath);
+            }
+        }
+        if (fileClipboard.mode === 'cut') {
+            setFileClipboard(null);
+        }
+        try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
+        if (ok > 0) {
+            showToast({
+                type: failures.length > 0 ? 'warning' : 'success',
+                title: failures.length > 0 ? 'Paste completed with errors' : (fileClipboard.mode === 'cut' ? 'Moved' : 'Pasted'),
+                message: destinationFolder?.relativePath || 'Project root',
+                duration: 3000,
+            });
+        } else if (failures.length > 0) {
+            showToast({ type: 'error', title: 'Paste failed', message: failures.join(', '), duration: 5000 });
+        }
+    }, [fileClipboard, effectiveFolderTree, folders, projectId, setFileClipboard, showToast, collectTreeFiles, findSharedRootPathForPaste]);
 
     const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
@@ -1852,6 +1995,21 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
         onDelete: handleDeleteSelected,
         onSelectAll: () => multiSelect.selectAll(),
         onClearSelection: () => multiSelect.clearSelection(),
+        onCopy: () => {
+            const files = multiSelect.getSelectedItems()
+                .filter(i => i.type === 'file')
+                .map(i => ({ id: i.id, relativePath: (i.data as ProjectContentFile).relativePath }));
+            onClipboardCutCopy(files, 'copy');
+        },
+        onCut: () => {
+            const files = multiSelect.getSelectedItems()
+                .filter(i => i.type === 'file')
+                .map(i => ({ id: i.id, relativePath: (i.data as ProjectContentFile).relativePath }));
+            onClipboardCutCopy(files, 'cut');
+        },
+        onPaste: () => {
+            void onClipboardPasteInto(resolvePasteDestinationFolderId());
+        },
         onRename: () => {
             if (multiSelect.selectedCount === 1) {
                 const item = multiSelect.getSelectedItems()[0];
@@ -1878,6 +2036,9 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
         isMobile,
         listingCompletePaths,
         loadHostMountListing,
+        fileClipboard,
+        onClipboardCutCopy,
+        onClipboardPasteInto,
     };
 
     return (

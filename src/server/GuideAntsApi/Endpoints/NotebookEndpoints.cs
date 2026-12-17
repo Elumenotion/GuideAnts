@@ -484,6 +484,82 @@ try
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict);
 
+        // Cut/copy paste inside the notebook tree (path-keyed, like /move).
+        fileGroup.MapPost("/copy", async (
+            Guid projectId,
+            Guid notebookId,
+            [FromBody] CopyItemDto dto,
+            INotebookFileService fsService) =>
+        {
+            try
+            {
+                var result = await fsService.CopyAsync(projectId, notebookId, dto.SourcePath, dto.DestinationPath ?? string.Empty);
+                return Results.Created($"/api/projects/{projectId}/notebooks/{notebookId}/files/content?path={Uri.EscapeDataString(result.RelativePath)}", result);
+            }
+            catch (FileNotFoundException) { return Results.NotFound(new { message = "The source file was not found." }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+        })
+        .WithName("CopyNotebookItemByPath")
+        .RequireAuthorization("RequireContributor")
+        .Produces<NotebookFileDto>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
+        // Clipboard copy/move for ALL domains (standing ruling: no exclusions).
+        // The server owns every byte operation; the client only names source,
+        // domain and destination.
+        fileGroup.MapPost("/clipboard/copy", async (
+            Guid projectId,
+            Guid notebookId,
+            [FromBody] ClipboardItemDto dto,
+            INotebookFileService fsService) =>
+        {
+            try
+            {
+                var result = await fsService.ClipboardCopyAsync(projectId, notebookId, dto.SourcePath, dto.Domain, dto.DestinationPath);
+                return Results.Created($"/api/projects/{projectId}/notebooks/{notebookId}/files/content?path={Uri.EscapeDataString(result.RelativePath)}", result);
+            }
+            catch (FileNotFoundException) { return Results.NotFound(new { message = "The source file was not found." }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+        })
+        .WithName("ClipboardCopyNotebookItem")
+        .RequireAuthorization("RequireContributor")
+        .Produces<NotebookFileDto>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
+        fileGroup.MapPost("/clipboard/move", async (
+            Guid projectId,
+            Guid notebookId,
+            [FromBody] ClipboardItemDto dto,
+            INotebookFileService fsService) =>
+        {
+            try
+            {
+                var result = await fsService.ClipboardMoveAsync(projectId, notebookId, dto.SourcePath, dto.Domain, dto.DestinationPath);
+                return Results.Created($"/api/projects/{projectId}/notebooks/{notebookId}/files/content?path={Uri.EscapeDataString(result.RelativePath)}", result);
+            }
+            catch (FileNotFoundException) { return Results.NotFound(new { message = "The source file was not found." }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+        })
+        .WithName("ClipboardMoveNotebookItem")
+        .RequireAuthorization("RequireContributor")
+        .Produces<NotebookFileDto>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
         fileGroup.MapGet("/origin-info", async (
             Guid projectId,
             Guid notebookId,

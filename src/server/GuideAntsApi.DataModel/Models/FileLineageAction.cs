@@ -1,4 +1,4 @@
-namespace GuideAntsApi.DataModel.Models;
+﻿namespace GuideAntsApi.DataModel.Models;
 
 /// <summary>
 /// Enumerates the different user-initiated operations that create a lineage record.
@@ -14,5 +14,6 @@ public enum FileLineageAction
     Renamed = 6,
     Deleted = 7,
     ExternalWrite = 8,
-    Created = 9
+    Created = 9,
+    Copied = 10
 } 

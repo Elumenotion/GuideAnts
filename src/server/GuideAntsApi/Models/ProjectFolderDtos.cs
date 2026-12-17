@@ -1,4 +1,4 @@
-using GuideAntsApi.DataModel.Models;
+﻿using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Models;
 
@@ -41,6 +41,17 @@ public record FolderTreeDto(
 public record MoveFileDto(
     Guid FileId,
     Guid? DestinationFolderId
+);
+
+public record CopyContentFileDto(
+    Guid? DestinationFolderId
+);
+
+public record ClipboardFileDto(
+    string SourcePath,
+    string Domain,
+    string TargetPath,
+    bool DestinationIsShared
 );
 
 public record MoveFolderDto(
