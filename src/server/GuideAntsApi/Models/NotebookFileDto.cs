@@ -45,4 +45,7 @@ public record HostMountListingDto(
 
 public record RenameItemDto(string SourcePath, string NewName);
 public record MoveItemDto(string SourcePath, string? DestinationPath);
+public record CopyItemDto(string SourcePath, string? DestinationPath);
+
+public record ClipboardItemDto(string SourcePath, string Domain, string? DestinationPath);
 public record NotebookCreateFolderDto(string Path);

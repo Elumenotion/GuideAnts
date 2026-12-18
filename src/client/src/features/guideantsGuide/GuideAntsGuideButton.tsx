@@ -54,12 +54,14 @@ export function GuideAntsGuideButton({ scope }: GuideAntsGuideButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const params = useParams<{ projectId?: string; notebookId?: string }>();
 
-  // Resolve the effective scope and ids from the declared scope and route.
+  // Resolve the initial scope and ids from the declared scope and route.
+  // The flyout may override the scope to a broader level using these ids.
   let effectiveScope = scope;
-  let projectId = params.projectId;
-  let notebookId = params.notebookId;
+  const projectId = params.projectId;
+  const notebookId = params.notebookId;
   if (scope === 'project' && !projectId) {
-    // ProjectLayout also serves non-project routes (e.g. /guides dashboard).
+    // ProjectLayout also serves non-project routes (e.g. the global guides
+    // dashboard); nothing project-scoped is available there.
     effectiveScope = 'global';
   }
   if (scope === 'notebook' && !notebookId) {
@@ -82,9 +84,9 @@ export function GuideAntsGuideButton({ scope }: GuideAntsGuideButtonProps) {
       </button>
       {isOpen ? (
         <ConversationSearchFlyout
-          scope={effectiveScope}
-          projectId={effectiveScope === 'global' ? undefined : projectId}
-          notebookId={effectiveScope === 'notebook' ? notebookId : undefined}
+          initialScope={effectiveScope}
+          projectId={projectId}
+          notebookId={notebookId}
           onClose={() => setIsOpen(false)}
         />
       ) : null}

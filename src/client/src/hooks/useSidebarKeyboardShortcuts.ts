@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+﻿import { useEffect } from 'react';
 
 export interface UseSidebarKeyboardShortcutsOptions {
   onDelete?: () => void;
@@ -6,6 +6,7 @@ export interface UseSidebarKeyboardShortcutsOptions {
   onSelectAll?: () => void;
   onClearSelection?: () => void;
   onCopy?: () => void;
+  onCut?: () => void;
   onPaste?: () => void;
   isActive: boolean; // Only process if section is active/focused
 }
@@ -16,6 +17,7 @@ export function useSidebarKeyboardShortcuts({
   onSelectAll,
   onClearSelection,
   onCopy,
+  onCut,
   onPaste,
   isActive
 }: UseSidebarKeyboardShortcutsOptions) {
@@ -60,6 +62,11 @@ export function useSidebarKeyboardShortcuts({
              event.preventDefault();
              onCopy();
          }
+      } else if ((event.ctrlKey || event.metaKey) && event.key === 'x') {
+         if (onCut) {
+             event.preventDefault();
+             onCut();
+         }
       } else if ((event.ctrlKey || event.metaKey) && event.key === 'v') {
          if (onPaste) {
              event.preventDefault();
@@ -70,6 +77,6 @@ export function useSidebarKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, onDelete, onRename, onSelectAll, onClearSelection, onCopy, onPaste]);
+  }, [isActive, onDelete, onRename, onSelectAll, onClearSelection, onCopy, onCut, onPaste]);
 }
 

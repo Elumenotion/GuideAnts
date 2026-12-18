@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.DataModel.Utilities;
@@ -975,6 +975,466 @@ if (!File.Exists(sourcePath))
         {
             // Log but don't fail the operation if indexing job creation fails
             Console.WriteLine($"Failed to create indexing job for published file {contentFile.FileName}: {ex.Message}");
+        }
+
+        return ToContentFileDetailsDto(contentFile);
+    }
+
+    /// <summary>
+    /// Clipboard copy for ALL domains (standing ruling: no exclusions). The
+    /// server owns every byte operation: db sources duplicate through the
+    /// content-addressable store; shared and mount sources resolve through the
+    /// existing mounted/shared path resolution (the bytes are files on disk) and
+    /// are inserted as content files through the same storage path. The client
+    /// never moves bytes.
+    /// </summary>
+    public async Task<ContentFileDetailsDto> ClipboardCopyAsync(Guid projectId, string sourcePath, string domain, string targetPath, bool destinationIsShared)
+    {
+        if (domain == "db")
+        {
+            // Plain project file: resolve the content-file row by path and use the
+            // existing folder-id-keyed copy.
+            var normalizedSource = sourcePath.Replace('\\', '/').TrimStart('/');
+            using (var scope = CreateDbScope())
+            {
+                var context = GetDbContext(scope);
+                var file = await context.ContentFiles
+                    .FirstOrDefaultAsync(f => f.ProjectId == projectId && f.RelativePath == normalizedSource);
+                if (file == null)
+                {
+                    throw new FileNotFoundException("The source file was not found.", sourcePath);
+                }
+                var destinationFolderId = await ResolveDestinationFolderIdAsync(context, projectId, targetPath);
+                return await CopyFileAsync(projectId, file.Id, destinationFolderId);
+            }
+        }
+
+        // Shared or mount source: resolve physical bytes through the existing
+        // mounted/shared resolution (handles both host mounts and shared roots,
+        // including the shared-working-folder fallback), then insert as a content
+        // file. A name collision in the destination becomes a new version, the
+        // same semantics as upload.
+        var resolved = await ResolveExternalFilePhysicalPathAsync(projectId, sourcePath);
+        if (resolved == null || !File.Exists(resolved))
+        {
+            throw new FileNotFoundException("The source file was not found.", sourcePath);
+        }
+
+        var fileName = Path.GetFileName(targetPath);
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            throw new ArgumentException("Invalid target path.", nameof(targetPath));
+        }
+
+        using var writeScope = CreateDbScope();
+        var writeContext = GetDbContext(writeScope);
+        var destinationFolderIdForWrite = await ResolveDestinationFolderIdAsync(writeContext, projectId, targetPath);
+
+        var existing = await writeContext.ContentFiles
+            .FirstOrDefaultAsync(f => f.ProjectId == projectId && f.FolderId == destinationFolderIdForWrite && f.FileName == fileName);
+        if (existing != null)
+        {
+            // Collision: new version of the existing file (upload semantics).
+            var latest = await writeContext.ContentFileVersions
+                .Where(v => v.ContentFileId == existing.Id)
+                .OrderByDescending(v => v.VersionNumber)
+                .FirstOrDefaultAsync();
+            if (latest != null && !string.IsNullOrWhiteSpace(latest.StoragePath))
+            {
+                File.Copy(resolved, latest.StoragePath, overwrite: true);
+            }
+            existing.LatestVersion++;
+            writeContext.ContentFiles.Update(existing);
+            await writeContext.SaveChangesAsync();
+            return ToContentFileDetailsDto(existing);
+        }
+
+        ProjectFolder? targetFolder = null;
+        if (destinationFolderIdForWrite.HasValue)
+        {
+            targetFolder = await writeContext.ProjectFolders
+                .FirstOrDefaultAsync(f => f.Id == destinationFolderIdForWrite && f.ProjectId == projectId);
+            if (targetFolder == null) throw new ArgumentException("Target folder not found");
+        }
+
+        var fileInfo = new FileInfo(resolved);
+        var contentFile = new ContentFile
+        {
+            ProjectId = projectId,
+            FileName = fileName,
+            FileSize = fileInfo.Length,
+            ContentType = "application/octet-stream",
+            FolderId = destinationFolderIdForWrite,
+            Folder = targetFolder,
+            LatestVersion = 1
+        };
+        contentFile.UpdateRelativePath();
+        contentFile.Path = GetFileBasePhysicalPath(projectId, contentFile.Id);
+        contentFile.GenerateDocumentId();
+        writeContext.ContentFiles.Add(contentFile);
+
+        string contentHash;
+        await using (var stream = new FileStream(resolved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            contentHash = await CalculateContentHashAsync(stream);
+        }
+
+        var storagePath = GetContentAddressableStoragePath(projectId, contentHash);
+        if (!File.Exists(storagePath))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(storagePath)!);
+            File.Copy(resolved, storagePath);
+        }
+
+        var newVersion = new ContentFileVersion
+        {
+            ContentFileId = contentFile.Id,
+            VersionNumber = 1,
+            FileName = fileName,
+            ContentHash = contentHash,
+            StoragePath = storagePath,
+            OriginalRelativePath = contentFile.RelativePath,
+            OriginalFolderId = destinationFolderIdForWrite,
+            FileSize = contentFile.FileSize,
+            ContentType = contentFile.ContentType,
+            Indexed = false,
+            OriginNotebookFileId = null,
+            FromNotebook = false
+        };
+        writeContext.ContentFileVersions.Add(newVersion);
+        await writeContext.SaveChangesAsync();
+
+        await _lineageService.RecordAsync(
+            FileKind.Project, projectId, contentFile.Id, 1, FileLineageAction.Copied, null, storagePath);
+
+        return ToContentFileDetailsDto(contentFile);
+    }
+
+    /// <summary>
+    /// Clipboard move (cut) for ALL domains: copy to the target, then delete the
+    /// source through the domain's own primitive - db: content-file delete;
+    /// shared: shared delete-entry; mount: mounted delete. Move is always
+    /// expressible as copy + delete.
+    /// </summary>
+    public async Task ClipboardMoveAsync(Guid projectId, string sourcePath, string domain, string targetPath, bool destinationIsShared)
+    {
+        await ClipboardCopyAsync(projectId, sourcePath, domain, targetPath, destinationIsShared);
+
+        var normalizedSource = sourcePath.Replace('\\', '/').TrimStart('/');
+        if (domain == "db")
+        {
+            using var scope = CreateDbScope();
+            var context = GetDbContext(scope);
+            var file = await context.ContentFiles
+                .FirstOrDefaultAsync(f => f.ProjectId == projectId && f.RelativePath == normalizedSource);
+            if (file != null)
+            {
+                await DeleteAsync(projectId, file.Id);
+            }
+        }
+        else if (domain == "shared")
+        {
+            var deleted = await DeleteSharedEntryBestEffortAsync(projectId, normalizedSource);
+            if (!deleted)
+            {
+                throw new InvalidOperationException($"The file was copied but the shared source could not be removed: {sourcePath}");
+            }
+        }
+        else // mount
+        {
+            var deleted = await DeleteMountedEntryBestEffortAsync(projectId, normalizedSource);
+            if (!deleted)
+            {
+                throw new InvalidOperationException($"The file was copied but the host source could not be removed: {sourcePath}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resolve a project folder id from a tree relative path ('' = project root).
+    /// </summary>
+    private static async Task<Guid?> ResolveDestinationFolderIdAsync(ApplicationDbContext context, Guid projectId, string targetPath)
+    {
+        var normalized = (targetPath ?? string.Empty).Replace('\\', '/').Trim('/');
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+        var folder = await context.ProjectFolders
+            .FirstOrDefaultAsync(f => f.ProjectId == projectId && f.RelativePath == normalized);
+        if (folder == null)
+        {
+            throw new ArgumentException($"Target folder not found: {targetPath}");
+        }
+        return folder.Id;
+    }
+
+    /// <summary>
+    /// Resolve physical bytes for a shared or mount child by reusing the same
+    /// leaf-name resolution the mounted endpoints use: first segment is the
+    /// mount/shared root leaf; the remainder is resolved under it with
+    /// containment checks.
+    /// </summary>
+    private async Task<string?> ResolveExternalFilePhysicalPathAsync(Guid projectId, string relativePath)
+    {
+        var normalized = (relativePath ?? string.Empty).Replace('\\', '/').Trim('/');
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2)
+        {
+            return null;
+        }
+        var leafName = segments[0];
+        var rest = string.Join(Path.DirectorySeparatorChar, segments[1..]);
+
+        using var scope = CreateDbScope();
+        var context = GetDbContext(scope);
+
+        // Host mounts first.
+        var mount = await context.HostFolderMounts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.ProjectId == projectId
+                && m.Scope == DataModel.Models.HostFolderMountScope.Project
+                && m.Status != DataModel.Models.HostFolderMountStatus.Removed
+                && m.Status != DataModel.Models.HostFolderMountStatus.PendingRemoval
+                && m.LeafName.ToLower() == leafName.ToLowerInvariant());
+        if (mount != null)
+        {
+            var candidate = Path.GetFullPath(Path.Combine(Path.GetFullPath(mount.ContainerSourcePath), rest));
+            var mountRoot = Path.GetFullPath(mount.ContainerSourcePath);
+            if (IsUnderExternalRoot(candidate, mountRoot))
+            {
+                return candidate;
+            }
+            return null;
+        }
+
+        // Shared working folder fallback (same leaf-name space as the mounted resolver).
+        var sharedFolder = await context.SharedWorkingFolders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(f => f.ProjectId == projectId
+                && f.Status == DataModel.Models.SharedWorkingFolderStatus.Active
+                && f.Name.ToLower() == leafName.ToLowerInvariant());
+        if (sharedFolder == null)
+        {
+            return null;
+        }
+        var sharedRoot = Path.GetFullPath(_pathResolver.GetSharedFolderRoot(projectId, sharedFolder.FolderKey))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var sharedCandidate = Path.GetFullPath(Path.Combine(sharedRoot, rest))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return IsUnderExternalRoot(sharedCandidate, sharedRoot) ? sharedCandidate : null;
+    }
+
+    private static bool IsUnderExternalRoot(string path, string root)
+    {
+        return string.Equals(path, root, StringComparison.Ordinal)
+            || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    private async Task<bool> DeleteSharedEntryBestEffortAsync(Guid projectId, string relativePath)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var sharedService = scope.ServiceProvider.GetRequiredService<ISharedWorkingFolderService>();
+            var result = await sharedService.DeleteEntryAsync(projectId, relativePath);
+            return result.Success;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Shared source delete failed for {relativePath}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> DeleteMountedEntryBestEffortAsync(Guid projectId, string relativePath)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var folderService = scope.ServiceProvider.GetRequiredService<IProjectFolderService>();
+            return await folderService.DeleteMountedEntryAsync(projectId, relativePath);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Mounted source delete failed for {relativePath}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Duplicates a content file into another folder of the same project (cut/copy
+    /// paste). Bytes go through content-addressable storage (deduplicated); the copy
+    /// is a fresh ContentFile with its own version history and a Copied lineage
+    /// event. A name collision in the destination becomes a new version of the
+    /// existing destination file, mirroring UploadFileAsync semantics.
+    /// </summary>
+    public async Task<ContentFileDetailsDto> CopyFileAsync(Guid projectId, Guid fileId, Guid? destinationFolderId)
+    {
+
+using var scope = CreateDbScope();
+        var context = GetDbContext(scope);
+
+        var source = await context.ContentFiles
+            .Include(f => f.Versions)
+            .FirstOrDefaultAsync(f => f.Id == fileId && f.ProjectId == projectId);
+        if (source == null)
+        {
+            throw new ArgumentException("The specified content file does not exist in this project.");
+        }
+
+        if (destinationFolderId.HasValue)
+        {
+            var destinationFolder = await context.ProjectFolders
+                .FirstOrDefaultAsync(f => f.Id == destinationFolderId && f.ProjectId == projectId);
+            if (destinationFolder == null)
+            {
+                throw new ArgumentException("Destination folder not found");
+            }
+        }
+
+        var latestVersion = source.Versions
+            .OrderByDescending(v => v.VersionNumber)
+            .FirstOrDefault();
+        if (latestVersion == null || string.IsNullOrEmpty(latestVersion.StoragePath) || !File.Exists(latestVersion.StoragePath))
+        {
+            throw new FileNotFoundException("The source file content is not available on the server.", source.FileName);
+        }
+
+        var existingFile = await context.ContentFiles
+            .FirstOrDefaultAsync(f => f.ProjectId == projectId && f.FolderId == destinationFolderId && f.FileName == source.FileName);
+
+        ContentFile contentFile;
+        int newVersionNumber;
+
+        if (existingFile != null)
+        {
+            contentFile = existingFile;
+            contentFile.LatestVersion++;
+            newVersionNumber = contentFile.LatestVersion;
+            context.ContentFiles.Update(contentFile);
+        }
+        else
+        {
+            newVersionNumber = 1;
+            ProjectFolder? targetFolder = null;
+            if (destinationFolderId.HasValue)
+            {
+                targetFolder = await context.ProjectFolders
+                    .FirstOrDefaultAsync(f => f.Id == destinationFolderId && f.ProjectId == projectId);
+                if (targetFolder == null) throw new ArgumentException("Destination folder not found");
+            }
+
+            contentFile = new ContentFile
+            {
+                ProjectId = projectId,
+                FileName = source.FileName,
+                FileSize = source.FileSize,
+                ContentType = source.ContentType,
+                FolderId = destinationFolderId,
+                Folder = targetFolder,
+                LatestVersion = newVersionNumber
+            };
+            contentFile.UpdateRelativePath();
+            contentFile.Path = GetFileBasePhysicalPath(projectId, contentFile.Id);
+            contentFile.GenerateDocumentId();
+            context.ContentFiles.Add(contentFile);
+        }
+
+        // Content-addressable storage: reuse the existing blob when the hash matches.
+        var contentHash = latestVersion.ContentHash;
+        var storagePath = !string.IsNullOrWhiteSpace(contentHash)
+            ? GetContentAddressableStoragePath(projectId, contentHash)
+            : null;
+        if (string.IsNullOrWhiteSpace(contentHash) || storagePath == null || !File.Exists(storagePath))
+        {
+            string computedHash;
+            await using (var stream = new FileStream(latestVersion.StoragePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                computedHash = await CalculateContentHashAsync(stream);
+            }
+
+            storagePath = GetContentAddressableStoragePath(projectId, computedHash);
+            if (!File.Exists(storagePath))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(storagePath)!);
+                File.Copy(latestVersion.StoragePath, storagePath);
+            }
+
+            contentHash = computedHash;
+        }
+
+        var newVersion = new ContentFileVersion
+        {
+            ContentFileId = contentFile.Id,
+            VersionNumber = newVersionNumber,
+            FileName = source.FileName,
+            ContentHash = contentHash,
+            StoragePath = storagePath,
+            OriginalRelativePath = contentFile.RelativePath,
+            OriginalFolderId = destinationFolderId,
+            RelativePath = contentFile.RelativePath,
+            Path = GetVersionedPhysicalPath(projectId, contentFile.Id, newVersionNumber, source.FileName),
+            FileSize = source.FileSize,
+            ContentType = source.ContentType,
+            Indexed = false,
+            OriginVersionId = latestVersion.Id
+        };
+        context.ContentFileVersions.Add(newVersion);
+        await context.SaveChangesAsync();
+
+        await _lineageService.RecordAsync(
+            fileKind: FileKind.Project,
+            projectId: projectId,
+            fileId: contentFile.Id,
+            versionNumber: newVersionNumber,
+            action: FileLineageAction.Copied,
+            notebookId: null,
+            storagePath: storagePath);
+
+        try
+        {
+            await _usageRecorder.RecordAsync(
+                projectId: projectId,
+                notebookId: Guid.Empty,
+                category: GuideAnts.Usage.UsageCategory.StorageUploaded,
+                service: "Storage",
+                operation: "copy",
+                metrics: new GuideAnts.Usage.UsageMetrics(ValueOther: newVersion.FileSize),
+                conversationId: null,
+                metadataJson: null);
+        }
+        catch { /* best-effort */ }
+
+        try
+        {
+            await _markdownExtractionService.CreateMarkdownShadowAsync(newVersion.Id);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to create markdown shadow for copied file {source.FileName}: {ex.Message}");
+        }
+
+        try
+        {
+            var extension = Path.GetExtension(source.FileName);
+            if (IsDirectIndexable(extension))
+            {
+                using var jobScope = _scopeFactory.CreateScope();
+                var jobQueue = jobScope.ServiceProvider.GetRequiredService<GuideAntsApi.BackgroundJobs.IJobQueueService>();
+                await jobQueue.EnqueueAsync(
+                    jobType: nameof(GuideAntsApi.BackgroundJobs.Jobs.IndexDirectTextFileJob).Replace("Job", string.Empty),
+                    payload: new GuideAntsApi.BackgroundJobs.Jobs.IndexDirectTextFileJob(newVersion.Id, IsContentFile: true),
+                    ct: CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to create indexing job for copied file {source.FileName}: {ex.Message}");
         }
 
         return ToContentFileDetailsDto(contentFile);

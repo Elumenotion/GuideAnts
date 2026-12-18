@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } from 'react';
+﻿import React, { useState, useCallback, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { FileIcon } from '../../common/FileIcon';
 import { useParams } from 'react-router';
@@ -10,6 +10,7 @@ import { useListKeyboardNavigation } from '../../../hooks/useListKeyboardNavigat
 import { useSidebarKeyboardShortcuts } from '../../../hooks/useSidebarKeyboardShortcuts';
 import { useLongPress } from '../../../hooks/useLongPress';
 import { useCopyPath } from '../../../hooks/useCopyPath';
+import { useFileClipboard } from '../../../hooks/useFileClipboard';
 import { isDocumentServerLive } from '../../../services/documentServer';
 import {
   BLANK_OFFICE_DOCUMENTS,
@@ -90,6 +91,12 @@ interface NotebookFolderTreeContextType {
     onShowApplyCommand: (mountId: string) => void;
     onShowRemoveCommand: (mountId: string) => void;
     refreshNotebookFiles: () => void;
+    /** In-app file clipboard (cut/copy/paste). Files only; folders are never cut/copied. */
+    fileClipboard: import('../../../hooks/useFileClipboard').FileClipboardPayload | null;
+    /** Queue the selected files for cut/copy (notebook tree, path-keyed). */
+    onClipboardCutCopy: (files: { relativePath: string }[], mode: 'cut' | 'copy') => void;
+    /** Paste the clipboard into the given destination folder path (undefined = notebook root). */
+    onClipboardPasteInto: (destinationFolderPath: string | undefined) => Promise<void>;
 }
 
 const NotebookFolderTreeContext = createContext<NotebookFolderTreeContextType | undefined>(undefined);
@@ -1532,6 +1539,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
                 onUploadToFolder && !isLinkedFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => { setShowContextMenu(false); onUploadToFolder(folder.relativePath); }}>Upload Files</button>
               )}
               {!isRootFolder && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" onClick={() => handleCopyPaths([folder.relativePath])}>Copy path</button>}
+              {canEdit && !isLinkedFolder && context?.fileClipboard && <button className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100" data-testid="notebook-folder-menu-paste" onClick={() => { if (context?.onClipboardPasteInto) { void context.onClipboardPasteInto(folder.relativePath || undefined); } setShowContextMenu(false); }}>Paste into this folder</button>}
               {onDeleteFolder && !isMountRoot && !isLinkedFolder && !isSharedRootNode && <button className={`block w-full text-left px-4 py-2 text-sm ${hasChildren ? 'text-gray-400 cursor-not-allowed' : 'text-red-600 hover:bg-gray-100'}`} onClick={hasChildren ? undefined : handleDeleteFolder} disabled={hasChildren} title={hasChildren ? 'Cannot delete folder with contents' : 'Delete folder'}>Delete</button>}
               {renderHostMountMenuItems()}
             </>
@@ -1578,6 +1586,42 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
                       }}>
                           Copy {selectedItems.length} Path{selectedItems.length > 1 ? 's' : ''}
                       </button>
+                      {canEdit && (
+                          <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="notebook-multi-file-menu-cut" onClick={() => {
+                              if (context?.onClipboardCutCopy) {
+                                  const files = selectedItems
+                                      .filter(item => item.type === 'file')
+                                      .map(item => ({ relativePath: (item.data as NotebookFileDto).relativePath }));
+                                  context.onClipboardCutCopy(files, 'cut');
+                              }
+                              setShowFileContextMenu(false);
+                          }}>
+                              Cut {selectedItems.length} File{selectedItems.length > 1 ? 's' : ''}
+                          </button>
+                      )}
+                      {canEdit && (
+                          <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="notebook-multi-file-menu-copy" onClick={() => {
+                              if (context?.onClipboardCutCopy) {
+                                  const files = selectedItems
+                                      .filter(item => item.type === 'file')
+                                      .map(item => ({ relativePath: (item.data as NotebookFileDto).relativePath }));
+                                  context.onClipboardCutCopy(files, 'copy');
+                              }
+                              setShowFileContextMenu(false);
+                          }}>
+                              Copy {selectedItems.length} File{selectedItems.length > 1 ? 's' : ''}
+                          </button>
+                      )}
+                      {canEdit && context?.fileClipboard && (
+                          <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="notebook-multi-file-menu-paste" onClick={() => {
+                              if (context?.onClipboardPasteInto) {
+                                  void context.onClipboardPasteInto(folder.relativePath || undefined);
+                              }
+                              setShowFileContextMenu(false);
+                          }}>
+                              Paste into this folder
+                          </button>
+                      )}
                       {canEdit && onDeleteFile && deletableItemCount > 0 && (
                       <button className="block w-full text-left px-4 py-1.5 text-sm text-red-600 hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDeleteSelectedTreeItems}>
                           Delete {deletableItemCount} Item{deletableItemCount > 1 ? 's' : ''}
@@ -1593,6 +1637,9 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
                   {canEdit && !selectedFileIsLinked && !selectedFileIsShared && onPublishToProject && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => { if (selectedContextFile) onPublishToProject([selectedContextFile]); setShowFileContextMenu(false); }}>Publish to Project</button>}
                   <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDownloadFile}>Download</button>
                   {selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={() => handleCopyPaths([selectedContextFile.relativePath])}>Copy path</button>}
+                  {canEdit && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="notebook-file-menu-cut" onClick={() => { if (context?.onClipboardCutCopy) { context.onClipboardCutCopy([{ relativePath: selectedContextFile.relativePath }], 'cut'); } setShowFileContextMenu(false); }}>Cut</button>}
+                  {canEdit && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="notebook-file-menu-copy" onClick={() => { if (context?.onClipboardCutCopy) { context.onClipboardCutCopy([{ relativePath: selectedContextFile.relativePath }], 'copy'); } setShowFileContextMenu(false); }}>Copy</button>}
+                  {canEdit && context?.fileClipboard && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" data-testid="notebook-file-menu-paste" onClick={() => { if (context?.onClipboardPasteInto) { void context.onClipboardPasteInto(folder.relativePath || undefined); } setShowFileContextMenu(false); }}>Paste into this folder</button>}
                   {canEdit && (onRenameFile || selectedFileIsLinked) && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleStartFileRename}>Rename</button>}
                   {canEdit && !selectedFileIsLinked && !selectedFileIsShared && onSetHomePage && selectedContextFile && <button className="block w-full text-left px-4 py-1.5 text-sm hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleToggleHomePage}>{homePageFileId === selectedContextFile.id ? 'Clear as Home Page' : 'Set as Notebook Home Page'}</button>}
                   {canEdit && (!selectedFileIsLinked || selectedFileIsShared) && <button className="block w-full text-left px-4 py-1.5 text-sm text-red-600 hover:bg-gray-100 cursor-pointer whitespace-nowrap" onClick={handleDeleteFile} data-testid="shared-file-delete">
@@ -2224,6 +2271,87 @@ const NotebookFolderTreeComponent: React.FC<NotebookFolderTreeProps> = ({
         setShowBatchDeleteConfirm(true);
     }, [multiSelect]);
 
+    // ---- Cut / copy / paste (in-app clipboard, files only; notebook tree is path-keyed) ----
+    const { clipboard: fileClipboard, setClipboard: setFileClipboard } = useFileClipboard();
+
+    const onClipboardCutCopy = useCallback((files: { relativePath: string }[], mode: 'cut' | 'copy') => {
+        if (files.length === 0) return;
+        setFileClipboard({ kind: 'notebook', paths: files.map(f => f.relativePath), mode });
+        showToast({
+            type: 'info',
+            title: mode === 'cut' ? 'Cut' : 'Copied',
+            message: files.length === 1 ? files[0].relativePath : `${files.length} files`,
+            duration: 2500,
+        });
+    }, [setFileClipboard, showToast]);
+
+    // Flat list of every file in the tree for paste-time domain lookup.
+    const collectNotebookFiles = (node: NotebookFolderTreeDto): NotebookFileDto[] => {
+        let files = [...node.files];
+        for (const sub of node.subFolders) {
+            files = files.concat(collectNotebookFiles(sub));
+        }
+        return files;
+    };
+
+    const onClipboardPasteInto = useCallback(async (destinationFolderPath: string | undefined) => {
+        if (!fileClipboard || fileClipboard.kind !== 'notebook' || !projectId || !notebookId) return;
+        let ok = 0;
+        const failures: string[] = [];
+        // Domain classification comes from the tree (isShared / isLinked); the
+        // SERVER owns every copy/move operation for all domains.
+        const allFiles = effectiveTree ? collectNotebookFiles(effectiveTree) : [];
+        for (const relativePath of fileClipboard.paths) {
+            const file = allFiles.find(f => f.relativePath === relativePath);
+            const domain = file?.isShared ? 'shared'
+                : (file?.isLinked || hostMounts.some(m => isPathInsideHostMount(relativePath, m.relativePath))) ? 'mount'
+                : 'db';
+            try {
+                if (fileClipboard.mode === 'copy') {
+                    await api.projects.notebooks.clipboardCopy(projectId, notebookId, relativePath, domain, destinationFolderPath);
+                } else {
+                    await api.projects.notebooks.clipboardMove(projectId, notebookId, relativePath, domain, destinationFolderPath);
+                }
+                ok += 1;
+            } catch (error) {
+                console.error('Failed to paste notebook file:', error);
+                failures.push(relativePath);
+            }
+        }
+        if (fileClipboard.mode === 'cut') {
+            setFileClipboard(null);
+        }
+        try { window.dispatchEvent(new Event('refresh-notebook-files')); } catch {}
+        if (ok > 0) {
+            showToast({
+                type: failures.length > 0 ? 'warning' : 'success',
+                title: failures.length > 0 ? 'Paste completed with errors' : (fileClipboard.mode === 'cut' ? 'Moved' : 'Pasted'),
+                message: destinationFolderPath || 'Notebook root',
+                duration: 3000,
+            });
+        } else if (failures.length > 0) {
+            showToast({ type: 'error', title: 'Paste failed', message: failures.join(', '), duration: 5000 });
+        }
+    }, [fileClipboard, projectId, notebookId, setFileClipboard, showToast, effectiveTree, hostMounts]);
+
+  // Paste destination: the focused folder when focus is on a folder node,
+  // otherwise the notebook root (undefined).
+  const resolveNotebookPasteDestination = useCallback((): string | undefined => {
+    const focusedId = listNav.focusedId;
+    if (!focusedId || !effectiveTree) return undefined;
+    const findFolder = (node: NotebookFolderTreeDto): NotebookFolderTreeDto | null => {
+      if (node.relativePath === focusedId || node.id === focusedId) return node;
+      for (const sub of node.subFolders) {
+        const found = findFolder(sub);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = findFolder(effectiveTree);
+    if (!target) return undefined;
+    const isRoot = !target.relativePath || target.relativePath === '';
+    return isRoot ? undefined : target.relativePath;
+  }, [listNav.focusedId, effectiveTree]);
     const [renamingId, setRenamingId] = useState<string | null>(null);
 
     useSidebarKeyboardShortcuts({
@@ -2231,6 +2359,21 @@ const NotebookFolderTreeComponent: React.FC<NotebookFolderTreeProps> = ({
         onDelete: handleDeleteSelected,
         onSelectAll: () => multiSelect.selectAll(),
         onClearSelection: () => multiSelect.clearSelection(),
+        onCopy: () => {
+            const files = multiSelect.getSelectedItems()
+                .filter(i => i.type === 'file')
+                .map(i => ({ relativePath: (i.data as NotebookFileDto).relativePath }));
+            onClipboardCutCopy(files, 'copy');
+        },
+        onCut: () => {
+            const files = multiSelect.getSelectedItems()
+                .filter(i => i.type === 'file')
+                .map(i => ({ relativePath: (i.data as NotebookFileDto).relativePath }));
+            onClipboardCutCopy(files, 'cut');
+        },
+        onPaste: () => {
+            void onClipboardPasteInto(resolveNotebookPasteDestination());
+        },
         onRename: () => {
              if (multiSelect.selectedCount === 1) {
                  const item = multiSelect.getSelectedItems()[0];
@@ -2275,6 +2418,9 @@ const NotebookFolderTreeComponent: React.FC<NotebookFolderTreeProps> = ({
       onShowApplyCommand: handleShowApplyCommand,
       onShowRemoveCommand: handleShowRemoveCommand,
       refreshNotebookFiles: requestNotebookFilesRefresh,
+      fileClipboard,
+      onClipboardCutCopy,
+      onClipboardPasteInto,
   };
 
   const closeCurrentMenuRef = useRef<(() => void) | null>(null);

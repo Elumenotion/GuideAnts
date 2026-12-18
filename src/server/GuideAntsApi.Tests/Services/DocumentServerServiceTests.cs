@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GuideAntsApi.Configuration;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Models;
@@ -635,6 +635,9 @@ public sealed class DocumentServerServiceTests
         }
 
         public Task<ContentFileDetailsDto?> MoveFileAsync(Guid projectId, Guid fileId, Guid? destinationFolderId) => Task.FromResult<ContentFileDetailsDto?>(null);
+        public Task<ContentFileDetailsDto> CopyFileAsync(Guid projectId, Guid fileId, Guid? destinationFolderId) => Task.FromResult(_details!);
+        public Task<ContentFileDetailsDto> ClipboardCopyAsync(Guid projectId, string sourcePath, string domain, string targetPath, bool destinationIsShared) => Task.FromResult(_details!);
+        public Task ClipboardMoveAsync(Guid projectId, string sourcePath, string domain, string targetPath, bool destinationIsShared) => Task.CompletedTask;
         public Task<bool> DeleteAsync(Guid projectId, Guid fileId) => Task.FromResult(false);
         public Task<ContentFileDetailsDto?> GetAsync(Guid projectId, Guid fileId) => Task.FromResult(_details);
         public Task<IEnumerable<ContentFileDetailsDto>> GetAllForProjectAsync(Guid projectId) => Task.FromResult<IEnumerable<ContentFileDetailsDto>>([]);
@@ -684,6 +687,9 @@ public sealed class DocumentServerServiceTests
         public Task<bool> DeleteAsync(Guid projectId, Guid notebookId, string relativePath) => Task.FromResult(false);
         public Task<bool> RenameAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string newName) => Task.FromResult(false);
         public Task<bool> MoveAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string destinationRelativePath) => Task.FromResult(false);
+        public Task<NotebookFileDto> CopyAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string destinationRelativePath) => throw new NotImplementedException();
+        public Task<NotebookFileDto> ClipboardCopyAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string domain, string? destinationRelativePath) => throw new NotImplementedException();
+        public Task<NotebookFileDto> ClipboardMoveAsync(Guid projectId, Guid notebookId, string sourceRelativePath, string domain, string? destinationRelativePath) => throw new NotImplementedException();
         public Task<bool> DeleteByIdAsync(Guid projectId, Guid notebookId, Guid fileId) => Task.FromResult(false);
         public Task<bool> RenameByIdAsync(Guid projectId, Guid notebookId, Guid fileId, string newName) => Task.FromResult(false);
         public Task<bool> MoveByIdAsync(Guid projectId, Guid notebookId, Guid fileId, string? destinationPath) => Task.FromResult(false);

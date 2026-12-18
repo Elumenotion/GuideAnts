@@ -9,11 +9,21 @@ import type {
 } from '../../types/conversation';
 
 interface ConversationSearchFlyoutProps {
-  scope: ConversationSearchScope;
+  /** Scope declared by the page hosting the search button; the initial selection. */
+  initialScope: ConversationSearchScope;
+  /** Route ids the selector may override into (both are usually present). */
   projectId?: string;
   notebookId?: string;
   onClose: () => void;
 }
+
+const SCOPE_LABELS: Record<ConversationSearchScope, string> = {
+  notebook: 'This notebook',
+  project: 'This project',
+  global: 'All conversations',
+};
+
+const SCOPE_ORDER: ConversationSearchScope[] = ['notebook', 'project', 'global'];
 
 /**
  * Search flyout opened from the header search button. Searches conversation
@@ -21,8 +31,11 @@ interface ConversationSearchFlyoutProps {
  * button's declared scope. Results list conversation titles (navigable) with
  * their last activity, newest first.
  */
-export function ConversationSearchFlyout({ scope, projectId, notebookId, onClose }: ConversationSearchFlyoutProps) {
+export function ConversationSearchFlyout({ initialScope, projectId, notebookId, onClose }: ConversationSearchFlyoutProps) {
   const navigate = useNavigate();
+  // Effective scope: starts at the declared scope and can be overridden to a
+  // broader level (notebook -> project/global, project -> global).
+  const [scope, setScope] = useState<ConversationSearchScope>(initialScope);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<ConversationSearchResultDto[] | null>(null);
@@ -114,8 +127,33 @@ export function ConversationSearchFlyout({ scope, projectId, notebookId, onClose
           </button>
         </div>
 
-        {/* Search bar: same styling as the notebook sidebar's file/link search. */}
-        <div className="border-b p-3">
+        {/* Scope override + search bar. The selector offers the declared scope
+            and any broader level the route ids allow (notebook -> project ->
+            global). */}
+        <div className="border-b p-3 space-y-2">
+          <div className="flex items-center gap-2" role="group" aria-label="Search scope">
+            <span className="text-xs text-gray-500">Search in:</span>
+            {SCOPE_ORDER.filter(
+              (s) =>
+                SCOPE_ORDER.indexOf(s) >= SCOPE_ORDER.indexOf(initialScope) &&
+                (s === 'global' || (s === 'project' && projectId) || (s === 'notebook' && notebookId))
+            ).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setScope(s)}
+                aria-pressed={scope === s}
+                data-search-scope-option={s}
+                className={`px-2 py-0.5 text-xs rounded-full border transition-colors ${
+                  scope === s
+                    ? 'border-blue-400 bg-blue-50 text-blue-700'
+                    : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                {SCOPE_LABELS[s]}
+              </button>
+            ))}
+          </div>
           <div className="relative flex-1">
             <input
               ref={inputRef}
