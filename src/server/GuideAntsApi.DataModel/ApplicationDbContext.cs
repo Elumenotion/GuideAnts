@@ -54,6 +54,10 @@ namespace GuideAntsApi.DataModel
         public DbSet<UsageReportCategory> UsageReportCategories { get; set; } = null!;
         public DbSet<UsageReportCategoryOperation> UsageReportCategoryOperations { get; set; } = null!;
         public DbSet<JobQueue> JobQueue { get; set; } = null!;
+        public DbSet<Notification> Notifications { get; set; } = null!;
+        public DbSet<NotificationItem> NotificationItems { get; set; } = null!;
+        public DbSet<NotificationUserState> NotificationUserStates { get; set; } = null!;
+        public DbSet<NotificationSystemState> NotificationSystemStates { get; set; } = null!;
         public DbSet<UserProjectContextOption> UserProjectContextOptions { get; set; } = null!;
         public DbSet<Model> Models { get; set; } = null!;
         public DbSet<Tool> Tools { get; set; } = null!;
@@ -152,6 +156,34 @@ namespace GuideAntsApi.DataModel
                 .IsUnique()
                 .HasDatabaseName("IX_Notebooks_ProjectId_Slug_Unique");
 
+
+            // ------------------------------------------------------------
+            // Notification history
+            // ------------------------------------------------------------
+            modelBuilder.Entity<Notification>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.Property(x => x.Category).HasConversion<byte>();
+                b.Property(x => x.Audience).HasConversion<byte>();
+                b.Property(x => x.WorkKind).HasConversion<byte>();
+                b.HasIndex(x => new { x.Audience, x.LastActivityUtc });
+                b.HasIndex(x => new { x.RecipientUserId, x.LastActivityUtc });
+                b.HasIndex(x => new { x.GroupKey, x.LastActivityUtc });
+            });
+
+            modelBuilder.Entity<NotificationItem>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.HasOne(x => x.Notification).WithMany(x => x.Items)
+                    .HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+                b.HasIndex(x => new { x.NotificationId, x.SubjectKey }).IsUnique();
+                b.HasIndex(x => new { x.SubjectKey, x.FixedUtc });
+            });
+
+            modelBuilder.Entity<NotificationSystemState>(b =>
+            {
+                b.Property(x => x.Id).ValueGeneratedNever();
+            });
 
             // ------------------------------------------------------------
             // Configure JobQueue entity and indexes

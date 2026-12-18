@@ -8,6 +8,7 @@ import { GuideAntsGuideButton } from '../features/guideantsGuide/GuideAntsGuideB
 import { HomeButton } from '../components/common/HomeButton';
 import { GuidesButton } from '../components/common/GuidesButton';
 import { SettingsButton } from '../components/common/SettingsButton';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import ErrorScreen from '../components/ErrorScreen';
 import { ConfirmationDialog } from '../components/common/ConfirmationDialog';
 import { TourStartButton } from '../tour/TourStartButton';
@@ -318,6 +319,7 @@ const Projects = () => {
             <HomeButton />
             <GuidesButton />
             <SettingsButton />
+            <NotificationBell />
             <TourStartButton screenId="projects-list" inline />
           </HeaderActionsBar>
         </div>

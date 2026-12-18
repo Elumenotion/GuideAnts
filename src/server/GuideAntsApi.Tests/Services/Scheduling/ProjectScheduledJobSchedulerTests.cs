@@ -188,7 +188,7 @@ public sealed class ProjectScheduledJobSchedulerTests
             new CronScheduleService(),
             queue);
 
-        await service.EnqueueManualRunAsync(projectId, jobId);
+        await service.EnqueueManualRunAsync(projectId, jobId, null, default);
 
         queue.Enqueued.Should().ContainSingle();
         queue.Enqueued[0].JobType.Should().Be(ProjectScheduledJobExecutionJob.JobType);
@@ -259,7 +259,7 @@ public sealed class ProjectScheduledJobSchedulerTests
             new CronScheduleService(),
             new CapturingJobQueueService());
 
-        var act = () => service.EnqueueManualRunAsync(projectId, jobId);
+        var act = () => service.EnqueueManualRunAsync(projectId, jobId, null, default);
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*already in progress*");
 

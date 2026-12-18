@@ -1,5 +1,6 @@
 import React, { useState, useEffect, createContext, useContext, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { recordInAppError } from '../../features/notifications/inAppErrorLog';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -9,6 +10,8 @@ export interface Toast {
   title: string;
   message?: string;
   duration?: number;
+  /** Set to false to keep an error/warning toast out of the notification history. */
+  record?: boolean;
 }
 
 interface ToastContextType {
@@ -118,6 +121,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = React.memo
 
   const showToast = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = Math.random().toString(36).substr(2, 9);
+    if ((toast.type === 'error' || toast.type === 'warning') && toast.record !== false) {
+      recordInAppError({ type: toast.type, title: toast.title, message: toast.message });
+    }
     setToasts(prev => [...prev, { ...toast, id }]);
   }, []);
 

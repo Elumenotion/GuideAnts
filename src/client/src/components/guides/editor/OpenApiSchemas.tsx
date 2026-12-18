@@ -2,6 +2,7 @@ import { useState, useEffect, useId, useRef } from 'react';
 import { FaEdit, FaTrash, FaPlus, FaChevronRight, FaFile } from 'react-icons/fa';
 import { CustomToolDto, OpenApiOperation, EnvironmentVariableDto } from '../../../types/guides';
 import { api } from '../../../services/api';
+import { useActionErrorToast } from '../../../features/notifications/errorToasts';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import {
   extractServerUrl,
@@ -55,6 +56,7 @@ export function OpenApiSchemas({
   onValidationChange,
   onDirtyChange,
 }: OpenApiSchemasProps) {
+  const showActionError = useActionErrorToast();
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<{ [key: number]: 'tools' | 'schema' | 'auth' }>({});
   const [editingOperation, setEditingOperation] = useState<{ schemaIndex: number; operation: OpenApiOperation } | null>(null);
@@ -158,6 +160,7 @@ export function OpenApiSchemas({
       onCustomToolsChange(updatedTools);
     } catch (error) {
       console.error('Failed to update server URL:', error);
+      showActionError("Couldn't update server URL", error);
     }
   };
 
@@ -238,6 +241,7 @@ export function OpenApiSchemas({
       setEditingOperation({ schemaIndex, operation: tempOperation });
     } catch (error) {
       console.error('Failed to open operation editor:', error);
+      showActionError("Couldn't open operation editor", error);
     }
   };
 
@@ -327,6 +331,7 @@ export function OpenApiSchemas({
       schema.openApiSpec = JSON.stringify(parsed, null, 2);
     } catch (error) {
       console.error('Failed to sync operation to schema:', error);
+      showActionError("Couldn't sync operation to schema", error);
     }
   };
 
@@ -393,6 +398,7 @@ export function OpenApiSchemas({
       setEditingOperation({ schemaIndex, operation: tempOperation });
     } catch (error) {
       console.error('Failed to add operation:', error);
+      showActionError("Couldn't add operation", error);
     }
   };
 
@@ -438,6 +444,7 @@ export function OpenApiSchemas({
       onDirtyChange?.();
     } catch (error) {
       console.error('Failed to delete operation:', error);
+      showActionError("Couldn't delete operation", error);
     }
 
     setDeleteOperationDialog({ isOpen: false, schemaIndex: null, operation: null });

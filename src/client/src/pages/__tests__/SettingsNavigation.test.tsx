@@ -100,7 +100,7 @@ vi.mock('../settings/components/OverviewTab', () => ({
 
 const mockedUseAuth = vi.mocked(useAuth);
 
-function renderSettingsAsAdmin() {
+function renderSettingsAsAdmin(initialEntry = '/') {
   mockedUseAuth.mockReturnValue({
     user: {
       id: 'admin-1',
@@ -121,7 +121,7 @@ function renderSettingsAsAdmin() {
   });
 
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ToastProvider>
         <Settings />
       </ToastProvider>
@@ -136,6 +136,17 @@ describe('Settings navigation deep links', () => {
     vi.mocked(api.settings.getModels).mockResolvedValue([]);
     vi.mocked(api.settings.getLlamaInventory).mockResolvedValue([]);
     window.sessionStorage.clear();
+  });
+
+  it('?tab=services opens the services tab for admins', async () => {
+    renderSettingsAsAdmin('/settings?tab=services');
+    expect(await screen.findByText('services-tab-panel:none')).toBeInTheDocument();
+  });
+
+  it('ignores an unknown ?tab= value', async () => {
+    renderSettingsAsAdmin('/settings?tab=bogus');
+    expect(await screen.findByText(/Overview/i)).toBeInTheDocument();
+    expect(screen.queryByText('services-tab-panel:none')).toBeNull();
   });
 
   it('routes overview shortcuts into focused settings tabs', async () => {

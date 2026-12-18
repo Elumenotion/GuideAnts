@@ -1,9 +1,15 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { ToastProvider } from '../../../common/Toast';
 import { describe, it, expect } from 'vitest';
 import '@testing-library/jest-dom';
 import LexicalEditor, { LexicalEditorRef } from '../LexicalEditor';
 import ChatMarkdownViewer from '../ChatMarkdownViewer';
+
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 /**
  * Test-First Strategy: Table Cell Content Fidelity

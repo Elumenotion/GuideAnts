@@ -1,7 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
 import path from 'path';
+
+// The header is imported after vi.resetModules(), so the provider has to come from the same fresh module graph.
+const render = async (ui: React.ReactElement, options?: RenderOptions) => {
+  const { ToastProvider } = await import('../../../common/Toast');
+  return rtlRender(ui, { wrapper: ToastProvider, ...options });
+};
 
 vi.mock('../AssistantSelector', () => ({
   __esModule: true,
@@ -45,7 +52,7 @@ async function renderHeader(
   }));
 
   const { default: ConversationHeader } = await import('../ConversationHeader');
-  return render(<ConversationHeader onUndo={() => {}} {...props} />);
+  return await render(<ConversationHeader onUndo={() => {}} {...props} />);
 }
 
 describe('ConversationHeader – streaming & actions', () => {
@@ -80,6 +87,17 @@ describe('ConversationHeader – streaming & actions', () => {
     expect(onNewConversation).toHaveBeenCalledWith('new-convo-1');
     expect(dispatchSpy).toHaveBeenCalled();
     dispatchSpy.mockRestore();
+  });
+
+  it('shows a toast when creating a conversation fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockCreateConversation.mockRejectedValue(new Error('quota exceeded'));
+
+    await renderHeader({ isStreaming: false, selectedAssistant: null }, { canEdit: true });
+
+    fireEvent.click(screen.getByLabelText('New conversation'));
+    expect(await screen.findByText("Couldn't create conversation")).toBeInTheDocument();
+    errorSpy.mockRestore();
   });
 
   it('does not create conversation when canEdit is false', async () => {

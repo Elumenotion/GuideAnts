@@ -71,7 +71,7 @@ public sealed class CurrentUserService : ICurrentUserService
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    private static Guid? ResolveUserId(ClaimsPrincipal? principal)
+    public static Guid? ResolveUserId(ClaimsPrincipal? principal)
     {
         if (principal?.Identity?.IsAuthenticated != true)
         {

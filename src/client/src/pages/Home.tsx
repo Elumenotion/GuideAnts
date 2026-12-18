@@ -4,8 +4,10 @@ import { FiBarChart2, FiFolderPlus, FiTool } from 'react-icons/fi';
 import { HomeButton } from '../components/common/HomeButton';
 import { GuidesButton } from '../components/common/GuidesButton';
 import { SettingsButton } from '../components/common/SettingsButton';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import { api } from '../services/api';
 import { useToast } from '../components/common/Toast';
+import { useActionErrorToast } from '../features/notifications/errorToasts';
 import ErrorScreen from '../components/ErrorScreen';
 import LoadingSpinner from '../components/LoadingSpinner';
 import TabbedContentArea from '../components/home/TabbedContentArea';
@@ -55,6 +57,7 @@ function HeaderIconActionButton({ title, icon, onClick }: HeaderIconActionButton
 const Home = () => {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const showActionError = useActionErrorToast();
   const { role } = useAuth();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -313,6 +316,7 @@ const Home = () => {
       
     } catch (err) {
       console.error('Delete project error:', err);
+      showActionError("Couldn't delete project", err);
     } finally {
       setDeleteLoading(null);
       setProjectToDelete(null);
@@ -484,6 +488,7 @@ const Home = () => {
             <HomeButton />
             <GuidesButton />
             <SettingsButton />
+            <NotificationBell />
             <HeaderUserMenu />
             <TourStartButton
               screenId={SCREEN_ID}

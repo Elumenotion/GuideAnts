@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '../../../../test/test-utils';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { AddLinkForm } from '../AddLinkForm';
@@ -84,6 +84,20 @@ describe('AddLinkForm', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /open in new tab/i }));
     expect(openExternal).toHaveBeenCalledWith('https://electron.example');
+  });
+
+  it('shows a toast when opening the link fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const openExternal = vi.fn().mockRejectedValue(new Error('no browser'));
+    (window as unknown as { electron: { openExternal: typeof openExternal } }).electron = {
+      openExternal,
+    };
+
+    render(<AddLinkForm onAdd={vi.fn()} onCancel={vi.fn()} />);
+    await typeUrl(screen.getByLabelText(/url/i) as HTMLInputElement, 'https://broken.example');
+
+    await userEvent.click(screen.getByRole('button', { name: /open in new tab/i }));
+    expect(await screen.findByText("Couldn't open link")).toBeInTheDocument();
   });
 
   it('calls window.open when electron is unavailable', async () => {

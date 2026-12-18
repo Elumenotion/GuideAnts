@@ -17,6 +17,7 @@ import { GuideAntsGuideButton } from '../features/guideantsGuide/GuideAntsGuideB
 import { HomeButton } from '../components/common/HomeButton';
 import { GuidesButton } from '../components/common/GuidesButton';
 import { SettingsButton } from '../components/common/SettingsButton';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import { TourStartButton } from '../tour/TourStartButton';
 import { useRegisterTour } from '../tour/useRegisterTour';
 
@@ -254,6 +255,7 @@ export default function GlobalGuides() {
             <HomeButton />
             <GuidesButton />
             <SettingsButton />
+            <NotificationBell />
             <TourStartButton screenId="guides.global" inline />
           </HeaderActionsBar>
         </div>

@@ -94,6 +94,7 @@ vi.mock('../../services/userService', () => ({
 }));
 
 import { useConversation } from '../ConversationContext';
+import { resetLoadErrorKeysForTests } from '../../features/notifications/errorToasts';
 import { setConversationReasoningEffortOverride, getConversationReasoningEffortOverride } from '../conversation/conversationReasoningEffortOverride';
 import { ensureValidTokensForTemplate } from '../../utils/notebookAuth';
 import { checkRuntimeStatus, clearNotebookRuntimeReadyCache } from '../conversation/runtimeChecks';
@@ -147,6 +148,7 @@ describe('ConversationContext Provider', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     
     // Default mock implementations
     mockApi.projects.notebooks.conversations.get.mockResolvedValue({
@@ -570,6 +572,30 @@ describe('ConversationContext Provider', () => {
       });
 
       expect(result.current.messages).toEqual([]);
+    });
+
+    it('shows a toast when the conversation fails to load, once per page load', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockApi.projects.notebooks.conversations.get.mockRejectedValue(new Error('network'));
+
+      const wrapper = renderConversationProvider();
+      const { result } = renderHook(() => useConversation(), { wrapper });
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+      const loadToasts = () =>
+        mockShowToast.mock.calls.filter(([t]) => t.title === "Couldn't load conversation");
+      expect(loadToasts()).toHaveLength(1);
+      expect(loadToasts()[0][0]).toEqual(
+        expect.objectContaining({ type: 'error', message: 'network' })
+      );
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+      expect(loadToasts()).toHaveLength(1);
     });
 
     it('loads assistant-specific starters when conversation is empty', async () => {

@@ -1,3 +1,4 @@
+using GuideAntsApi.Services.Auth;
 using System.Text.Json;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -48,6 +49,7 @@ public sealed class LocalModelLifecycleOperationService : ILocalModelLifecycleOp
     private readonly ILlamaServerRuntimeClient _llamaClient;
     private readonly ILlamaRuntimeCoordinator _coordinator;
     private readonly ILogger<LocalModelLifecycleOperationService> _logger;
+    private readonly IUserContext? _userContext;
 
     public LocalModelLifecycleOperationService(
         ApplicationDbContext db,
@@ -55,7 +57,8 @@ public sealed class LocalModelLifecycleOperationService : ILocalModelLifecycleOp
         IHuggingFaceTokenResolver tokenResolver,
         ILlamaServerRuntimeClient llamaClient,
         ILlamaRuntimeCoordinator coordinator,
-        ILogger<LocalModelLifecycleOperationService> logger)
+        ILogger<LocalModelLifecycleOperationService> logger,
+        IUserContext? userContext = null)
     {
         _db = db;
         _adminClient = adminClient;
@@ -63,6 +66,7 @@ public sealed class LocalModelLifecycleOperationService : ILocalModelLifecycleOp
         _llamaClient = llamaClient;
         _coordinator = coordinator;
         _logger = logger;
+        _userContext = userContext;
     }
 
     public async Task<LocalModelOperation> CreateChangeQuantOperationAsync(
@@ -161,6 +165,7 @@ public sealed class LocalModelLifecycleOperationService : ILocalModelLifecycleOp
             CompletedSideEffectsJson = SerializeSideEffects(sideEffects),
             CreatedUtc = now,
             UpdatedUtc = now,
+            StartedByUserId = CurrentUserService.ResolveUserId(_userContext?.Principal),
             RowVersion = [1, 0, 0, 0, 0, 0, 0, 0],
         };
 

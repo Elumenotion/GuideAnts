@@ -61,6 +61,9 @@ public class LocalModelOperation
 
     public DateTime? CompletedUtc { get; set; }
 
+    /// <summary>User who started the operation, if known.</summary>
+    public Guid? StartedByUserId { get; set; }
+
     [Timestamp]
     public byte[] RowVersion { get; set; } = null!;
 }

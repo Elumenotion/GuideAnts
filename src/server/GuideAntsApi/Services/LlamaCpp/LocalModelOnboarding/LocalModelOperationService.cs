@@ -1,3 +1,4 @@
+using GuideAntsApi.Services.Auth;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GuideAntsApi.DataModel;
@@ -35,17 +36,20 @@ public sealed class LocalModelOperationService : ILocalModelOperationService
     private readonly ILlamaRuntimeAdminClient _adminClient;
     private readonly IHuggingFaceTokenResolver _tokenResolver;
     private readonly ILogger<LocalModelOperationService> _logger;
+    private readonly IUserContext? _userContext;
 
     public LocalModelOperationService(
         ApplicationDbContext db,
         ILlamaRuntimeAdminClient adminClient,
         IHuggingFaceTokenResolver tokenResolver,
-        ILogger<LocalModelOperationService> logger)
+        ILogger<LocalModelOperationService> logger,
+        IUserContext? userContext = null)
     {
         _db = db;
         _adminClient = adminClient;
         _tokenResolver = tokenResolver;
         _logger = logger;
+        _userContext = userContext;
     }
 
     public async Task<LocalModelOperation> CreateCuratedInstallOperationAsync(
@@ -65,6 +69,7 @@ public sealed class LocalModelOperationService : ILocalModelOperationService
             CompletedSideEffectsJson = "{}",
             CreatedUtc = now,
             UpdatedUtc = now,
+            StartedByUserId = CurrentUserService.ResolveUserId(_userContext?.Principal),
         };
 
         _db.LocalModelOperations.Add(operation);

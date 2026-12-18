@@ -10,6 +10,7 @@ import { reducer, initialState } from './conversation/reducer';
 import { getNotebookRuntimeReadyCache, checkRuntimeStatus, clearNotebookRuntimeReadyCache } from './conversation/runtimeChecks';
 import { useStreamingEventHandler } from './conversation/useStreamingEventHandler';
 import { useConversationActions } from './conversation/useConversationActions';
+import { useLoadErrorToast } from '../features/notifications/errorToasts';
 import { clearConversationReasoningEffortOverride } from './conversation/conversationReasoningEffortOverride';
 import {
   appendStreamingPreviewMessage,
@@ -101,6 +102,7 @@ export function ConversationProvider({ projectId, notebookId, conversationId, gu
 
   const { loadNotebookFiles } = useNotebook();
   const { showToast } = useToast();
+  const showLoadError = useLoadErrorToast();
 
   // The provider is keyed by conversationId (NotebookDetails renders it as
   // <ConversationProvider key={activeConversationId} ...>), so this cleanup
@@ -205,9 +207,10 @@ export function ConversationProvider({ projectId, notebookId, conversationId, gu
       }
     } catch (error) {
       console.error('Failed to load conversation', error);
+      showLoadError('ConversationContext:conversation', "Couldn't load conversation", error);
       dispatch({ type: 'SET_MESSAGES', payload: [] });
     }
-  }, [projectId, notebookId, conversationId, state.assistants]);
+  }, [projectId, notebookId, conversationId, state.assistants, showLoadError]);
 
   // --- One-shot initial draft (Fork handoff) ---
   // The provider is keyed by conversationId, so this effect runs once per mounted

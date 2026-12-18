@@ -328,6 +328,7 @@ export interface AssistantFileMarkdownShadowDto {
   errorMessage?: string;
   created: string;
   processedAt?: string;
+  isIndexed: boolean;
 }
 
 export interface FileDto {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
@@ -237,6 +237,64 @@ describe('FolderTree shared working folders', () => {
 
     await waitFor(() => {
       expect(sharedWorkingFoldersApi.deleteEntry).toHaveBeenCalledWith('proj-1', 'TeamShare/root.md');
+    });
+  });
+
+  describe('failed actions show a toast', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.mocked(console.error).mockRestore();
+      vi.mocked(sharedWorkingFoldersApi.deleteEntry).mockResolvedValue(undefined);
+    });
+
+    it('shows a toast when deleting a shared file fails', async () => {
+      const user = userEvent.setup();
+      vi.mocked(sharedWorkingFoldersApi.deleteEntry).mockRejectedValue(new Error('read-only share'));
+      renderTree();
+
+      fireEvent.contextMenu(screen.getByText('root.md'));
+      await user.click(await findPortalButton(/^Delete$/));
+      await user.click(await screen.findByTestId('confirm'));
+
+      expect(await screen.findByText("Couldn't delete file")).toBeInTheDocument();
+    });
+
+    it('shows a toast when bulk-deleting shared entries fails', async () => {
+      const user = userEvent.setup();
+      vi.mocked(sharedWorkingFoldersApi.deleteEntry).mockRejectedValue(new Error('read-only share'));
+      renderTree();
+
+      fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
+      fireEvent.contextMenu(screen.getByText('root.md'));
+      await user.click(await findPortalButton(/Delete \d+ Items/));
+      await user.click(await screen.findByTestId('confirm'));
+
+      expect(await screen.findByText(/^Couldn't delete \d+ of \d+ shared (entry|entries)$/)).toBeInTheDocument();
+    });
+
+    it('shows a toast when downloading the shared folder fails', async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.projects.getMountedContentByPath).mockRejectedValue(new Error('share offline'));
+      renderTree();
+
+      fireEvent.contextMenu(screen.getByText('TeamShare'));
+      await user.click(await screen.findByTestId('shared-root-menu-download'));
+
+      expect(await screen.findByText(/^Couldn't download \d+ of \d+ (file|files)$/)).toBeInTheDocument();
+    });
+
+    it('shows a toast when downloading a multi-selection fails', async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.projects.getMountedContentByPath).mockRejectedValue(new Error('share offline'));
+      renderTree();
+
+      fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
+      fireEvent.contextMenu(screen.getByText('root.md'));
+      await user.click(await findPortalButton(/Download \d+ Items/));
+
+      expect(await screen.findByText(/^Couldn't download \d+ of \d+ (file|files)$/)).toBeInTheDocument();
     });
   });
 

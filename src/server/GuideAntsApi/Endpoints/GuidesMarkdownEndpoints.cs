@@ -64,7 +64,8 @@ public static class GuidesMarkdownEndpoints
                 shadow.Status,
                 shadow.ErrorMessage,
                 shadow.Created,
-                shadow.ProcessedAt
+                shadow.ProcessedAt,
+                shadow.IsIndexed
             );
 
             return Results.Ok(dto);
@@ -115,7 +116,8 @@ public static class GuidesMarkdownEndpoints
                     shadow.Status,
                     shadow.ErrorMessage,
                     shadow.Created,
-                    shadow.ProcessedAt
+                    shadow.ProcessedAt,
+                    shadow.IsIndexed
                 );
 
                 return Results.Ok(dto);

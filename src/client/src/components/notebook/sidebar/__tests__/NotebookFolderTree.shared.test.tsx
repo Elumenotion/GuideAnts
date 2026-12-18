@@ -244,6 +244,23 @@ describe('NotebookFolderTree shared working folders', () => {
     });
   });
 
+  it('shows a toast when bulk-deleting a shared entry fails', async () => {
+    const user = userEvent.setup();
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(sharedWorkingFoldersApi.deleteEntry).mockRejectedValue(new Error('disk is read-only'));
+    renderTree({ onDeleteFile: vi.fn().mockResolvedValue(undefined) });
+    expandFolder('TeamShare');
+
+    fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
+    fireEvent.contextMenu(screen.getByText('root.md'));
+    await user.click(await screen.findByText(/^Delete \d+ Items?$/));
+
+    await waitFor(() => expect(sharedWorkingFoldersApi.deleteEntry).toHaveBeenCalled());
+    expect(await screen.findByText("Couldn't delete 2 of 2 shared entries")).toBeInTheDocument();
+    consoleSpy.mockRestore();
+    vi.mocked(sharedWorkingFoldersApi.deleteEntry).mockResolvedValue(undefined);
+  });
+
   it('shared child file hides Publish to Project (R3: no NotebookFile row)', async () => {
     renderTree({ onPublishToProject: vi.fn(), onDeleteFile: vi.fn().mockResolvedValue(undefined) });
     expandFolder('TeamShare');

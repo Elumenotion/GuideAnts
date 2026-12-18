@@ -1,7 +1,12 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render as rtlRender } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
+import { ToastProvider } from '../../../common/Toast';
 import '@testing-library/jest-dom';
+
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 // Mock MermaidRenderer so we can assert invocation without rendering SVG
 vi.mock('../../../common/MermaidRenderer', () => ({

@@ -211,6 +211,24 @@ describe('MarkdownViewer', () => {
     clickSpy.mockRestore();
   });
 
+  it('shows a toast when downloading an authenticated link fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getAuthenticatedUrl.mockRejectedValue(new Error('403 forbidden'));
+
+    render(
+      <MarkdownViewer
+        text="[Download report](./Output/report.pdf)"
+        inlineMode
+        projectId="11111111-1111-1111-1111-111111111111"
+        notebookId="22222222-2222-2222-2222-222222222222"
+      />,
+    );
+    screen.getByRole('link', { name: 'Download report' }).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(await screen.findByText("Couldn't download file")).toBeInTheDocument();
+    errorSpy.mockRestore();
+  });
+
   it('opens external links with electron when available', async () => {
     const openExternal = vi.fn();
     (window as unknown as { electron: { openExternal: typeof openExternal } }).electron = {

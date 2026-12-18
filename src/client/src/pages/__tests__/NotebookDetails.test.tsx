@@ -12,6 +12,7 @@ import { checkNotebookAuthRequirements } from '../../utils/notebookAuth';
 import { api } from '../../services/api';
 import { notebookFilesApi } from '../../services/notebookFiles';
 import { useRegisterTour } from '../../tour/useRegisterTour';
+import { resetLoadErrorKeysForTests } from '../../features/notifications/errorToasts';
 
 const projectId = 'proj-1';
 const notebookId = 'nb-1';
@@ -669,6 +670,7 @@ function renderNotebookWithNavState(path: string, state: Record<string, unknown>
 describe('NotebookDetails page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     Object.keys(capturedTourSteps).forEach((k) => delete capturedTourSteps[k]);
     window.history.replaceState({}, '', route);
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
@@ -2399,6 +2401,89 @@ describe('NotebookDetails page', () => {
       expect(screen.getByTestId('conversation-panel')).toHaveAttribute(
         'data-chat-model-missing',
         'true'
+      );
+    });
+  });
+  describe('load error toasts', () => {
+    const loadToasts = (title: string) =>
+      mockShowToast.mock.calls.filter(([t]) => t.title === title);
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    it('toasts once when the active conversation fails to load', async () => {
+      window.history.replaceState({}, '', `${route}?c=conv-123`);
+      await resolveConversationAfterTreeRefresh(`${route}?c=conv-123`, () => {
+        vi.mocked(api.projects.notebooks.conversations.get).mockRejectedValue(new Error('convo down'));
+      });
+
+      await waitFor(() => expect(loadToasts("Couldn't load active conversation")).toHaveLength(1));
+      expect(loadToasts("Couldn't load active conversation")[0][0]).toEqual(
+        expect.objectContaining({ type: 'error', message: 'convo down' })
+      );
+
+      // A later file-tree refresh retries the lookup but does not repeat the toast.
+      mockFileTreeLastUpdated = new Date('2024-06-03T12:00:00Z');
+      fireEvent.click(screen.getByTestId('toggle-section'));
+      fireEvent.click(screen.getByTestId('toggle-section'));
+      await waitFor(() =>
+        expect(vi.mocked(api.projects.notebooks.conversations.get).mock.calls.length).toBeGreaterThanOrEqual(2)
+      );
+      expect(loadToasts("Couldn't load active conversation")).toHaveLength(1);
+    });
+
+    it('toasts once when the guide fails to load', async () => {
+      vi.mocked(api.projects.notebookTemplates.getById).mockRejectedValue(new Error('template down'));
+
+      renderNotebook();
+
+      await waitFor(() => expect(loadToasts("Couldn't load guide")).toHaveLength(1));
+      expect(loadToasts("Couldn't load guide")[0][0]).toEqual(
+        expect.objectContaining({ type: 'error', message: 'template down' })
+      );
+      await waitFor(() => expect(screen.getByTestId('notebook-layout')).toBeInTheDocument());
+      expect(loadToasts("Couldn't load guide")).toHaveLength(1);
+    });
+
+    it('toasts once when the home page content fails to load', async () => {
+      createReadyContexts({ notebook: { homePageFileId: 'home-md' } });
+      vi.mocked(notebookFilesApi.getNotebookFileContent).mockRejectedValue(new Error('home down'));
+
+      renderNotebook();
+
+      await waitFor(() => expect(loadToasts("Couldn't load home page")).toHaveLength(1));
+      expect(loadToasts("Couldn't load home page")[0][0]).toEqual(
+        expect.objectContaining({ type: 'error', message: 'home down' })
+      );
+    });
+
+    it('toasts when the origin file info fails to load while publishing', async () => {
+      vi.mocked(notebookFilesApi.getOriginFileInfo).mockRejectedValue(new Error('origin down'));
+
+      renderNotebook();
+      await waitFor(() => expect(screen.getByTestId('sidebar')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByTestId('publish-with-origin'));
+      await waitFor(() => expect(loadToasts("Couldn't load origin file")).toHaveLength(1));
+
+      fireEvent.click(screen.getByTestId('publish-with-origin'));
+      await waitFor(() => expect(notebookFilesApi.getOriginFileInfo).toHaveBeenCalledTimes(2));
+      expect(loadToasts("Couldn't load origin file")).toHaveLength(1);
+    });
+
+    it('toasts once when re-checking OAuth requirements fails after auth completes', async () => {
+      vi.mocked(checkNotebookAuthRequirements)
+        .mockResolvedValueOnce({ needsAuth: true, requiredProviders: [], missingProviders: [] })
+        .mockRejectedValue(new Error('oauth down'));
+
+      renderNotebook();
+      await waitFor(() => expect(screen.getByTestId('auth-interstitial')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByTestId('auth-complete'));
+      await waitFor(() => expect(loadToasts("Couldn't load OAuth requirements")).toHaveLength(1));
+      expect(loadToasts("Couldn't load OAuth requirements")[0][0]).toEqual(
+        expect.objectContaining({ type: 'error', message: 'oauth down' })
       );
     });
   });

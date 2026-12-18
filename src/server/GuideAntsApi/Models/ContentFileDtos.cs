@@ -66,7 +66,8 @@ public record ContentFileMarkdownShadowDto(
     MarkdownExtractionStatus Status,
     string? ErrorMessage,
     DateTime Created,
-    DateTime? ProcessedAt
+    DateTime? ProcessedAt,
+    bool IsIndexed
 );
 
 public record NotebookFileMarkdownShadowDto(
@@ -77,5 +78,6 @@ public record NotebookFileMarkdownShadowDto(
     MarkdownExtractionStatus Status,
     string? ErrorMessage,
     DateTime Created,
-    DateTime? ProcessedAt
+    DateTime? ProcessedAt,
+    bool IsIndexed
 ); 

@@ -5,6 +5,7 @@ import { GuideAntsGuideButton } from '../features/guideantsGuide/GuideAntsGuideB
 import { HomeButton } from '../components/common/HomeButton';
 import { GuidesButton } from '../components/common/GuidesButton';
 import { SettingsButton } from '../components/common/SettingsButton';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import { api } from '../services/api';
 import { TourStartButton } from '../tour/TourStartButton';
 import { useRegisterTour } from '../tour/useRegisterTour';
@@ -68,6 +69,7 @@ export default function NewProject() {
                         <HomeButton />
                         <GuidesButton />
                         <SettingsButton />
+                        <NotificationBell />
                         <TourStartButton screenId="new-project" inline />
                     </HeaderActionsBar>
                 </div>

@@ -4,8 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '../../../../test/test-utils';
 import { api } from '../../../../services/api';
 import { ToolsSelector } from '../ToolsSelector';
+import { resetLoadErrorKeysForTests } from '../../../../features/notifications/errorToasts';
 
 vi.mock('../../../../services/api');
+
+const toastMock = vi.hoisted(() => ({ showToast: vi.fn(), removeToast: vi.fn() }));
+vi.mock('../../../common/Toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../common/Toast')>()),
+  useToast: () => toastMock,
+}));
 
 const defaultSelectorProps = {
   customTools: [],
@@ -65,6 +72,7 @@ describe('ToolsSelector', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     vi.mocked(api.guides.catalogs.tools).mockResolvedValue([...tools].reverse());
   });
 
@@ -151,5 +159,41 @@ describe('ToolsSelector', () => {
     expect(checkbox).toBeDisabled();
     expect(screen.getByText('Required')).toBeInTheDocument();
     expect(screen.getByText(/skill scripts or assets to run/i)).toBeInTheDocument();
+  });
+  it('shows a toast when loading tools fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(api.guides.catalogs.tools).mockRejectedValue(new Error('tools down'));
+    render(
+      <ToolsSelector
+        {...defaultSelectorProps}
+        selectedToolIds={[]}
+        contextOptions={[]}
+        requiresRunPython={false}
+        onSelectedToolIdsChange={() => {}}
+      />
+    );
+    await waitFor(() =>
+      expect(toastMock.showToast).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', title: "Couldn't load tools", message: 'tools down' })
+      )
+    );
+  });
+
+  it('does not repeat the tools load error when remounted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(api.guides.catalogs.tools).mockRejectedValue(new Error('tools down'));
+    const props = {
+      ...defaultSelectorProps,
+      selectedToolIds: [] as string[],
+      contextOptions: [],
+      requiresRunPython: false,
+      onSelectedToolIdsChange: () => {},
+    };
+    const first = render(<ToolsSelector {...props} />);
+    await waitFor(() => expect(toastMock.showToast).toHaveBeenCalledTimes(1));
+    first.unmount();
+    render(<ToolsSelector {...props} />);
+    await waitFor(() => expect(api.guides.catalogs.tools).toHaveBeenCalledTimes(2));
+    expect(toastMock.showToast).toHaveBeenCalledTimes(1);
   });
 });
