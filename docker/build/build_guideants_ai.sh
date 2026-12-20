@@ -103,6 +103,39 @@ fi
 # shellcheck source=lib/combined-hash.sh
 source "$SCRIPT_DIR/lib/combined-hash.sh"
 
+# Upstream llama.cpp server images: single source of truth is
+# lib/llama-cpp-images.ini (shared with build_guideants_ai.ps1 and
+# push-ghcr-guideants-ai.ps1).
+get_llama_cpp_image() {
+  local backend="$1"
+  local ini="$SCRIPT_DIR/lib/llama-cpp-images.ini"
+  [[ -f "$ini" ]] || { echo "llama.cpp image registry not found at $ini" >&2; exit 1; }
+  local line key value in_section=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"   # ltrim
+    line="${line%"${line##*[![:space:]]}"}"   # rtrim
+    [[ -z "$line" || "$line" == ";"* || "$line" == "#"* ]] && continue
+    if [[ "$line" == \[*\] ]]; then
+      if [[ "$line" == "[llama-cpp-images]" ]]; then in_section=1; else in_section=0; fi
+      continue
+    fi
+    (( in_section )) || continue
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    key="${key%"${key##*[![:space:]]}"}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ "$key" == "$backend" && -n "$value" ]]; then
+      printf '%s' "$value"
+      return 0
+    fi
+  done < "$ini"
+  echo "No llama.cpp image defined for backend '$backend' in $ini" >&2
+  return 1
+}
+LLAMA_CPP_IMAGE="$(get_llama_cpp_image "$BACKEND")"
+
 write_deps_dockerfile_slice() {
   local dockerfile_path="$1"
   local out_path="$2"
@@ -313,6 +346,7 @@ if [[ "$REBUILD_BASE" == "true" || "$DEPS_EXISTS" != "true" ]]; then
     DEPS_BUILD_ARGS+=(--pull --no-cache)
   fi
   DEPS_BUILD_ARGS+=(
+    --build-arg "GA_LLAMA_CPP_IMAGE=${LLAMA_CPP_IMAGE}"
     --label "${DEPS_INPUT_HASH_LABEL}=${DEPS_CANONICAL_FULL_HASH}"
     --target "$DEPS_TARGET"
     -t "$DEPS_TAG"
@@ -346,6 +380,7 @@ if [[ -f "$FINAL_CACHE_PATH/index.json" ]]; then
   DOCKER_ARGS+=(--cache-from "type=local,src=$FINAL_CACHE_PATH")
 fi
 DOCKER_ARGS+=(
+  --build-arg "GA_LLAMA_CPP_IMAGE=${LLAMA_CPP_IMAGE}"
   --build-arg "${DEPS_IMAGE_ARG}=$DEPS_TAG"
   --target "$FULL_TARGET"
   -t "$IMAGE_TAG"

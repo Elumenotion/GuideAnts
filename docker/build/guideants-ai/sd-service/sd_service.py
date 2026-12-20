@@ -1442,7 +1442,7 @@ def build_sd_server_command(config: SdRuntimeConfig) -> list[str]:
     ]
 
     if config.auto_fit:
-        command.append("--auto-fit")
+        command.extend(["--auto-fit", "on"])
     else:
         if config.backend:
             command.extend(["--backend", config.backend])

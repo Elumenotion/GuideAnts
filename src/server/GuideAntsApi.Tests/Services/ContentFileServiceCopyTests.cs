@@ -210,7 +210,7 @@ public class ContentFileServiceCopyTests
             await ctx.SaveChangesAsync();
 
             var service = CreateService(ctx, storageRoot, out _);
-            await Assert.ThrowsExceptionAsync<ArgumentException>(() => service.CopyFileAsync(project.Id, Guid.NewGuid(), null));
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => service.CopyFileAsync(project.Id, Guid.NewGuid(), null));
         }
         finally
         {

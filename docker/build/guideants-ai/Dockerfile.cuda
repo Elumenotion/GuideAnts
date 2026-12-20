@@ -10,6 +10,7 @@ ARG GA_DEPS_CUDA13_IMAGE=deps-cuda13
 ARG GA_UBUNTU_MIRROR_URL=http://archive.ubuntu.com/ubuntu
 ARG PYTHON311_VERSION=3.11.11
 
+ARG GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0
 FROM nvidia/cuda:13.0.0-devel-ubuntu24.04 AS sd-cli-cuda-builder
 ARG SDCPP_REF
 ARG SD_CUDA_ARCHITECTURES
@@ -106,7 +107,7 @@ RUN gcc -O2 -Wall -Wextra -o /usr/local/bin/ga-script-exec /tmp/ga-script-exec.c
 # =============================================================================
 # CUDA 13 backend (runtime base + python deps builder + dependency image)
 # =============================================================================
-FROM ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0 AS runtime-cuda13-base
+FROM ${GA_LLAMA_CPP_IMAGE} AS runtime-cuda13-base
 ARG GA_UBUNTU_MIRROR_URL
 ENV DEBIAN_FRONTEND=noninteractive
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
@@ -147,7 +148,14 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
 ENV DOTNET_ROOT=/usr/share/dotnet
 
 ARG PWSH_VERSION=7.4.7
-RUN curl -sSL "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-linux-x64.tar.gz" \
+# Pick the PowerShell tarball for the build platform so the image is not
+# x64-only by accident (mirrors Dockerfile.cuda-spark, which pins arm64).
+ARG TARGETPLATFORM
+RUN case "${TARGETPLATFORM:-linux/amd64}" in \
+        *arm64*) PWSH_ARCH=linux-arm64 ;; \
+        *) PWSH_ARCH=linux-x64 ;; \
+    esac \
+    && curl -sSL "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-${PWSH_ARCH}.tar.gz" \
         -o /tmp/pwsh.tar.gz \
     && mkdir -p /opt/microsoft/powershell/${PWSH_VERSION} \
     && tar zxf /tmp/pwsh.tar.gz -C /opt/microsoft/powershell/${PWSH_VERSION} \

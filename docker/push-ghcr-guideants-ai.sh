@@ -80,7 +80,7 @@ docker_cmd() {
   fi
 
   local max_attempts=1
-  if [[ "${1:-}" == "push" ]]; then
+  if [[ "${1:-}" == "push" || "${1:-}" == "buildx" ]]; then
     max_attempts=3
   fi
 
@@ -306,6 +306,180 @@ if [[ -n "$spark_info" ]]; then
   targets+=("spark|guideants-ai-spark|$SPARK_SOURCE|$SPARK_BUILD")
 fi
 
+# Multi-arch variant policy: the cpu/cuda13/slim/vulkan Dockerfiles are arch-aware
+# (pwsh tarball via TARGETPLATFORM) and publish multi-arch manifests, matching
+# publish-guideants-ai-images.yml. rocm stays amd64-only (upstream ROCm sources are
+# amd64-only) and spark is arm64-only (DGX Spark / GB10). Retagging a local
+# single-arch image onto the shared tags would clobber the multi-arch index, so
+# these variants are BUILT multi-arch here (buildx --push, same as CI) instead of
+# retagged from the local image.
+multi_arch_variants=(cpu cuda13 slim vulkan)
+
+variant_platforms() {
+  case "$1" in
+    cpu|cuda13|slim|vulkan) echo "linux/amd64,linux/arm64" ;;
+    rocm) echo "linux/amd64" ;;
+    spark) echo "linux/arm64" ;;
+    *) return 1 ;;
+  esac
+}
+
+variant_dockerfile() {
+  case "$1" in
+    cpu) echo Dockerfile.cpu ;;
+    cuda13) echo Dockerfile.cuda ;;
+    slim) echo Dockerfile.slim ;;
+    vulkan) echo Dockerfile.vulkan ;;
+    rocm) echo Dockerfile.rocm ;;
+    spark) echo Dockerfile.cuda-spark ;;
+    *) return 1 ;;
+  esac
+}
+
+variant_target() {
+  case "$1" in
+    cpu) echo final-cpu ;;
+    cuda13) echo final-cuda13 ;;
+    slim) echo final-slim ;;
+    vulkan) echo final-vulkan ;;
+    rocm) echo final-rocm ;;
+    spark) echo final-cuda-spark ;;
+    *) return 1 ;;
+  esac
+}
+
+variant_deps_target() {
+  case "$1" in
+    cpu) echo deps-cpu ;;
+    cuda13) echo deps-cuda13 ;;
+    slim) echo deps-slim ;;
+    vulkan) echo deps-vulkan ;;
+    rocm) echo deps-rocm ;;
+    spark) echo deps-cuda-spark ;;
+    *) return 1 ;;
+  esac
+}
+
+variant_deps_image_arg() {
+  case "$1" in
+    cpu) echo GA_DEPS_CPU_IMAGE ;;
+    cuda13) echo GA_DEPS_CUDA13_IMAGE ;;
+    slim) echo GA_DEPS_SLIM_IMAGE ;;
+    vulkan) echo GA_DEPS_VULKAN_IMAGE ;;
+    rocm) echo GA_DEPS_ROCM_IMAGE ;;
+    spark) echo GA_DEPS_CUDA_SPARK_IMAGE ;;
+    *) return 1 ;;
+  esac
+}
+
+variant_requirements() {
+  case "$1" in
+    cpu) echo "Sandboxes/python311TorchCPU/requirements.txt" ;;
+    cuda13) echo "Sandboxes/python311TorchCUDA/requirements.txt" ;;
+    slim) echo "Sandboxes/python311Slim/requirements.txt" ;;
+    vulkan) echo "Sandboxes/python311TorchVulkan/requirements.txt" ;;
+    rocm) echo "Sandboxes/python311TorchROCM/requirements.txt" ;;
+    spark) echo "Sandboxes/python311TorchCUDA/requirements.spark.txt" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Stage the build context the same way build_guideants_ai.sh does: host-published
+# ScriptExecutionAgent (IL, arch-neutral) + the variant's sandbox requirements.txt
+# copied in as requirements.txt.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+GUIDEANTS_AI_CONTEXT="$SCRIPT_DIR/guideants-ai"
+SCRIPT_AGENT_PROJECT="$REPO_ROOT/src/server/ScriptExecutionAgent"
+[[ -d "$SCRIPT_AGENT_PROJECT" ]] || { echo "ScriptExecutionAgent directory not found at $SCRIPT_AGENT_PROJECT" >&2; exit 1; }
+
+echo "Publishing ScriptExecutionAgent (host publish, IL is arch-neutral)..."
+PUBLISH_OUTPUT="$REPO_ROOT/docker/.build-state/scriptexecutionagent-push-ghcr-publish"
+rm -rf "$PUBLISH_OUTPUT"
+(
+  cd "$SCRIPT_AGENT_PROJECT"
+  dotnet restore
+  dotnet publish -c Release -o "$PUBLISH_OUTPUT"
+)
+
+AGENT_DEST="$GUIDEANTS_AI_CONTEXT/ScriptExecutionAgent"
+rm -rf "$AGENT_DEST"
+cp -R "$PUBLISH_OUTPUT/." "$AGENT_DEST/"
+
+cleanup_push_staging() {
+  rm -rf "$AGENT_DEST"
+  rm -f "$GUIDEANTS_AI_CONTEXT/requirements.txt"
+}
+trap cleanup_push_staging EXIT
+
+invoke_variant_multi_arch_build() {
+  local variant="$1"; shift
+  local tags=("$@")
+  local platforms dockerfile requirements_src req_dest deps_tag
+
+  platforms="$(variant_platforms "$variant")" || { echo "Unknown variant: $variant" >&2; exit 1; }
+  dockerfile="$GUIDEANTS_AI_CONTEXT/$(variant_dockerfile "$variant")"
+  [[ -f "$dockerfile" ]] || { echo "Dockerfile not found at $dockerfile" >&2; exit 1; }
+
+  requirements_src="$SCRIPT_DIR/$(variant_requirements "$variant")"
+  [[ -f "$requirements_src" ]] || { echo "Requirements file not found at $requirements_src" >&2; exit 1; }
+  req_dest="$GUIDEANTS_AI_CONTEXT/requirements.txt"
+  cp "$requirements_src" "$req_dest"
+
+  local cache_dir="$REPO_ROOT/docker/.build-state/push-buildx-cache-$variant"
+  mkdir -p "$cache_dir"
+
+  deps_tag="guideants-ai-deps:$(variant_deps_target "$variant")-push"
+  docker_cmd buildx build --platform "$platforms" --push \
+    --cache-from "type=local,src=$cache_dir" \
+    --cache-to "type=local,dest=$cache_dir,mode=max" \
+    --target "$(variant_deps_target "$variant")" \
+    -t "$deps_tag" \
+    -f "$dockerfile" \
+    "$GUIDEANTS_AI_CONTEXT"
+
+  local build_args=(buildx build --platform "$platforms" --push
+    --cache-from "type=local,src=$cache_dir"
+    --cache-to "type=local,dest=$cache_dir,mode=max"
+    --build-arg "$(variant_deps_image_arg "$variant")=$deps_tag"
+    --target "$(variant_target "$variant")")
+  local tag
+  for tag in "${tags[@]}"; do
+    build_args+=(-t "$tag")
+  done
+  build_args+=(-f "$dockerfile" "$GUIDEANTS_AI_CONTEXT")
+  docker_cmd "${build_args[@]}"
+}
+
+# Checkpoint: true when the build tag already resolves with a manifest for every
+# expected platform. Re-runs skip already-pushed backends instead of rebuilding.
+test_remote_manifest_exists() {
+  local image_ref="$1"; shift
+  local expected=("$@")
+  [[ "$DRY_RUN" == "true" ]] && return 1
+  local out
+  out="$(docker buildx imagetools inspect --format '{{json .Manifests}}' "$image_ref" 2>/dev/null)" || return 1
+  [[ -n "$out" ]] || return 1
+  local found
+  found="$(printf '%s' "$out" | python3 -c '
+import json, sys
+try:
+    for m in json.load(sys.stdin):
+        p = m.get("platform") or {}
+        if p.get("os") and p.get("architecture"):
+            print(p["os"] + "/" + p["architecture"])
+except Exception:
+    pass
+' 2>/dev/null || true)"
+  local platform
+  for platform in "${expected[@]}"; do
+    grep -qxF "$platform" <<<"$found" || return 1
+  done
+  return 0
+}
+
+failed_backends=()
+
 for target in "${targets[@]}"; do
   IFS='|' read -r variant package source_ref build_tag <<< "$target"
   build_ref="$REGISTRY/$OWNER/$package:$build_tag"
@@ -323,23 +497,50 @@ for target in "${targets[@]}"; do
   fi
   echo "  Latest tag:  $latest_ref"
 
-  docker_cmd tag "$source_ref" "$build_ref"
-  docker_cmd push "$build_ref"
-  docker_cmd tag "$source_ref" "$compose_ref"
-  docker_cmd push "$compose_ref"
-  if [[ -n "$RELEASE_TAG" ]]; then
-    docker_cmd tag "$source_ref" "$release_ref"
-    docker_cmd push "$release_ref"
+  # Checkpoint: skip a backend whose build tag already has every expected
+  # platform in the registry - a re-run after a late failure must not rebuild it.
+  IFS=',' read -ra expected_platforms <<< "$(variant_platforms "$variant")"
+  if test_remote_manifest_exists "$build_ref" "${expected_platforms[@]}"; then
+    echo "  Already pushed with all platforms (${expected_platforms[*]}); skipping $variant."
+    continue
   fi
-  docker_cmd tag "$source_ref" "$latest_ref"
-  docker_cmd push "$latest_ref"
+
+  is_multi_arch=false
+  for v in "${multi_arch_variants[@]}"; do
+    [[ "$variant" == "$v" ]] && is_multi_arch=true
+  done
+
+  if ! (
+    if [[ "$is_multi_arch" == "true" ]]; then
+      # Build multi-arch directly (buildx --push); retagging a local
+      # single-arch image here would clobber the multi-arch index.
+      tags=("$build_ref" "$compose_ref" "$latest_ref")
+      [[ -n "$RELEASE_TAG" ]] && tags+=("$release_ref")
+      invoke_variant_multi_arch_build "$variant" "${tags[@]}"
+    else
+      docker_cmd tag "$source_ref" "$build_ref"
+      docker_cmd push "$build_ref"
+      docker_cmd tag "$source_ref" "$compose_ref"
+      docker_cmd push "$compose_ref"
+      if [[ -n "$RELEASE_TAG" ]]; then
+        docker_cmd tag "$source_ref" "$release_ref"
+        docker_cmd push "$release_ref"
+      fi
+      docker_cmd tag "$source_ref" "$latest_ref"
+      docker_cmd push "$latest_ref"
+    fi
+  ); then
+    echo "Warning: Failed to push $variant. Continuing with remaining backends." >&2
+    failed_backends+=("$variant")
+  fi
 done
 
 # --- Architecture-aware support-image push -------------------------------------
-# Shared mutable tags ($COMPOSE_TAG / latest) must stay amd64: the amd64 stacks
-# consume them with pull_policy: always. arm64 (spark) builds get arch-suffixed
-# tags only, so neither stack can clobber the other's tags. The arch check is a
-# hard guard: it refuses to push an image under tags owned by the other arch.
+# Support images are still single-arch builds, so shared mutable tags must stay
+# arch-consistent: amd64 stacks consume them with pull_policy: always, and arm64
+# (spark) builds get arch-suffixed tags only, so neither stack can clobber the
+# other's tags. The arch check is a hard guard: it refuses to push an image under
+# tags owned by the other arch.
 push_support_image() {
   local name="$1" local_repo="$2" package="$3" amd64_tags="$4" arm64_tags="$5" missing_message="$6"
   local amd64_ref arm64_ref
@@ -384,22 +585,25 @@ searxng_arm64_tags="$COMPOSE_TAG-arm64,latest-arm64${RELEASE_TAG:+,$RELEASE_TAG-
 push_support_image 'plantuml' 'plantuml-1.2025.2' 'guideants-plantuml' \
   "$plantuml_amd64_tags" \
   "$plantuml_arm64_tags" \
-  "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.sh."
+  "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.sh." \
+  || { echo "Warning: Failed to push support image plantuml. Continuing." >&2; failed_backends+=("support:plantuml"); }
 
 push_support_image 'mssql' 'mssql2025-express-fts' 'mssql2025-express-fts' \
   "$mssql_amd64_tags" \
   "" \
-  "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.sh."
+  "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.sh." \
+  || { echo "Warning: Failed to push support image mssql. Continuing." >&2; failed_backends+=("support:mssql"); }
 
 push_support_image 'searxng' 'guideants-searxng' 'guideants-searxng' \
   "$searxng_amd64_tags" \
   "$searxng_arm64_tags" \
-  "No local guideants-searxng image found. Build it first with docker/build/build_support_images.sh."
+  "No local guideants-searxng image found. Build it first with docker/build/build_support_images.sh." \
+  || { echo "Warning: Failed to push support image searxng. Continuing." >&2; failed_backends+=("support:searxng"); }
 
 echo
-pushed_variants=()
-for target in "${targets[@]}"; do
-  pushed_variants+=("${target%%|*}")
-done
-variant_list="$(printf '%s, ' "${pushed_variants[@]}")"
-echo "Done. Pushed local GuideAnts AI images (${variant_list%, }) plus PlantUML, MSSQL FTS, and SearXNG images to GHCR owner '$OWNER'."
+echo
+if [[ "${#failed_backends[@]}" -gt 0 ]]; then
+  echo "Push completed with failures: ${failed_backends[*]}. Re-running only retries the failed ones (already-pushed build tags are skipped)." >&2
+  exit 1
+fi
+echo "Done. Pushed AI images (cpu, cuda13, rocm, slim, vulkan, spark) plus PlantUML, MSSQL FTS, and SearXNG images to GHCR owner '$OWNER'."

@@ -104,11 +104,12 @@ internal static class SettingsLlamaRouterDeleteHandler
 
         try
         {
-            var deleted = await adminClient.DeleteRouterEntryAsync(trimmed, cancellationToken).ConfigureAwait(false);
-            if (!deleted)
-            {
-                return Results.NotFound(new { error = $"Router alias '{trimmed}' is not registered in llama-admin." });
-            }
+            await adminClient.DeleteRouterEntryAsync(trimmed, cancellationToken).ConfigureAwait(false);
+            // A false return means llama-admin has no entry for this alias: the router INI
+            // and the catalog drifted (e.g. the container entrypoint sanitizer dropped the
+            // alias because its GGUF files were gone, but the catalog row survived). The
+            // router side is already in the desired state, so continue to remove the
+            // catalog rows instead of dead-ending the delete in the UI.
         }
         catch (InvalidOperationException ex)
         {

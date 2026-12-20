@@ -151,7 +151,7 @@ public class NotebookFileServiceCopyTests
             await File.WriteAllTextAsync(Path.Combine(notebookRoot, "sub", "source.txt"), "two");
 
             var service = CreateService(ctx, storageRoot, out _);
-            await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(
                 () => service.CopyAsync(project.Id, notebook.Id, "source.txt", "sub"));
         }
         finally
@@ -171,7 +171,7 @@ public class NotebookFileServiceCopyTests
             var (project, notebook, _) = SeedProjectNotebook(ctx, storageRoot);
 
             var service = CreateService(ctx, storageRoot, out _);
-            await Assert.ThrowsExceptionAsync<FileNotFoundException>(
+            await Assert.ThrowsExactlyAsync<FileNotFoundException>(
                 () => service.CopyAsync(project.Id, notebook.Id, "missing.txt", string.Empty));
         }
         finally
