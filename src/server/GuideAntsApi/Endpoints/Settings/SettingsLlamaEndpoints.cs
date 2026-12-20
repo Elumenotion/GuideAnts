@@ -348,8 +348,10 @@ public static class SettingsLlamaEndpoints
             ApplicationDbContext db,
             ILlamaStackAdminClientProvider stackAdminClients,
             ILlamaRuntimeAdminClient adminClient,
+            ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
+            var _logger = loggerFactory.CreateLogger(nameof(SettingsLlamaEndpoints));
             var normalizedAlias = SettingsModelOnboardingSupport.NormalizeRouteModelId(alias);
             if (!string.Equals(normalizedAlias.Trim(), request.Alias.Trim(), StringComparison.Ordinal))
             {
@@ -366,7 +368,48 @@ public static class SettingsLlamaEndpoints
 
                 // Catalog editor Save is WYSIWYG: omitted preset keys must be deleted.
                 // Older clients still send presetMode=merge, which preserves removals.
+                //
+                // Installation provenance is the sole authority for the alias model/mmproj
+                // paths. The catalog editor is a preset editor: a client-supplied path that
+                // disagrees with the committed artifacts (e.g. a stale fallback after a
+                // change-quant) must not move the alias. Derive the paths from the DB row
+                // when an installation exists; reject a path-only request otherwise.
+                var installations = await db.LocalModelInstallations
+                    .Where(installation => installation.RouterModelId == normalizedAlias)
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
                 var replaceRequest = request with { PresetMode = "replace" };
+                if (installations.Count > 0)
+                {
+                    var installation = installations[0];
+                    var modelArtifacts = InstallationArtifactRecords.Parse(installation.ModelArtifactsJson);
+                    var projectorArtifacts = InstallationArtifactRecords.Parse(installation.ProjectorArtifactsJson);
+                    var target = (installation.TargetDirectory ?? string.Empty).Trim().Trim('/');
+                    var committedModelPath = modelArtifacts.Count > 0 && target.Length > 0
+                        ? $"/models-local/llama/{target}/{Path.GetFileName(modelArtifacts[0].InstalledRelativePath.Replace('\\', '/'))}"
+                        : string.Empty;
+                    var committedMmprojPath = projectorArtifacts.Count > 0 && target.Length > 0
+                        ? $"/models-local/llama/{target}/{Path.GetFileName(projectorArtifacts[0].InstalledRelativePath.Replace('\\', '/'))}"
+                        : string.Empty;
+                    if (!string.Equals(request.ModelPath?.Trim(), committedModelPath, StringComparison.Ordinal)
+                        || !string.Equals(request.MmprojPath?.Trim(), committedMmprojPath, StringComparison.Ordinal))
+                    {
+                        _logger.LogWarning(
+                            "Router entry PUT for alias '{Alias}' carried modelPath '{RequestedModelPath}' / mmprojPath '{RequestedMmprojPath}' that disagree with installation provenance ('{CommittedModelPath}' / '{CommittedMmprojPath}'); using provenance.",
+                            normalizedAlias, request.ModelPath, request.MmprojPath, committedModelPath, committedMmprojPath);
+                    }
+                    replaceRequest = replaceRequest with
+                    {
+                        ModelPath = committedModelPath,
+                        MmprojPath = committedMmprojPath,
+                    };
+                }
+                else if (!string.IsNullOrWhiteSpace(request.ModelPath))
+                {
+                    return Results.BadRequest(new
+                    {
+                        error = $"Router entry '{normalizedAlias}' has no installation record; modelPath must not be set from a client request.",
+                    });
+                }
                 var result = await entryClient.PutRouterEntryAsync(replaceRequest, cancellationToken).ConfigureAwait(false);
                 await UpdateRouterPresetSnapshotAsync(db, replaceRequest, cancellationToken).ConfigureAwait(false);
                 // INI write is the recovery path when llama-server is down. Do not 502

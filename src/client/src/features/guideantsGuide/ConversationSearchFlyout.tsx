@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { FiSearch, FiX } from 'react-icons/fi';
 import { api } from '../../services/api';
 import { formatRelative } from '../../lib/dateTime';
@@ -32,7 +31,6 @@ const SCOPE_ORDER: ConversationSearchScope[] = ['notebook', 'project', 'global']
  * their last activity, newest first.
  */
 export function ConversationSearchFlyout({ initialScope, projectId, notebookId, onClose }: ConversationSearchFlyoutProps) {
-  const navigate = useNavigate();
   // Effective scope: starts at the declared scope and can be overridden to a
   // broader level (notebook -> project/global, project -> global).
   const [scope, setScope] = useState<ConversationSearchScope>(initialScope);
@@ -72,12 +70,10 @@ export function ConversationSearchFlyout({ initialScope, projectId, notebookId, 
       .search({ search: term, scope, projectId, notebookId })
       .then((items) => {
         if (requestSeq.current !== seq) return;
-        // The API orders by LastActivity desc, then weight; re-assert the
-        // activity ordering defensively so the list always reads newest first.
-        const sorted = [...items].sort(
-          (a, b) => new Date(b.lastActivity).getTime() - new Date(a.lastActivity).getTime()
-        );
-        setResults(sorted);
+        // Trust the API ordering: LastActivity desc, then weight desc.
+        // Re-sorting by date alone here would discard the weight tiebreak
+        // the server applies.
+        setResults(items);
       })
       .catch((err: unknown) => {
         if (requestSeq.current !== seq) return;
@@ -93,17 +89,20 @@ export function ConversationSearchFlyout({ initialScope, projectId, notebookId, 
 
   const handleResultClick = useCallback(
     (result: ConversationSearchResultDto) => {
-      // The API url carries the conversation id as a query param; the
-      // notebook page reads the id from router state (see NotebookDetails).
+      // The API url is /projects/{p}/notebooks/{n}?conversation={c}. The
+      // notebook page reads the conversation id from the '?c=' query param
+      // only at mount (useState initializer, NotebookDetails.tsx), so any
+      // client-side navigation is unreliable: same-route navigations do not
+      // remount, and router state is consumed once per mount. Always do a
+      // full page load to the param URL - the one path guaranteed to apply.
       const match = result.url.match(/\/projects\/([^/]+)\/notebooks\/([^/?]+)/);
-      if (match) {
-        navigate(`/projects/${match[1]}/notebooks/${match[2]}`, {
-          state: { conversationId: result.conversationId },
-        });
-        onClose();
-      }
+      if (!match) return;
+      onClose();
+      window.location.assign(
+        `/projects/${match[1]}/notebooks/${match[2]}?c=${encodeURIComponent(result.conversationId)}`
+      );
     },
-    [navigate, onClose]
+    [onClose]
   );
 
   return (
