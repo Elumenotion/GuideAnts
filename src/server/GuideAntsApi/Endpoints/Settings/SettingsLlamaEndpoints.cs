@@ -1,3 +1,4 @@
+﻿using GuideAnts.Logging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -395,7 +396,7 @@ public static class SettingsLlamaEndpoints
                     {
                         _logger.LogWarning(
                             "Router entry PUT for alias '{Alias}' carried modelPath '{RequestedModelPath}' / mmprojPath '{RequestedMmprojPath}' that disagree with installation provenance ('{CommittedModelPath}' / '{CommittedMmprojPath}'); using provenance.",
-                            normalizedAlias, request.ModelPath, request.MmprojPath, committedModelPath, committedMmprojPath);
+                            LogValueSanitizer.Sanitize(normalizedAlias), LogValueSanitizer.Sanitize(request.ModelPath), LogValueSanitizer.Sanitize(request.MmprojPath), committedModelPath, committedMmprojPath);
                     }
                     replaceRequest = replaceRequest with
                     {
