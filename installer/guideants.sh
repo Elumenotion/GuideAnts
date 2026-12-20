@@ -1008,8 +1008,8 @@ hr
 log "GuideAnts portable launcher"
 WSL_NOTE=""; [[ "$IS_WSL" == "1" ]] && WSL_NOTE=" (WSL)"
 log "OS: ${OS}${WSL_NOTE}   Arch: $ARCH"
-[[ "$OS" == "macos" && "$ARCH" == "arm64" ]] && \
-  warn "Apple Silicon: images run as linux/amd64 under emulation; 'slim' is recommended here."
+# Apple Silicon runs the native linux/arm64 AI images natively; only rocm and
+# the bundled SQL Server remain amd64-only (emulated via Rosetta/QEMU).
 hr
 
 check_docker
@@ -1053,7 +1053,9 @@ if [[ "$MODE" == "doctor" ]]; then
   exit 0
 fi
 
-[[ "$OS" == "macos" && "$ARCH" == "arm64" && "$COMPOSE_MODE" != "local" ]] && export DOCKER_DEFAULT_PLATFORM=linux/amd64 GA_POSTGRES_PLATFORM=linux/arm64
+# No forced DOCKER_DEFAULT_PLATFORM: the AI images publish linux/arm64 too.
+# Postgres still runs natively on Apple Silicon.
+[[ "$OS" == "macos" && "$ARCH" == "arm64" && "$COMPOSE_MODE" != "local" ]] && export GA_POSTGRES_PLATFORM=linux/arm64
 
 # Ensure shell scripts have LF endings for Linux containers.
 find "$DOCKER_DIR/build" -name '*.sh' -exec sed -i 's/\r$//' {} + 2>/dev/null || true

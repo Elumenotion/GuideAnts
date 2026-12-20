@@ -14,12 +14,16 @@ class QuantGroupingError(ValueError):
 
 
 _QUANT_LABEL_RE = re.compile(
-    r"(IQ\d+_[A-Z0-9_]+|UD-[A-Z0-9_]+|Q\d+(?:_K(?:_[A-Z0-9_]+)?|_\d+)?|F16|F32|BF16)",
+    r"(NVFP4|IQ\d+_[A-Z0-9_]+|UD-[A-Z0-9_]+|Q\d+(?:_K(?:_[A-Z0-9_]+)?|_\d+)?|F16|F32|BF16)",
     re.IGNORECASE,
 )
 _SHARD_RE = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", re.IGNORECASE)
 _MMPROJ_MARKER = "mmproj"
 _MTP_ARTIFACT_PREFIX = "mtp-"
+_DFLASH_ARTIFACT_PREFIX = "dflash-"
+_DFLASH_ARTIFACT_DIR = "dflash/"
+_DSPARK_ARTIFACT_PREFIX = "dspark-"
+_DSPARK_ARTIFACT_DIR = "dspark/"
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,22 @@ def _is_mtp_artifact(path: str) -> bool:
     return leaf.startswith(_MTP_ARTIFACT_PREFIX) and leaf.endswith(".gguf")
 
 
+def _is_dflash_artifact(path: str) -> bool:
+    normalized = _normalized_path(path)
+    if normalized.lower().startswith(_DFLASH_ARTIFACT_DIR):
+        return True
+    leaf = _leaf_name(normalized).lower()
+    return leaf.startswith(_DFLASH_ARTIFACT_PREFIX) and leaf.endswith(".gguf")
+
+
+def _is_dspark_artifact(path: str) -> bool:
+    normalized = _normalized_path(path)
+    if normalized.lower().startswith(_DSPARK_ARTIFACT_DIR):
+        return True
+    leaf = _leaf_name(normalized).lower()
+    return leaf.startswith(_DSPARK_ARTIFACT_PREFIX) and leaf.endswith(".gguf")
+
+
 def _is_model_gguf(path: str) -> bool:
     leaf = _leaf_name(path)
     lower = leaf.lower()
@@ -77,6 +97,8 @@ def _is_model_gguf(path: str) -> bool:
         lower.endswith(".gguf")
         and _MMPROJ_MARKER not in lower
         and not _is_mtp_artifact(path)
+        and not _is_dflash_artifact(path)
+        and not _is_dspark_artifact(path)
     )
 
 

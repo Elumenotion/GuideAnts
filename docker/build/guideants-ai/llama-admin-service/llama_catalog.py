@@ -123,10 +123,9 @@ def validate_manifest_instance(manifest: dict[str, Any]) -> None:
         has_projector = mmproj is not None
         has_vision = any(key in preset for key in _VISION_PRESET_KEYS)
         has_mtp = any(key in preset for key in _MTP_PRESET_KEYS)
+        spec_type = preset.get("spec-type")
 
-        if has_mtp:
-            if preset.get("spec-type") != "draft-mtp":
-                raise CatalogValidationError(f"MTP model '{model_id}' must set spec-type=draft-mtp.")
+        if has_mtp and spec_type == "draft-mtp":
             if has_projector and not has_vision:
                 raise CatalogValidationError(
                     f"MTP model '{model_id}' with mmproj must declare image-min-tokens in routerPreset."
@@ -135,6 +134,27 @@ def validate_manifest_instance(manifest: dict[str, Any]) -> None:
                 raise CatalogValidationError(
                     f"MTP model '{model_id}' declares image-min-tokens without mmproj."
                 )
+        elif has_mtp and spec_type == "draft-dspark":
+            if has_projector and not has_vision:
+                raise CatalogValidationError(
+                    f"DSpark model '{model_id}' with mmproj must declare image-min-tokens in routerPreset."
+                )
+            if not has_projector and has_vision:
+                raise CatalogValidationError(
+                    f"DSpark model '{model_id}' declares image-min-tokens without mmproj."
+                )
+            if not preset.get("spec-draft-model"):
+                raise CatalogValidationError(
+                    f"DSpark model '{model_id}' must declare spec-draft-model in routerPreset."
+                )
+            if not preset.get("spec-draft-n-max"):
+                raise CatalogValidationError(
+                    f"DSpark model '{model_id}' must declare spec-draft-n-max in routerPreset."
+                )
+        elif has_mtp:
+            raise CatalogValidationError(
+                f"Model '{model_id}' with a spec preset must set spec-type to draft-mtp or draft-dspark."
+            )
         elif has_projector and not has_vision:
             raise CatalogValidationError(
                 f"Vision model '{model_id}' with mmproj must declare image-min-tokens in routerPreset."

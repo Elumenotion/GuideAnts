@@ -1486,8 +1486,8 @@ function Fix-CrlfContainers {
 }
 
 function Start-GuideAntsStack {
+    # No forced DOCKER_DEFAULT_PLATFORM: the AI images publish linux/arm64 too.
     if ($script:OsName -eq 'macos' -and $script:Arch -eq 'arm64' -and $script:ComposeMode -ne 'local') {
-        $env:DOCKER_DEFAULT_PLATFORM = 'linux/amd64'
         $env:GA_POSTGRES_PLATFORM = 'linux/arm64'
     }
 
@@ -1530,7 +1530,7 @@ function Invoke-Main {
     $wslNote = if ($script:IsWsl) { ' (WSL)' } else { '' }
     Write-Log "OS: $($script:OsName)$wslNote   Arch: $($script:Arch)"
     if ($script:OsName -eq 'macos' -and $script:Arch -eq 'arm64') {
-        Write-WarnLog "Apple Silicon: images run as linux/amd64 under emulation; 'slim' is recommended here."
+        Write-WarnLog "Apple Silicon: AI images run natively (linux/arm64); rocm and bundled SQL Server remain amd64-only under emulation."
     }
     Write-HRule
 
