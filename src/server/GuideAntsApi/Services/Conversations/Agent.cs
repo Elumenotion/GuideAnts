@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.Json;
 using AntRunner.ToolCalling;
 using AntRunner.ToolCalling.AssistantDefinitions;
@@ -30,6 +30,60 @@ public static class Agent
     /// Gets the service provider for internal use by AntRunner.Chat classes.
     /// </summary>
     internal static IServiceProvider? ServiceProvider => _serviceProvider;
+
+    [Tool(
+        OperationId = "InvokeSubAgent",
+        Summary = "Spawns a one-level subagent of this guide. The subagent runs with this guide's definition (without the Invoke Subagent tool) and returns its last message. Use for delegated subtasks that need the same knowledge and tools as the guide."
+    )]
+    [RequiresNotebookContext]
+    public static async Task<ScriptExecutionResult> InvokeSubAgent(
+        string instructions,
+        [Parameter(Description = "Invocation context", Hidden = true)] InvocationContext context,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(instructions))
+        {
+            return new ScriptExecutionResult
+            {
+                StandardError = "ERROR: instructions is required. Provide the subtask instructions for the subagent."
+            };
+        }
+
+        if (context.AssistantId is not Guid assistantId)
+        {
+            return new ScriptExecutionResult
+            {
+                StandardError = "ERROR: this run has no assistant context, so a subagent cannot be spawned."
+            };
+        }
+
+        if (_serviceProvider == null)
+        {
+            throw new InvalidOperationException("Service provider is not initialized.");
+        }
+
+        using var scope = _serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var caller = await db.Assistants
+            .AsNoTracking()
+            .Where(a => a.Id == assistantId)
+            .Select(a => new { a.Id, a.Name, a.Kind })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (caller == null || caller.Kind != AssistantKind.Guide)
+        {
+            return new ScriptExecutionResult
+            {
+                StandardError = "ERROR: Invoke Subagent is only available when a guide is running. The current assistant is not a guide."
+            };
+        }
+
+        // The triggering tool-call id reaches Invoke through the executor-injected context
+        // (ToolCallExecutor injects TriggeringToolCallId for the AntRunner.Chat.Agent declaring
+        // type), so Invoke records it on the child's AgentInvocation.
+        return await Invoke(caller.Name, instructions, context, cancellationToken);
+    }
 
     [Tool(
         OperationId = "InvokeAgent",
@@ -80,7 +134,8 @@ public static class Agent
             }
         }
 
-        var assistant = await AssistantUtility.GetAssistantCreateRequest(assistantName)
+        // Always an invocation: the child definition omits the InvokeSubAgent tool (FR-5).
+        var assistant = await AssistantUtility.GetAssistantCreateRequest(assistantName, includeSubAgentTool: false)
                        ?? throw new($"Assistant not found: {assistantName}");
 
         var resolvedAgent = chatModelResolver.Resolve(assistant.Model);

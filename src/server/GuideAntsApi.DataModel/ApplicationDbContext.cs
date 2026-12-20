@@ -704,6 +704,17 @@ namespace GuideAntsApi.DataModel
                     IsActive = true,
                     DisplayOrder = 1,
                     Created = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                },
+                new
+                {
+                    Id = new Guid("b0000000-0000-0000-0000-000000000010"),
+                    ToolType = "InvokeSubAgent",
+                    DisplayName = "Invoke Subagent",
+                    Description = "Spawns a one-level subagent of this guide. The subagent runs with this guide's definition and tools (except the subagent tool itself) and returns its last message.",
+                    Category = "Agents",
+                    IsActive = true,
+                    DisplayOrder = 0,
+                    Created = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)
                 }
             );
             

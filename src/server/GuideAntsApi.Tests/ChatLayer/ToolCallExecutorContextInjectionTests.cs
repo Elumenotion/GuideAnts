@@ -10,10 +10,11 @@ using FluentAssertions;
 namespace GuideAntsApi.Tests.ChatLayer;
 
 /// <summary>
-/// Context injection in TryPrepareBuilder. Agent.Invoke gets a
-/// nested context with TriggeringToolCallId set and RunId null; other context tools get an
-/// isolated context with RunId null; SearchAssistantFiles/skills tools additionally get
-/// assistantDefinition; non-context tools get neither key.
+/// Context injection in TryPrepareBuilder. AntRunner.Chat.Agent methods (Agent.Invoke and
+/// Agent.InvokeSubAgent, D-7 declaring-type rule) get a nested context with
+/// TriggeringToolCallId set and RunId null; other context tools get an isolated context with
+/// RunId null; SearchAssistantFiles/skills tools additionally get assistantDefinition;
+/// non-context tools get neither key.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -61,6 +62,25 @@ public sealed class ToolCallExecutorContextInjectionTests
         ok.Should().BeTrue();
         var injected = (InvocationContext)builder.Params!["context"];
         injected.TriggeringToolCallId.Should().Be("call-42");
+        injected.RunId.Should().BeNull();
+        injected.ProjectId.Should().Be(ctx.ProjectId);
+        builder.Params!.Should().NotContainKey("assistantDefinition");
+    }
+
+    [TestMethod]
+    public void TryPrepareBuilder_InvokeSubAgent_NestedContextWithTriggeringToolCallId()
+    {
+        // D-7: the special case keys on the declaring type (AntRunner.Chat.Agent), so
+        // InvokeSubAgent gets the same TriggeringToolCallId-injecting context as Agent.Invoke.
+        var ctx = new InvocationContext(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()) { RunId = "outer-run" };
+        var executor = CreateExecutor(ctx, new AssistantDefinition { Name = "exec-sub" });
+
+        var ok = executor.TryPrepareBuilder(
+            Caller("tool", "AntRunner.Chat.Agent.InvokeSubAgent"), EmptyParams, "call-sub-1", "InvokeSubAgent", out var builder);
+
+        ok.Should().BeTrue();
+        var injected = (InvocationContext)builder.Params!["context"];
+        injected.TriggeringToolCallId.Should().Be("call-sub-1");
         injected.RunId.Should().BeNull();
         injected.ProjectId.Should().Be(ctx.ProjectId);
         builder.Params!.Should().NotContainKey("assistantDefinition");

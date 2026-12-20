@@ -27,9 +27,11 @@ namespace AntRunner.Chat
         /// </summary>
         /// <param name="assistantName">The name of the assistant</param>
         /// <returns>AssistantDefinition if found, null otherwise</returns>
-        public static async Task<AssistantDefinition?> GetAssistantCreateRequest(string assistantName)
+        public static async Task<AssistantDefinition?> GetAssistantCreateRequest(
+            string assistantName,
+            bool includeSubAgentTool = true)
         {
-            var cacheKey = GenerateCacheKey(assistantName);
+            var cacheKey = GenerateCacheKey(assistantName, includeSubAgentTool);
 
             if (TryGetCachedDefinition(cacheKey, out var cachedDefinition))
             {
@@ -70,7 +72,7 @@ namespace AntRunner.Chat
                     return null;
                 }
 
-                await AddFunctionTools(assistantName, loadedDefinition);
+                await AddFunctionTools(assistantName, loadedDefinition, includeSubAgentTool);
 
                 AssistantDefinitionCache[cacheKey] = new CachedAssistant(loadedDefinition);
                 return loadedDefinition;
@@ -93,7 +95,13 @@ namespace AntRunner.Chat
             return false;
         }
 
-        private static string GenerateCacheKey(string assistantName) => assistantName;
+        // Two variants per assistant: the top-level definition advertises the InvokeSubAgent
+        // tool; the invocation variant (loaded inside Agent.Invoke) omits it, which is what
+        // keeps subagent invocations exactly one level deep by construction (FR-5/NFR-5).
+        internal const string SubAgentToolOperationId = "InvokeSubAgent";
+
+        private static string GenerateCacheKey(string assistantName, bool includeSubAgentTool) =>
+            includeSubAgentTool ? assistantName : assistantName + "\u0000no-subagent";
 
         /// <summary>
         /// Clears a specific assistant from the cache.
@@ -101,8 +109,9 @@ namespace AntRunner.Chat
         /// </summary>
         public static void ClearCache(string assistantName)
         {
-            var cacheKey = GenerateCacheKey(assistantName);
-            AssistantDefinitionCache.TryRemove(cacheKey, out _);
+            // Both variants are invalidated together on guide save (NFR-2).
+            AssistantDefinitionCache.TryRemove(GenerateCacheKey(assistantName, true), out _);
+            AssistantDefinitionCache.TryRemove(GenerateCacheKey(assistantName, false), out _);
             ThreadRun.ClearRequestBuilderCache(assistantName);
         }
 
@@ -183,7 +192,10 @@ namespace AntRunner.Chat
             return definition;
         }
 
-        private static async Task AddFunctionTools(string assistantName, AssistantDefinition options)
+        private static async Task AddFunctionTools(
+            string assistantName,
+            AssistantDefinition options,
+            bool includeSubAgentTool)
         {
             // Add crew-bridge tools for Guide assistants
             if (options.Metadata != null && options.Metadata.TryGetValue("__crew_names__", out var crewNamesStr))
@@ -194,7 +206,9 @@ namespace AntRunner.Chat
                     var crewAssistants = new List<AssistantDefinition>();
                     foreach (var crewName in crewNames)
                     {
-                        var crewAssistant = await GetAssistantCreateRequest(crewName);
+                        // Crew members are never guides, so the subagent tool never appears in a
+                        // crew definition; load the top-level variant explicitly (R-1).
+                        var crewAssistant = await GetAssistantCreateRequest(crewName, includeSubAgentTool: true);
                         if (crewAssistant != null)
                         {
                             crewAssistants.Add(crewAssistant);
@@ -246,6 +260,13 @@ namespace AntRunner.Chat
                 {
                     var matchingOperation = allToolOperations.FirstOrDefault(kvp =>
                         string.Equals(kvp.Key, placeholder.Type, StringComparison.OrdinalIgnoreCase));
+
+                    if (!includeSubAgentTool &&
+                        string.Equals(matchingOperation.Key, SubAgentToolOperationId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Invocation variant: the subagent tool is not advertised (FR-5).
+                        continue;
+                    }
 
                     if (!string.IsNullOrEmpty(matchingOperation.Key) &&
                         !processedSchemas.Contains(matchingOperation.Value))

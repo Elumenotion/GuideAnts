@@ -21,6 +21,7 @@ internal enum FakeChatScenario
     PartialTimeoutStream,
     NestedAgentBlocking,
     OverflowAbovePromptBudget,
+    SubAgentToolThenReply,
 }
 
 internal sealed class FakeChatCompletionBehavior
@@ -51,6 +52,16 @@ internal sealed class FakeChatCompletionBehavior
     public int PromptCharBudget { get; set; } = int.MaxValue;
 
     public IReadOnlyList<string>? LastRequestToolNames { get; private set; }
+
+    /// <summary>
+    /// Advertised tool names of every captured request, in capture order. Tests use this to
+    /// compare what the top-level run saw against what a nested invocation saw.
+    /// </summary>
+    private readonly List<IReadOnlyList<string>> _capturedToolNames = [];
+    public IReadOnlyList<IReadOnlyList<string>> CapturedToolNames
+    {
+        get { lock (_capturedToolNames) return _capturedToolNames.ToArray(); }
+    }
 
     public static int PromptChars(IEnumerable<ChatMessage> messages) =>
         messages.Sum(m => m.GetText()?.Length ?? 0);
@@ -98,6 +109,10 @@ internal sealed class FakeChatCompletionBehavior
         LastRequestMessages = null;
         PromptCharBudget = int.MaxValue;
         LastRequestToolNames = null;
+        lock (_capturedToolNames)
+        {
+            _capturedToolNames.Clear();
+        }
         Interlocked.Exchange(ref _callIndex, 0);
         Interlocked.Exchange(ref _toolChoiceNoneRequestCount, 0);
     }
@@ -113,6 +128,10 @@ internal sealed class FakeChatCompletionBehavior
         LastRequestToolNames = (request.Tools ?? [])
             .Select(t => t.Function?.Name ?? string.Empty)
             .ToList();
+        lock (_capturedToolNames)
+        {
+            _capturedToolNames.Add(LastRequestToolNames);
+        }
     }
 }
 
@@ -172,9 +191,36 @@ internal sealed class FakeChatCompletionClient : IChatCompletionClient
             FakeChatScenario.RepeatedToolCalls => RepeatedToolCallsAsync(request, onChunk),
             FakeChatScenario.PartialTimeoutStream => PartialTimeoutStreamAsync(onChunk, cancellationToken),
             FakeChatScenario.NestedAgentBlocking => NestedAgentBlockingStreamAsync(onChunk),
+            FakeChatScenario.SubAgentToolThenReply => SubAgentToolThenReplyStreamAsync(onChunk, cancellationToken),
             FakeChatScenario.OverflowAbovePromptBudget => OverflowAbovePromptBudgetAsync(request, onChunk),
             _ => DefaultStreamAsync(onChunk)
         };
+    }
+
+    private Task<ChatCompletionResponse> SubAgentToolThenReplyStreamAsync(
+        Action<ChatCompletionChunk> onChunk,
+        CancellationToken cancellationToken)
+    {
+        var callIndex = _behavior.NextCallIndex();
+        if (callIndex == 1)
+        {
+            onChunk(new ChatCompletionChunk(
+            [
+                new ChatChoiceDelta(new ChatDelta(ChatRole.Assistant, "Spawning a subagent."), null)
+            ]));
+            return Task.FromResult(CreateToolCallsResponse());
+        }
+
+        foreach (var word in _behavior.FinalAssistantText.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChunk(new ChatCompletionChunk(
+            [
+                new ChatChoiceDelta(new ChatDelta(ChatRole.Assistant, word + " "), null)
+            ]));
+        }
+
+        return Task.FromResult(CreateResponse(_behavior.FinalAssistantText, finishReason: "stop"));
     }
 
     private Task<ChatCompletionResponse> NestedAgentBlockingStreamAsync(
