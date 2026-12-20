@@ -68,6 +68,57 @@ public sealed class ToolContractRegistryTests
     }
 
     [TestMethod]
+    public void GetAllToolOperations_IncludesInvokeSubAgent_MappedToAgentMethod()
+    {
+        // R-4: ToolType must match the [Tool] operation id exactly for placeholder
+        // expansion and builder registration.
+        ToolContractRegistry.RefreshContracts();
+
+        var operations = ToolContractRegistry.GetAllToolOperations();
+
+        operations.Should().ContainKey("InvokeSubAgent");
+        operations["InvokeSubAgent"].Should()
+            .Be($"{typeof(Agent).FullName}.InvokeSubAgent");
+
+        var contract = ToolContractRegistry.GetContract(operations["InvokeSubAgent"]);
+        contract.RequiresNotebookContext.Should().BeTrue();
+        contract.ToolMetadata!.OperationId.Should().Be("InvokeSubAgent");
+    }
+
+    [TestMethod]
+    public void GenerateOpenApiSchema_ForInvokeSubAgent_ExposesOnlyInstructions()
+    {
+        ToolContractRegistry.RefreshContracts();
+
+        var methodName = $"{typeof(Agent).FullName}.InvokeSubAgent";
+        var schemaJson = ToolContractRegistry.GenerateOpenApiSchema(methodName);
+        using var doc = JsonDocument.Parse(schemaJson);
+        var post = doc.RootElement
+            .GetProperty("paths")
+            .GetProperty(methodName)
+            .GetProperty("post");
+
+        post.GetProperty("operationId").GetString().Should().Be("InvokeSubAgent");
+
+        var requestSchema = post
+            .GetProperty("requestBody")
+            .GetProperty("content")
+            .GetProperty("application_json")
+            .GetProperty("schema");
+
+        var properties = requestSchema.GetProperty("properties");
+        properties.TryGetProperty("instructions", out _).Should().BeTrue();
+        properties.TryGetProperty("context", out _).Should().BeFalse("the hidden context parameter stays out of the schema");
+
+        // instructions has no [Parameter(Required = true)] and is a plain string, so the
+        // registry's required list is empty; the schema still exposes it as the only property.
+        var properties2 = requestSchema.GetProperty("properties").EnumerateObject()
+            .Select(p => p.Name)
+            .ToArray();
+        properties2.Should().ContainSingle().Which.Should().Be("instructions");
+    }
+
+    [TestMethod]
     public void GetContract_ForUnknownMethod_ReturnsDefaultContract()
     {
         var contract = ToolContractRegistry.GetContract("Unknown.Namespace.Tool");

@@ -61,6 +61,15 @@ describe('ToolsSelector', () => {
       isActive: true,
       displayOrder: 0,
     },
+    {
+      id: 'b0000000-0000-0000-0000-000000000010',
+      toolType: 'InvokeSubAgent',
+      displayName: 'Invoke Subagent',
+      description: 'Spawns a one-level subagent of this guide.',
+      category: 'Agents',
+      isActive: true,
+      displayOrder: 0,
+    },
   ];
 
   beforeEach(() => {
@@ -151,5 +160,56 @@ describe('ToolsSelector', () => {
     expect(checkbox).toBeDisabled();
     expect(screen.getByText('Required')).toBeInTheDocument();
     expect(screen.getByText(/skill scripts or assets to run/i)).toBeInTheDocument();
+  });
+
+  it('renders the Invoke Subagent row under its own Agents category heading', async () => {
+    render(
+      <ToolsSelector
+        {...defaultSelectorProps}
+        selectedToolIds={[]}
+        contextOptions={[]}
+        requiresRunPython={false}
+        onSelectedToolIdsChange={() => {}}
+      />
+    );
+
+    await screen.findByText('Agents');
+
+    const heading = screen.getByText('Agents');
+    const section = heading.closest('.space-y-2') as HTMLElement;
+    expect(section.textContent).toContain('Invoke Subagent');
+  });
+
+  it('toggles the Invoke Subagent id in selected tools', async () => {
+    const user = userEvent.setup();
+
+    function Harness() {
+      const [selected, setSelected] = useState<string[]>([]);
+      return (
+        <>
+          <ToolsSelector
+            {...defaultSelectorProps}
+            selectedToolIds={selected}
+            contextOptions={[]}
+            requiresRunPython={false}
+            onSelectedToolIdsChange={setSelected}
+          />
+          <div data-testid="selected-tools">{selected.join(',')}</div>
+        </>
+      );
+    }
+
+    render(<Harness />);
+
+    const checkbox = await screen.findByRole('checkbox', { name: /Invoke Subagent/i });
+    await user.click(checkbox);
+    expect(screen.getByTestId('selected-tools').textContent).toContain(
+      'b0000000-0000-0000-0000-000000000010',
+    );
+
+    await user.click(checkbox);
+    expect(screen.getByTestId('selected-tools').textContent).not.toContain(
+      'b0000000-0000-0000-0000-000000000010',
+    );
   });
 });

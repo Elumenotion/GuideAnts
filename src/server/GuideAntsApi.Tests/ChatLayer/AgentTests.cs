@@ -161,6 +161,29 @@ public sealed class AgentTests
     }
 
     [TestMethod]
+    public async Task InvokeSubAgent_ReturnsErrorResult_WhenInstructionsBlank()
+    {
+        // Fail-closed (NFR-4): validation happens before any service-provider or DB access,
+        // so this runs even with an uninitialized provider.
+        var context = CreateContext();
+
+        var result = await Agent.InvokeSubAgent("   ", context);
+
+        result.StandardError.Should().Contain("instructions");
+    }
+
+    [TestMethod]
+    public async Task InvokeSubAgent_ReturnsErrorResult_WhenAssistantIdMissing()
+    {
+        var context = CreateContext();
+        context.AssistantId.Should().BeNull();
+
+        var result = await Agent.InvokeSubAgent("do the subtask", context);
+
+        result.StandardError.Should().Contain("assistant context");
+    }
+
+    [TestMethod]
     public async Task GetConversationHistory_ThrowsWhenServiceProviderNotInitialized()
     {
         Agent.InitializeServiceProvider(null!);
