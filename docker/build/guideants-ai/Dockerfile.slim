@@ -131,6 +131,10 @@ COPY --from=pydeps-slim-builder /opt/venv /opt/venv
 
 FROM ${GA_DEPS_SLIM_IMAGE} AS final-slim
 
+# The script agent targets .NET 10. Fail here if the dependency image is stale.
+RUN dotnet --list-runtimes | grep -q '^Microsoft\.AspNetCore\.App 10\.' \
+    || { echo "Dependency image has no .NET 10 runtime; rebuild it with --rebuild-base." >&2; exit 1; }
+
 ENV SCRIPT_EXECUTION_ADMIN_API_ENABLED=true
 ENV SCRIPT_EXECUTION_ADMIN_STATE_DIR=/var/lib/guideants/script-agent-admin
 ENV SCRIPT_EXECUTION_SCOPE_STATE_ROOT=/var/lib/guideants/script-agent-admin/scopes
