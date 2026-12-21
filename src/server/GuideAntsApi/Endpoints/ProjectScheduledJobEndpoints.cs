@@ -3,6 +3,8 @@ using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Scheduling;
 using GuideAntsApi.Services.SystemGuide;
 using Microsoft.AspNetCore.Mvc;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -19,8 +21,10 @@ public static class ProjectScheduledJobEndpoints
         group.MapGet("/", async (
             Guid projectId,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var jobs = await service.ListAsync(projectId, cancellationToken);
             return Results.Ok(jobs);
         })
@@ -31,8 +35,10 @@ public static class ProjectScheduledJobEndpoints
             Guid projectId,
             Guid jobId,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var job = await service.GetAsync(projectId, jobId, cancellationToken);
             return job == null ? Results.NotFound() : Results.Ok(job);
         })
@@ -45,8 +51,10 @@ public static class ProjectScheduledJobEndpoints
             [FromBody] CreateProjectScheduledJobRequest request,
             IProjectScheduledJobService service,
             ICurrentUserService currentUserService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -85,8 +93,10 @@ public static class ProjectScheduledJobEndpoints
             Guid jobId,
             [FromBody] UpdateProjectScheduledJobRequest request,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             if (request == null)
             {
                 return Results.BadRequest(new { message = "Request body is required." });
@@ -119,8 +129,10 @@ public static class ProjectScheduledJobEndpoints
             Guid projectId,
             Guid jobId,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.DeleteAsync(projectId, jobId, cancellationToken);
@@ -139,8 +151,10 @@ public static class ProjectScheduledJobEndpoints
             Guid projectId,
             Guid jobId,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.EnqueueManualRunAsync(projectId, jobId, cancellationToken);
@@ -164,10 +178,13 @@ public static class ProjectScheduledJobEndpoints
             Guid projectId,
             Guid jobId,
             IProjectScheduledJobService service,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 20,
             CancellationToken cancellationToken = default) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var runs = await service.ListRunsAsync(projectId, jobId, page, pageSize, cancellationToken);
@@ -187,8 +204,10 @@ public static class ProjectScheduledJobEndpoints
             Guid jobId,
             Guid runId,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var run = await service.GetRunAsync(projectId, jobId, runId, cancellationToken);

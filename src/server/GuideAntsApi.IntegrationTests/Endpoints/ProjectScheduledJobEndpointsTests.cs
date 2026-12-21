@@ -48,6 +48,16 @@ public sealed class ProjectScheduledJobEndpointsTests : BaseEndpointTest
         await db.SaveChangesAsync();
         _projectId = project.Id;
 
+        // P2: the seeded project needs a membership row for the default
+        // integration user before project-scoped endpoints accept it.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+        await db.SaveChangesAsync();
+
         var notebook = new Notebook
         {
             ProjectId = _projectId,

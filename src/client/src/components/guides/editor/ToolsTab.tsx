@@ -11,6 +11,7 @@ interface ToolsTabProps {
   environmentVariables: EnvironmentVariableDto[];
   requiresRunPython: boolean;
   projectId?: string;
+  teamId?: string;
   guideId?: string;
   crewMemberIds: string[];
   sandboxWireApiConfig: SandboxWireApiConfigDto;
@@ -32,6 +33,7 @@ export function ToolsTab({
   environmentVariables,
   requiresRunPython,
   projectId,
+  teamId,
   guideId,
   crewMemberIds,
   sandboxWireApiConfig,
@@ -116,6 +118,7 @@ export function ToolsTab({
             customTools={customTools}
             environmentVariables={environmentVariables}
             projectId={projectId}
+              teamId={teamId}
             guideId={guideId}
             onCustomToolsChange={onCustomToolsChange}
             onEnvironmentVariablesChange={onEnvironmentVariablesChange}

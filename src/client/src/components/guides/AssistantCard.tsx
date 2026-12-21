@@ -6,13 +6,16 @@ import {parseUtc} from '../../lib/dateTime';
 
 interface AssistantCardProps {
   assistant: AssistantDto;
+  /** When false (e.g. team Member read-only view), Edit and Delete actions
+   * are not rendered. Defaults to true. */
+  canManage?: boolean;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onExport?: (id: string) => void;
   onReport?: (id: string) => void;
 }
 
-export function AssistantCard({ assistant, onEdit, onDelete, onExport, onReport }: AssistantCardProps) {
+export function AssistantCard({ assistant, canManage = true, onEdit, onDelete, onExport, onReport }: AssistantCardProps) {
   const [avatarObjectUrl, setAvatarObjectUrl] = useState<string | null>(null);
 
   const formatDate = (dateString: string) => {
@@ -137,6 +140,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onExport, onReport 
             {formatDate(assistant.updated || assistant.created)}
           </span>
           <div className="flex gap-1">
+            {canManage && (
             <button
               onClick={() => onEdit(assistant.id)}
               className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
@@ -146,6 +150,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onExport, onReport 
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
             </button>
+            )}
             {onReport && (
               <button
                 onClick={() => onReport(assistant.id)}
@@ -168,6 +173,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onExport, onReport 
                 </svg>
               </button>
             )}
+            {canManage && (
             <button
               onClick={() => onDelete(assistant.id)}
               className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
@@ -177,6 +183,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onExport, onReport 
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
             </button>
+            )}
           </div>
         </div>
       </div>

@@ -74,6 +74,14 @@ public sealed class UsageEndpointsTests : BaseEndpointTest
             Created = DateTime.UtcNow
         });
 
+        // P2: project-scoped usage reads require a membership row.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = projectId,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+
         db.UsageEvents.Add(new UsageEvent
         {
             ProjectId = projectId,

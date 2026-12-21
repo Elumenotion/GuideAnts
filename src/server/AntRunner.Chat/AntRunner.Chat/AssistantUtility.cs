@@ -29,9 +29,10 @@ namespace AntRunner.Chat
         /// <returns>AssistantDefinition if found, null otherwise</returns>
         public static async Task<AssistantDefinition?> GetAssistantCreateRequest(
             string assistantName,
-            bool includeSubAgentTool = true)
+            bool includeSubAgentTool = true,
+            Guid? teamId = null)
         {
-            var cacheKey = GenerateCacheKey(assistantName, includeSubAgentTool);
+            var cacheKey = GenerateCacheKey(assistantName, includeSubAgentTool, teamId);
 
             if (TryGetCachedDefinition(cacheKey, out var cachedDefinition))
             {
@@ -50,7 +51,7 @@ namespace AntRunner.Chat
                 AssistantDefinition? loadedDefinition;
                 try
                 {
-                    loadedDefinition = await LoadAssistantDefinitionAsync(assistantName);
+                    loadedDefinition = await LoadAssistantDefinitionAsync(assistantName, teamId);
                 }
                 catch (Exception ex)
                 {
@@ -72,7 +73,7 @@ namespace AntRunner.Chat
                     return null;
                 }
 
-                await AddFunctionTools(assistantName, loadedDefinition, includeSubAgentTool);
+                await AddFunctionTools(assistantName, loadedDefinition, includeSubAgentTool, teamId);
 
                 AssistantDefinitionCache[cacheKey] = new CachedAssistant(loadedDefinition);
                 return loadedDefinition;
@@ -100,19 +101,25 @@ namespace AntRunner.Chat
         // keeps subagent invocations exactly one level deep by construction (FR-5/NFR-5).
         internal const string SubAgentToolOperationId = "InvokeSubAgent";
 
-        private static string GenerateCacheKey(string assistantName, bool includeSubAgentTool) =>
-            includeSubAgentTool ? assistantName : assistantName + "\u0000no-subagent";
+        private static string GenerateCacheKey(string assistantName, bool includeSubAgentTool, Guid? teamId = null)
+        {
+            var scope = teamId.HasValue && teamId.Value != Guid.Empty ? $"{teamId.Value}:{assistantName}" : $"global:{assistantName}";
+            return includeSubAgentTool ? scope : scope + "\u0000no-subagent";
+        }
+
+        internal static string ScopeKey(string assistantName, Guid? teamId) =>
+            teamId.HasValue && teamId.Value != Guid.Empty ? $"{teamId.Value}:{assistantName}" : $"global:{assistantName}";
 
         /// <summary>
         /// Clears a specific assistant from the cache.
         /// Called when the API updates or deletes an assistant or guide definition.
         /// </summary>
-        public static void ClearCache(string assistantName)
+        public static void ClearCache(string assistantName, Guid? teamId = null)
         {
             // Both variants are invalidated together on guide save (NFR-2).
-            AssistantDefinitionCache.TryRemove(GenerateCacheKey(assistantName, true), out _);
-            AssistantDefinitionCache.TryRemove(GenerateCacheKey(assistantName, false), out _);
-            ThreadRun.ClearRequestBuilderCache(assistantName);
+            AssistantDefinitionCache.TryRemove(GenerateCacheKey(assistantName, true, teamId), out _);
+            AssistantDefinitionCache.TryRemove(GenerateCacheKey(assistantName, false, teamId), out _);
+            ThreadRun.ClearRequestBuilderCache(assistantName, teamId);
         }
 
         /// <summary>
@@ -124,9 +131,9 @@ namespace AntRunner.Chat
             ThreadRun.ClearAllRequestBuilderCache();
         }
 
-        private static async Task<AssistantDefinition?> LoadAssistantDefinitionAsync(string assistantName)
+        private static async Task<AssistantDefinition?> LoadAssistantDefinitionAsync(string assistantName, Guid? teamId = null)
         {
-            var storageMetadata = await GetAssistantComplete(assistantName);
+            var storageMetadata = await GetAssistantComplete(assistantName, teamId);
             if (storageMetadata == null)
             {
                 return null;
@@ -195,7 +202,8 @@ namespace AntRunner.Chat
         private static async Task AddFunctionTools(
             string assistantName,
             AssistantDefinition options,
-            bool includeSubAgentTool)
+            bool includeSubAgentTool,
+            Guid? teamId = null)
         {
             // Add crew-bridge tools for Guide assistants
             if (options.Metadata != null && options.Metadata.TryGetValue("__crew_names__", out var crewNamesStr))
@@ -208,7 +216,7 @@ namespace AntRunner.Chat
                     {
                         // Crew members are never guides, so the subagent tool never appears in a
                         // crew definition; load the top-level variant explicitly (R-1).
-                        var crewAssistant = await GetAssistantCreateRequest(crewName, includeSubAgentTool: true);
+                        var crewAssistant = await GetAssistantCreateRequest(crewName, includeSubAgentTool: true, teamId: teamId);
                         if (crewAssistant != null)
                         {
                             crewAssistants.Add(crewAssistant);
@@ -227,7 +235,7 @@ namespace AntRunner.Chat
                 }
             }
 
-            var openApiToolDefinitions = await GetOpenApiToolDefinitions(assistantName);
+            var openApiToolDefinitions = await GetOpenApiToolDefinitions(assistantName, teamId);
             foreach (var toolDefinition in openApiToolDefinitions)
             {
                 options.Tools!.Add(toolDefinition);
@@ -333,11 +341,11 @@ namespace AntRunner.Chat
             }
         }
 
-        private static async Task<List<ToolDefinition>> GetOpenApiToolDefinitions(string assistantName)
+        private static async Task<List<ToolDefinition>> GetOpenApiToolDefinitions(string assistantName, Guid? teamId = null)
         {
             var toolDefinitions = new List<ToolDefinition>();
 
-            var storageMetadata = await GetAssistantComplete(assistantName);
+            var storageMetadata = await GetAssistantComplete(assistantName, teamId);
             if (storageMetadata?.OpenApiSchemas == null || storageMetadata.OpenApiSchemas.Count == 0)
             {
                 return toolDefinitions;

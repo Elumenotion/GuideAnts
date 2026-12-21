@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ToastProvider } from '../../../../components/common/Toast';
-import { UsersTab } from '../UsersTab';
+import { UsersSubView } from '../UsersTab';
 import { api } from '../../../../services/api';
 
 vi.mock('../../../../services/api', () => ({
@@ -39,15 +39,15 @@ const contributor = {
   lastLoginUtc: '2026-01-02T00:00:00Z',
 };
 
-function renderUsersTab() {
+function renderUsersSubView() {
   return render(
     <ToastProvider>
-      <UsersTab />
+      <UsersSubView />
     </ToastProvider>,
   );
 }
 
-describe('UsersTab', () => {
+describe('UsersSubView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.adminUsers.list).mockResolvedValue([pendingUser, contributor]);
@@ -57,7 +57,7 @@ describe('UsersTab', () => {
 
   it('loads users and approves pending accounts', async () => {
     const user = userEvent.setup();
-    renderUsersTab();
+    renderUsersSubView();
 
     expect(await screen.findByText('Pending User')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve user' }));
@@ -69,7 +69,7 @@ describe('UsersTab', () => {
 
   it('changes roles for active users', async () => {
     const user = userEvent.setup();
-    renderUsersTab();
+    renderUsersSubView();
 
     await screen.findByText('Contributor User');
     await user.selectOptions(screen.getAllByRole('combobox')[2], 'Admin');
@@ -86,7 +86,7 @@ describe('UsersTab', () => {
       .mockRejectedValueOnce(new Error('Users unavailable'))
       .mockResolvedValueOnce([contributor]);
 
-    renderUsersTab();
+    renderUsersSubView();
 
     expect(await screen.findByText(/Users unavailable/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -97,7 +97,7 @@ describe('UsersTab', () => {
     const user = userEvent.setup();
     vi.mocked(api.adminUsers.list).mockResolvedValue([contributor]);
     vi.mocked(api.adminUsers.deactivate).mockResolvedValue(undefined as never);
-    renderUsersTab();
+    renderUsersSubView();
 
     await screen.findByText('Contributor User');
     await user.click(screen.getByRole('button', { name: 'Deactivate user' }));
@@ -112,7 +112,7 @@ describe('UsersTab', () => {
     const user = userEvent.setup();
     vi.mocked(api.adminUsers.list).mockResolvedValue([contributor]);
     vi.mocked(api.adminUsers.setPassword).mockResolvedValue(undefined as never);
-    renderUsersTab();
+    renderUsersSubView();
 
     await screen.findByText('Contributor User');
     await user.click(screen.getByRole('button', { name: 'Set password' }));

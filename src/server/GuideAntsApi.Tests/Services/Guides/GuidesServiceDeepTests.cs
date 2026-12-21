@@ -37,7 +37,7 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = null, ReasoningEffort = "high" };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*ModelId is required when reasoningEffort is specified*");
@@ -51,7 +51,7 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "ghost", Temperature = 0.5f };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Model 'ghost' was not found*");
@@ -66,7 +66,7 @@ public sealed class GuidesServiceDeepTests
         // No temperature/topP/reasoning/sampling => NormalizedModelParameters.Empty short circuit
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "ghost" };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
         created.ModelId.Should().Be("ghost");
     }
@@ -87,9 +87,9 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "high" };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.ReasoningEffort.Should().Be("high");
     }
 
@@ -109,7 +109,7 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "ultra" };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Reasoning effort 'ultra' is invalid*");
@@ -131,7 +131,7 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "high" };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*does not define reasoning choices*");
@@ -153,7 +153,7 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "high" };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*invalid ReasoningChoicesJson*");
@@ -174,9 +174,9 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", Temperature = 0.5f, TopP = 0.9 };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.Temperature.Should().BeNull();
         details.TopP.Should().BeNull();
     }
@@ -203,9 +203,9 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", Temperature = 0.6f, TopP = 0.7 };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.Temperature.Should().BeApproximately(0.6f, 0.0001f);
         details.TopP.Should().BeApproximately(0.7, 0.0001);
     }
@@ -230,14 +230,14 @@ public sealed class GuidesServiceDeepTests
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var created = await service.CreateGuideAsync(
+        var created = await service.CreateGuideAsync(null, 
             MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", Temperature = 0.5f, TopP = 0.8 });
 
-        await service.UpdateGuideAsync(
+        await service.UpdateGuideAsync(null, 
             created.Id,
             MinimalUpdateGuideDto("Guide") with { ModelId = "gpt-x", Temperature = 0.6f, TopP = 0.7 });
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.Temperature.Should().BeApproximately(0.6f, 0.0001f);
         details.TopP.Should().BeApproximately(0.7, 0.0001);
     }
@@ -261,21 +261,21 @@ public sealed class GuidesServiceDeepTests
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         // Create with "none" -> stored literally, not cleared.
-        var created = await service.CreateGuideAsync(
+        var created = await service.CreateGuideAsync(null, 
             MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "none" });
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.ReasoningEffort.Should().Be("none");
 
         // Update to another value, then back to "none" (the reported snap-back scenario).
-        await service.UpdateGuideAsync(
+        await service.UpdateGuideAsync(null, 
             created.Id,
             MinimalUpdateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "medium" });
-        (await service.GetGuideAsync(created.Id))!.ReasoningEffort.Should().Be("medium");
+        (await service.GetGuideAsync(null, created.Id))!.ReasoningEffort.Should().Be("medium");
 
-        await service.UpdateGuideAsync(
+        await service.UpdateGuideAsync(null, 
             created.Id,
             MinimalUpdateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "none" });
-        (await service.GetGuideAsync(created.Id))!.ReasoningEffort.Should().Be("none");
+        (await service.GetGuideAsync(null, created.Id))!.ReasoningEffort.Should().Be("none");
     }
 
     [TestMethod]
@@ -293,15 +293,15 @@ public sealed class GuidesServiceDeepTests
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         // Case-insensitive: "None" validates and is stored trimmed (literal preserved).
-        var created = await service.CreateGuideAsync(
+        var created = await service.CreateGuideAsync(null, 
             MinimalCreateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = "None" });
-        (await service.GetGuideAsync(created.Id))!.ReasoningEffort.Should().Be("None");
+        (await service.GetGuideAsync(null, created.Id))!.ReasoningEffort.Should().Be("None");
 
         // Clearing the setting (null) still means "unspecified" -> stored as null, not "none".
-        await service.UpdateGuideAsync(
+        await service.UpdateGuideAsync(null, 
             created.Id,
             MinimalUpdateGuideDto("Guide") with { ModelId = "gpt-x", ReasoningEffort = null });
-        (await service.GetGuideAsync(created.Id))!.ReasoningEffort.Should().BeNull();
+        (await service.GetGuideAsync(null, created.Id))!.ReasoningEffort.Should().BeNull();
     }
 
     [TestMethod]
@@ -315,9 +315,9 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "local-x", Temperature = 0.7f };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.Temperature.Should().BeApproximately(0.7f, 0.0001f);
     }
 
@@ -332,7 +332,7 @@ public sealed class GuidesServiceDeepTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "local-x", Temperature = 5f };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*out of range*");
@@ -353,7 +353,7 @@ public sealed class GuidesServiceDeepTests
             SamplingParametersJson = "{\"mirostat\":3.0}"
         };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*is not supported by model*");
@@ -376,7 +376,7 @@ public sealed class GuidesServiceDeepTests
             ]
         };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Duplicate OpenAPI schema names*");
@@ -400,7 +400,7 @@ public sealed class GuidesServiceDeepTests
             ]
         };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*auth configuration but no ApiHost*");
@@ -417,7 +417,7 @@ public sealed class GuidesServiceDeepTests
             ContextOptions = [new ContextOptionDto("region", null)]
         };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
         var setContextToolId = new Guid("b0000000-0000-0000-0000-00000000000c");
         var guide = await context.Assistants
@@ -444,9 +444,9 @@ public sealed class GuidesServiceDeepTests
             ]
         };
 
-        var created = await service.CreateGuideAsync(dto);
+        var created = await service.CreateGuideAsync(null, dto);
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.Files.Should().ContainSingle(f => f.RelativePath == "good.txt");
     }
 
@@ -468,7 +468,7 @@ public sealed class GuidesServiceDeepTests
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var details = await service.GetGuideAsync(guide.Id);
+        var details = await service.GetGuideAsync(null, guide.Id);
 
         details.Should().NotBeNull();
         details!.AuthProviders.Should().BeNull();
@@ -482,7 +482,7 @@ public sealed class GuidesServiceDeepTests
         await using var context = NewContext("op-missing");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        (await service.GetOperationAsync(Guid.NewGuid())).Should().BeNull();
+        (await service.GetOperationAsync(null, Guid.NewGuid())).Should().BeNull();
     }
 
     [TestMethod]
@@ -492,7 +492,7 @@ public sealed class GuidesServiceDeepTests
         var operationId = await SeedOperationAsync(context);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var op = await service.GetOperationAsync(operationId);
+        var op = await service.GetOperationAsync(null, operationId);
 
         op.Should().NotBeNull();
         op!.OperationId.Should().Be("listItems");
@@ -505,7 +505,7 @@ public sealed class GuidesServiceDeepTests
         var operationId = await SeedOperationAsync(context);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.UpdateOperationAsync(operationId, new UpdateOperationDto("{ invalid"));
+        var act = async () => await service.UpdateOperationAsync(null, operationId, new UpdateOperationDto("{ invalid"));
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Failed to update operation*");
@@ -517,7 +517,7 @@ public sealed class GuidesServiceDeepTests
         await using var context = NewContext("op-update-missing");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.UpdateOperationAsync(Guid.NewGuid(), new UpdateOperationDto("{}"));
+        var act = async () => await service.UpdateOperationAsync(null, Guid.NewGuid(), new UpdateOperationDto("{}"));
 
         await act.Should().ThrowAsync<KeyNotFoundException>();
     }
@@ -539,8 +539,8 @@ public sealed class GuidesServiceDeepTests
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        (await service.GetGuideAvatarBytesAsync(guide.Id)).Should().Equal((byte)9, (byte)8, (byte)7);
-        (await service.GetGuideAvatarBytesAsync(Guid.NewGuid())).Should().BeNull();
+        (await service.GetGuideAvatarBytesAsync(null, guide.Id)).Should().Equal((byte)9, (byte)8, (byte)7);
+        (await service.GetGuideAvatarBytesAsync(null, Guid.NewGuid())).Should().BeNull();
     }
 
     [TestMethod]
@@ -558,8 +558,8 @@ public sealed class GuidesServiceDeepTests
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        (await service.GetAssistantAvatarBytesAsync(assistant.Id)).Should().Equal((byte)1, (byte)2);
-        (await service.GetAssistantAvatarBytesAsync(Guid.NewGuid())).Should().BeNull();
+        (await service.GetAssistantAvatarBytesAsync(null, assistant.Id)).Should().Equal((byte)1, (byte)2);
+        (await service.GetAssistantAvatarBytesAsync(null, Guid.NewGuid())).Should().BeNull();
     }
 
     [TestMethod]
@@ -568,9 +568,9 @@ public sealed class GuidesServiceDeepTests
         await using var context = NewContext("assistant-dup");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.DuplicateAssistantAsync(Guid.NewGuid());
+        var act = async () => await service.DuplicateAssistantAsync(null, Guid.NewGuid());
 
-        await act.Should().ThrowAsync<NotImplementedException>();
+        await act.Should().ThrowAsync<KeyNotFoundException>();
     }
 
     // NOTE: UpdateAssistantEntityAsync collection replacement (tools, context options,
@@ -590,7 +590,7 @@ public sealed class GuidesServiceDeepTests
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         var dto = MinimalCreateGuideDto("Subagent Guide") with { ToolIds = [toolId] };
-        var result = await service.CreateGuideAsync(dto);
+        var result = await service.CreateGuideAsync(null, dto);
 
         var assignment = await context.AssistantTools
             .SingleAsync(at => at.AssistantId == result.Id && at.ToolId == toolId);
@@ -605,7 +605,7 @@ public sealed class GuidesServiceDeepTests
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         var dto = MinimalCreateGuideDto("Plain Guide") with { ToolIds = [] };
-        var result = await service.CreateGuideAsync(dto);
+        var result = await service.CreateGuideAsync(null, dto);
 
         var assignments = await context.AssistantTools
             .Where(at => at.AssistantId == result.Id)

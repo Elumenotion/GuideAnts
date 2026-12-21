@@ -143,7 +143,7 @@ public sealed class ConversationHistoryBuilderBatchingTests
         var cache = (IDictionary)typeof(AssistantUtility)
             .GetField("AssistantDefinitionCache", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        cache[assistantName] = entry;
+        cache[$"global:{assistantName}"] = entry;
     }
 
     private NotebookFile NewNotebookFile(string relativePath, string hash)

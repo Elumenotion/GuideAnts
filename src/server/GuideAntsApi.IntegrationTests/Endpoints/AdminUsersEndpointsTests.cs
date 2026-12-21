@@ -315,6 +315,11 @@ public sealed class AdminUsersEndpointsTests
             .SetProperty(m => m.LastEditedByUserId, (Guid?)null));
         await db.MessageEditHistories.ExecuteUpdateAsync(set => set.SetProperty(h => h.FirstEditedByUserId, (Guid?)null));
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
+        await db.ProjectUserRoles.ExecuteDeleteAsync();
+        await db.TeamMemberships.ExecuteDeleteAsync();
+        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(pr => pr.TeamId, (Guid?)null));
+        await db.Assistants.ExecuteUpdateAsync(set => set.SetProperty(a => a.OwnerTeamId, (Guid?)null));
+        await db.Teams.ExecuteDeleteAsync();
         await db.UserRoles.ExecuteDeleteAsync();
         await db.Users.ExecuteDeleteAsync();
     }

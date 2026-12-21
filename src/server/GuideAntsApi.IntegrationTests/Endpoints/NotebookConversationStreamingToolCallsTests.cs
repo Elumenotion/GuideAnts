@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GuideAntsApi.Models;
 using GuideAntsApi.Models.Conversations;
 using GuideAntsApi.Services.Conversations;
@@ -16,7 +17,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 
 [TestClass]
 public class NotebookConversationStreamingToolCallsTests
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private static WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
@@ -171,12 +177,13 @@ public class NotebookConversationStreamingToolCallsTests
     }
 
     [TestInitialize]
-    public void TestInit()
+    public async Task TestInit()
     {
         _client = _factory.CreateClient();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             IntegrationTestAuthTokenFactory.CreateAdminToken());
+        await ProjectAccessTestSeeding.EnsureDefaultUserTeamAsync(_factory.Services);
     }
 
     [TestCleanup]
@@ -194,7 +201,7 @@ public class NotebookConversationStreamingToolCallsTests
         // Arrange: create project + notebook via helper endpoint
         var createProjectResp = await _client.PostAsJsonAsync("/api/projects", new { title = "proj", description = "d" });
         createProjectResp.EnsureSuccessStatusCode();
-        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var notebookResp = await _client.PostAsJsonAsync($"/api/projects/{project!.Id}/notebooks", new { title = "nb", guideId = await GetDefaultGuideIdAsync() });
         notebookResp.EnsureSuccessStatusCode();
@@ -251,7 +258,7 @@ public class NotebookConversationStreamingToolCallsTests
         // Arrange: create project + notebook via helper endpoint
         var createProjectResp = await _client.PostAsJsonAsync("/api/projects", new { title = "proj", description = "d" });
         createProjectResp.EnsureSuccessStatusCode();
-        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var notebookResp = await _client.PostAsJsonAsync($"/api/projects/{project!.Id}/notebooks", new { title = "nb", guideId = await GetDefaultGuideIdAsync() });
         notebookResp.EnsureSuccessStatusCode();
@@ -307,7 +314,7 @@ public class NotebookConversationStreamingToolCallsTests
         // Arrange: create project + notebook via helper endpoint
         var createProjectResp = await _client.PostAsJsonAsync("/api/projects", new { title = "proj", description = "d" });
         createProjectResp.EnsureSuccessStatusCode();
-        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var notebookResp = await _client.PostAsJsonAsync($"/api/projects/{project!.Id}/notebooks", new { title = "nb", guideId = await GetDefaultGuideIdAsync() });
         notebookResp.EnsureSuccessStatusCode();

@@ -24,7 +24,7 @@ import { ServicesTab, type ServiceKey } from './settings/components/ServicesTab'
 import { SettingsTabNavigation } from './settings/components/SettingsTabNavigation';
 import { TelemetryTab } from './settings/components/TelemetryTab';
 import { AddModelWizard } from './settings/components/catalog/AddModelWizard';
-import { UsersTab } from './settings/components/UsersTab';
+import { TeamsTab } from './settings/components/TeamsTab';
 import {
   ActiveModelOperationState,
   ModelsRuntimeDeepLink,
@@ -506,8 +506,8 @@ export default function Settings() {
       return <PersonalizationTab />;
     }
 
-    if (activeTab === 'users') {
-      return <UsersTab />;
+    if (activeTab === 'teams') {
+      return <TeamsTab />;
     }
 
     if (activeTab === 'telemetry') {

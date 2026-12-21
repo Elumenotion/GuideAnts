@@ -27,4 +27,5 @@ public sealed record SandboxWireExecutionGrant(
     TimeSpan Lifetime,
     decimal? DailyLimitUsd = null,
     decimal? MonthlyLimitUsd = null,
-    string TargetMode = SandboxWireTargetMode.Assistant);
+    string TargetMode = SandboxWireTargetMode.Assistant,
+    Guid TeamId = default);

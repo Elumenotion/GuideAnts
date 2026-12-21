@@ -225,10 +225,19 @@ public sealed class NotebookHeaderToolbarService : INotebookHeaderToolbarService
                 selectedAssistant = state.CurrentAssistantName;
                 if (!string.IsNullOrEmpty(selectedAssistant))
                 {
+                    var toolbarTeamId = await _db.Notebooks
+                        .AsNoTracking()
+                        .Where(n => n.Id == notebookId)
+                        .Select(n => n.Project.TeamId)
+                        .FirstOrDefaultAsync(cancellationToken)
+                        .ConfigureAwait(false);
                     var assistantRow = await _db.Assistants
                         .AsNoTracking()
-                        .Where(a => a.Name == selectedAssistant)
-                        .OrderBy(a => a.IsGlobal)
+                        .Where(a => a.Name == selectedAssistant
+                            && (toolbarTeamId.HasValue && toolbarTeamId.Value != Guid.Empty
+                                ? a.OwnerTeamId == toolbarTeamId.Value || a.OwnerTeamId == null
+                                : a.OwnerTeamId == null))
+                        .OrderBy(a => toolbarTeamId.HasValue && toolbarTeamId.Value != Guid.Empty && a.OwnerTeamId == null)
                         .Select(a => new { AssistantId = (Guid?)a.Id, a.ModelId })
                         .FirstOrDefaultAsync(cancellationToken)
                         .ConfigureAwait(false);

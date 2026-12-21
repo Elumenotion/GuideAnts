@@ -23,31 +23,55 @@ public sealed class AssistantResolutionTests
     [TestCleanup]
     public void TestCleanup() => _dbContext.Dispose();
 
-    private Guid SeedAssistant(string name, bool isActive, bool isGlobal)
+    private Guid SeedAssistant(string name, bool isActive, Guid? ownerTeamId = null)
     {
-        var assistant = new Assistant { Id = Guid.NewGuid(), Name = name, IsActive = isActive, IsGlobal = isGlobal };
+        var assistant = new Assistant { Id = Guid.NewGuid(), Name = name, IsActive = isActive, OwnerTeamId = ownerTeamId };
         _dbContext.Assistants.Add(assistant);
         _dbContext.SaveChanges();
         return assistant.Id;
     }
 
     [TestMethod]
-    public async Task Resolve_PrefersActiveNonGlobalOverGlobal_AndIgnoresInactive()
+    public async Task Resolve_NoTeamContext_ResolvesGlobalOnly_AndIgnoresInactive()
     {
-        SeedAssistant("Claude", isActive: false, isGlobal: false);
-        var globalId = SeedAssistant("Claude", isActive: true, isGlobal: true);
-        var localId = SeedAssistant("Claude", isActive: true, isGlobal: false);
+        SeedAssistant("Claude", isActive: false);
+        var globalId = SeedAssistant("Claude", isActive: true);
+        SeedAssistant("Claude", isActive: true, ownerTeamId: Guid.NewGuid());
 
-        var resolved = await AssistantResolution.ResolveActiveAssistantIdAsync(_dbContext, "Claude", CancellationToken.None);
+        var resolved = await AssistantResolution.ResolveActiveAssistantIdAsync(_dbContext, "Claude", null, CancellationToken.None);
 
-        resolved.Should().Be(localId);
+        resolved.Should().Be(globalId);
+    }
+
+    [TestMethod]
+    public async Task Resolve_TeamContext_PrefersTeamRow_ThenGlobal()
+    {
+        var teamId = Guid.NewGuid();
+        var globalId = SeedAssistant("Claude", isActive: true);
+        var teamId2 = Guid.NewGuid();
+        SeedAssistant("Claude", isActive: true, ownerTeamId: teamId2);
+        var teamIdRow = SeedAssistant("Claude", isActive: true, ownerTeamId: teamId);
+
+        var resolved = await AssistantResolution.ResolveActiveAssistantIdAsync(_dbContext, "Claude", teamId, CancellationToken.None);
+
+        resolved.Should().Be(teamIdRow);
         resolved.Should().NotBe(globalId);
+    }
+
+    [TestMethod]
+    public async Task Resolve_TeamContext_FallsBackToGlobal_WhenNoTeamRow()
+    {
+        var globalId = SeedAssistant("Claude", isActive: true);
+
+        var resolved = await AssistantResolution.ResolveActiveAssistantIdAsync(_dbContext, "Claude", Guid.NewGuid(), CancellationToken.None);
+
+        resolved.Should().Be(globalId);
     }
 
     [TestMethod]
     public async Task Resolve_UnknownName_ReturnsNull()
     {
-        var resolved = await AssistantResolution.ResolveActiveAssistantIdAsync(_dbContext, "Nope", CancellationToken.None);
+        var resolved = await AssistantResolution.ResolveActiveAssistantIdAsync(_dbContext, "Nope", null, CancellationToken.None);
         resolved.Should().BeNull();
     }
 }

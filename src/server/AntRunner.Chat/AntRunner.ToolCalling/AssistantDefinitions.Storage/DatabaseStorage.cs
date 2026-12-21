@@ -36,19 +36,78 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
         }
 
         /// <summary>
+        /// Scope predicate for name resolution: a team row first (when a team is
+        /// known), then the global row. A row owned by a different team never
+        /// matches. When no team is known only global rows resolve. IsGlobal is
+        /// not consulted (D9).
+        /// </summary>
+        private static System.Linq.Expressions.Expression<Func<Assistant, bool>> ScopeFilter(string assistantName, Guid? teamId)
+        {
+            if (teamId.HasValue && teamId.Value != Guid.Empty)
+            {
+                return a => a.Name == assistantName && a.IsActive
+                    && (a.OwnerTeamId == teamId.Value || a.OwnerTeamId == null);
+            }
+            return a => a.Name == assistantName && a.IsActive && a.OwnerTeamId == null;
+        }
+
+        private static System.Linq.Expressions.Expression<Func<Assistant, bool>> ScopeFilter(string assistantName, Guid? teamId, bool requireActive)
+        {
+            if (teamId.HasValue && teamId.Value != Guid.Empty)
+            {
+                return requireActive
+                    ? a => a.Name == assistantName && a.IsActive && (a.OwnerTeamId == teamId.Value || a.OwnerTeamId == null)
+                    : a => a.Name == assistantName && (a.OwnerTeamId == teamId.Value || a.OwnerTeamId == null);
+            }
+            return requireActive
+                ? a => a.Name == assistantName && a.IsActive && a.OwnerTeamId == null
+                : a => a.Name == assistantName && a.OwnerTeamId == null;
+        }
+
+        private static IOrderedQueryable<Assistant> OrderTeamFirst(IQueryable<Assistant> query, Guid? teamId)
+        {
+            if (teamId.HasValue && teamId.Value != Guid.Empty)
+            {
+                // Team rows (OwnerTeamId == teamId) sort before global rows (null).
+                return query.OrderBy(a => a.OwnerTeamId == null);
+            }
+            return query.OrderBy(a => false);
+        }
+
+        /// <summary>
+        /// Resolves the team that owns a project, or null when the project has
+        /// no team (or does not exist).
+        /// </summary>
+        public static async Task<Guid?> GetTeamIdFromProjectIdAsync(Guid projectId, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                using var context = CreateContext();
+                return await context.Projects
+                    .AsNoTracking()
+                    .Where(p => p.Id == projectId)
+                    .Select(p => (Guid?)p.TeamId)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Gets avatar bytes and content type for an assistant.
         /// Returns null if not found in database.
         /// </summary>
-        public static async Task<(byte[] Bytes, string ContentType)?> GetAssistantAvatarAsync(string assistantName, CancellationToken cancellationToken = default)
+        public static async Task<(byte[] Bytes, string ContentType)?> GetAssistantAvatarAsync(string assistantName, Guid? teamId = null, CancellationToken cancellationToken = default)
         {
             try
             {
                 using var context = CreateContext();
 
-                var avatar = await context.Assistants
+                var avatar = await OrderTeamFirst(context.Assistants
                     .AsNoTracking()
-                    .Where(a => a.Name == assistantName && a.IsActive)
-                    .OrderBy(a => a.IsGlobal)
+                    .Where(ScopeFilter(assistantName, teamId)), teamId)
                     .Select(a => new { a.AvatarImageBytes, a.AvatarContentType })
                     .FirstOrDefaultAsync(cancellationToken);
 
@@ -69,7 +128,7 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
         /// Gets conversation starters for an assistant.
         /// Returns null if not found in database.
         /// </summary>
-        public static async Task<List<string>?> GetAssistantConversationStartersAsync(string assistantName, CancellationToken cancellationToken = default)
+        public static async Task<List<string>?> GetAssistantConversationStartersAsync(string assistantName, Guid? teamId = null, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -77,10 +136,9 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
                 
                 Guid? assistantId = null;
 
-                assistantId = await context.Assistants
+                assistantId = await OrderTeamFirst(context.Assistants
                     .AsNoTracking()
-                    .Where(a => a.Name == assistantName && a.IsActive)
-                    .OrderBy(a => a.IsGlobal)
+                    .Where(ScopeFilter(assistantName, teamId)), teamId)
                     .Select(a => a.Id)
                     .FirstOrDefaultAsync(cancellationToken);
 
@@ -104,16 +162,15 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
         /// <summary>
         /// Gets assistant metadata from database (name, updated timestamp) for cache validation.
         /// </summary>
-        public static async Task<(DateTime? Updated, Guid? Id)?> GetAssistantMetadata(string assistantName)
+        public static async Task<(DateTime? Updated, Guid? Id)?> GetAssistantMetadata(string assistantName, Guid? teamId = null)
         {
             try
             {
                 using var context = CreateContext();
 
-                var assistant = await context.Assistants
+                var assistant = await OrderTeamFirst(context.Assistants
                     .AsNoTracking()
-                    .Where(a => a.Name == assistantName && a.IsActive)
-                    .OrderBy(a => a.IsGlobal)
+                    .Where(ScopeFilter(assistantName, teamId)), teamId)
                     .Select(a => new { a.Updated, a.Id })
                     .FirstOrDefaultAsync();
 
@@ -134,7 +191,7 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
         /// Gets the full assistant definition from database and materializes it as AssistantDefinition.
         /// Returns metadata containing the manifest JSON, instructions, and updated timestamp.
         /// </summary>
-        public static async Task<AssistantStorageMetadata?> GetAssistant(string assistantName)
+        public static async Task<AssistantStorageMetadata?> GetAssistant(string assistantName, Guid? teamId = null)
         {
             ApplicationDbContext context;
             try
@@ -151,7 +208,7 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
             {
                 await using (context)
                 {
-                    var assistant = await context.Assistants
+                    var assistantQuery = context.Assistants
                         .AsNoTracking()
                         .AsSplitQuery()
                         .Include(a => a.Model)
@@ -163,8 +220,8 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
                         .Include(a => a.ContextOptions)
                         .Include(a => a.ConversationStarters)
                         .Include(a => a.CrewMembers).ThenInclude(m => m.Assistant)
-                        .Where(a => a.Name == assistantName && a.IsActive)
-                        .OrderBy(a => a.IsGlobal)
+                        .Where(ScopeFilter(assistantName, teamId));
+                    var assistant = await OrderTeamFirst(assistantQuery, teamId)
                         .FirstOrDefaultAsync();
 
                     if (assistant == null) return null;

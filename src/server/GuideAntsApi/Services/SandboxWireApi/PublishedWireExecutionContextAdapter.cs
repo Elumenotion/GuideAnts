@@ -15,6 +15,8 @@ public sealed class PublishedWireExecutionContextAdapter : IWireExecutionContext
 
     public Guid ProjectId => Context.ProjectId;
 
+    public Guid TeamId => Context.TeamId;
+
     public Guid NotebookId => Context.NotebookId;
 
     public Guid OwnerAssistantId => Context.GuideId;

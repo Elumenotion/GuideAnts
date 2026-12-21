@@ -36,6 +36,7 @@ type EditorSection =
   | 'advanced';
 
 interface StructuredOperationEditorProps {
+  teamId?: string;
   operation: OpenApiOperation;
   openApiSpec: string;
   sourceKind: ToolSourceKind;
@@ -71,6 +72,7 @@ function actionTypeForKind(kind: ToolSourceKind): string {
 }
 
 export function StructuredOperationEditor({
+  teamId,
   operation,
   openApiSpec,
   sourceKind,
@@ -177,10 +179,15 @@ export function StructuredOperationEditor({
     setDismissedError(false);
 
     try {
-      const data = await api.guides.operations.preview({
-        schemaFragmentJson: fragment,
-        openApiSpecJson: openApiSpec,
-      });
+      const data = teamId
+        ? await api.teamGuides.operations.preview(teamId, {
+            schemaFragmentJson: fragment,
+            openApiSpecJson: openApiSpec,
+          })
+        : await api.guides.operations.preview({
+            schemaFragmentJson: fragment,
+            openApiSpecJson: openApiSpec,
+          });
       setPreviewResult(data);
       setToolDefinitionPreview(data.toolDefinition);
       setActiveSection('preview');

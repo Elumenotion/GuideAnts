@@ -257,12 +257,14 @@ public sealed class ToolOAuthService : IToolOAuthService
         Guid projectId,
         Guid? assistantId,
         string assistantName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default)
     {
         var providerConfigs = await GetAssistantOAuthProviderConfigsAsync(
             projectId,
             assistantId,
             assistantName,
+            teamId,
             cancellationToken);
 
         if (providerConfigs.Count == 0)
@@ -380,6 +382,7 @@ public sealed class ToolOAuthService : IToolOAuthService
         Guid projectId,
         Guid? assistantId,
         string assistantName,
+        Guid? teamId,
         CancellationToken cancellationToken)
     {
         var resolvedAssistantId = assistantId;
@@ -387,8 +390,11 @@ public sealed class ToolOAuthService : IToolOAuthService
         {
             resolvedAssistantId = await _db.Assistants
                 .AsNoTracking()
-                .Where(item => item.Name == assistantName && item.IsActive)
-                .OrderBy(item => item.IsGlobal)
+                .Where(item => item.Name == assistantName && item.IsActive
+                    && (teamId.HasValue && teamId.Value != Guid.Empty
+                        ? item.OwnerTeamId == teamId.Value || item.OwnerTeamId == null
+                        : item.OwnerTeamId == null))
+                .OrderBy(item => teamId.HasValue && teamId.Value != Guid.Empty && item.OwnerTeamId == null)
                 .Select(item => (Guid?)item.Id)
                 .FirstOrDefaultAsync(cancellationToken);
         }

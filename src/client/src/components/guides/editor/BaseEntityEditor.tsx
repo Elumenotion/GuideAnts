@@ -174,9 +174,59 @@ interface BaseEntityEditorProps {
    * and usage covers all projects.
    */
   projectId?: string;
+  /**
+   * Team scope (P5/P6). When set, all guide/assistant/operations/markdown
+   * calls go through api.teamGuides under /api/teams/{teamId}/..., the DTO
+   * projectId field is omitted, and navigation uses the /teams/{teamId}/guides
+   * routes. Team guides have no project-default environment inheritance, so
+   * the environment tab edits the entity's own variables. Mutually exclusive
+   * with projectId.
+   */
+  teamId?: string;
 }
 
-export default function BaseEntityEditor({ entityType, entityId, projectId }: BaseEntityEditorProps) {
+type GuideScope = { teamId?: string; projectId?: string };
+
+function getGuideInScope(scope: GuideScope, entityId: string) {
+  return scope.teamId
+    ? api.teamGuides.guides.get(scope.teamId, entityId)
+    : api.guides.guides.get(entityId, scope.projectId);
+}
+
+function getAssistantInScope(scope: GuideScope, entityId: string) {
+  return scope.teamId
+    ? api.teamGuides.assistants.get(scope.teamId, entityId)
+    : api.guides.assistants.get(entityId, scope.projectId);
+}
+
+function createGuideInScope(scope: GuideScope, dto: CreateGuideDto) {
+  return scope.teamId ? api.teamGuides.guides.create(scope.teamId, dto) : api.guides.guides.create(dto);
+}
+
+function createAssistantInScope(scope: GuideScope, dto: CreateAssistantDto) {
+  return scope.teamId ? api.teamGuides.assistants.create(scope.teamId, dto) : api.guides.assistants.create(dto);
+}
+
+function updateGuideInScope(scope: GuideScope, entityId: string, dto: UpdateGuideDto) {
+  return scope.teamId ? api.teamGuides.guides.update(scope.teamId, entityId, dto) : api.guides.guides.update(entityId, dto);
+}
+
+function updateAssistantInScope(scope: GuideScope, entityId: string, dto: UpdateAssistantDto) {
+  return scope.teamId ? api.teamGuides.assistants.update(scope.teamId, entityId, dto) : api.guides.assistants.update(entityId, dto);
+}
+
+function exportGuideInScope(scope: GuideScope, entityId: string) {
+  return scope.teamId ? api.teamGuides.guides.export(scope.teamId, entityId) : api.guides.guides.export(entityId);
+}
+
+function guideBasePath(scope: GuideScope) {
+  if (scope.teamId) return `/teams/${scope.teamId}/guides`;
+  if (scope.projectId) return `/projects/${scope.projectId}/guides`;
+  return '/guides';
+}
+
+export default function BaseEntityEditor({ entityType, entityId, projectId, teamId }: BaseEntityEditorProps) {
+  const scope: GuideScope = { teamId, projectId };
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -543,8 +593,8 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     const intervalId = setInterval(async () => {
       try {
         const data = isGuide
-          ? await api.guides.guides.get(entityId, projectId)
-          : await api.guides.assistants.get(entityId, projectId);
+          ? await getGuideInScope(scope, entityId)
+          : await getAssistantInScope(scope, entityId);
 
         // Check if any files are being processed
         const hasProcessingFiles = (data.files || []).some(
@@ -667,7 +717,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
   const loadEntity = async (id: string) => {
     try {
       if (isGuide) {
-        const data: GuideDetailsDto = await api.guides.guides.get(id, projectId);
+        const data: GuideDetailsDto = await getGuideInScope(scope, id);
         
         setFormData({
           name: data.guide.name,
@@ -686,12 +736,14 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           // Global mode: the form edits the guide default environment (inherited by
           // every project). Project mode: the form edits the project override and the
           // default is shown read-only via inheritedVariables.
-          environmentVariables: projectId
+          environmentVariables: teamId
             ? data.environmentVariables || []
+            : projectId
+              ? data.environmentVariables || []
+              : data.defaultEnvironmentVariables || [],
+          inheritedVariables: teamId || !projectId
+            ? []
             : data.defaultEnvironmentVariables || [],
-          inheritedVariables: projectId
-            ? data.defaultEnvironmentVariables || []
-            : [],
           existingFiles: data.files || [],
           newFiles: [],
           skills: reindexSkillDisplayOrders(data.skills || []),
@@ -723,7 +775,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           loadAvatar(data.guide.avatarUrl);
         }
       } else {
-        const data: AssistantDetailsDto = await api.guides.assistants.get(id, projectId);
+        const data: AssistantDetailsDto = await getAssistantInScope(scope, id);
         
         setFormData({
           name: data.assistant.name,
@@ -740,12 +792,14 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           customTools: data.customTools,
           contextOptions: data.contextOptions,
           authProviders: [],
-          environmentVariables: projectId
+          environmentVariables: teamId
             ? data.environmentVariables || []
+            : projectId
+              ? data.environmentVariables || []
+              : data.defaultEnvironmentVariables || [],
+          inheritedVariables: teamId || !projectId
+            ? []
             : data.defaultEnvironmentVariables || [],
-          inheritedVariables: projectId
-            ? data.defaultEnvironmentVariables || []
-            : [],
           existingFiles: data.files || [],
           newFiles: [],
           skills: reindexSkillDisplayOrders(data.skills || []),
@@ -766,7 +820,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
       }
     } catch (error: any) {
       showToast({ type: 'error', title: `Failed to load ${entityType}`, message: error.message });
-      navigate(projectId ? `/projects/${projectId}/guides` : '/guides');
+      navigate(guideBasePath(scope));
     } finally {
       setLoading(false);
     }
@@ -894,7 +948,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
         // Update existing entity
         if (isGuide) {
           const updateDto: UpdateGuideDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -930,12 +984,12 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             ),
           };
 
-          await api.guides.guides.update(entityId, updateDto);
+          await updateGuideInScope(scope, entityId, updateDto);
           showToast({ type: 'success', title: 'Guide updated successfully' });
           updateForm({ skills: normalizedSkills, pendingSkillUploads: [] });
         } else {
           const updateDto: UpdateAssistantDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -961,7 +1015,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             maxToolCallsPerTurn: formData.maxToolCallsPerTurn ?? null,
           };
 
-          await api.guides.assistants.update(entityId, updateDto);
+          await updateAssistantInScope(scope, entityId, updateDto);
           showToast({ type: 'success', title: 'Assistant updated successfully' });
         }
         
@@ -971,7 +1025,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
         // Create new entity
         if (isGuide) {
           const createDto: CreateGuideDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -1006,13 +1060,13 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             ),
           };
 
-          const newGuide = await api.guides.guides.create(createDto);
+          const newGuide = await createGuideInScope(scope, createDto);
           showToast({ type: 'success', title: 'Guide created successfully' });
-          navigate(projectId ? `/projects/${projectId}/guides/guide/${newGuide.id}` : `/guides/guide/${newGuide.id}`);
+          navigate(`${guideBasePath(scope)}/guide/${newGuide.id}`);
           return;
         } else {
           const createDto: CreateAssistantDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -1036,9 +1090,9 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             maxToolCallsPerTurn: formData.maxToolCallsPerTurn ?? null,
           };
 
-          const newAssistant = await api.guides.assistants.create(createDto);
+          const newAssistant = await createAssistantInScope(scope, createDto);
           showToast({ type: 'success', title: 'Assistant created successfully' });
-          navigate(projectId ? `/projects/${projectId}/guides/assistant/${newAssistant.id}` : `/guides/assistant/${newAssistant.id}`);
+          navigate(`${guideBasePath(scope)}/assistant/${newAssistant.id}`);
           return;
         }
       }
@@ -1057,7 +1111,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     } else {
       // Navigate to the appropriate tab based on entity type
       const tab = isGuide ? 'guides' : 'assistants';
-      navigate(projectId ? `/projects/${projectId}/guides?tab=${tab}` : `/guides?tab=${tab}`);
+      navigate(`${guideBasePath(scope)}?tab=${tab}`);
     }
   };
 
@@ -1066,14 +1120,14 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     setIsDirty(false);
     // Navigate to the appropriate tab based on entity type
     const tab = isGuide ? 'guides' : 'assistants';
-    navigate(projectId ? `/projects/${projectId}/guides?tab=${tab}` : `/guides?tab=${tab}`);
+    navigate(`${guideBasePath(scope)}?tab=${tab}`);
   };
 
   const handleExport = async () => {
     if (!isGuide || !entityId) return;
 
     try {
-      const blob = await api.guides.guides.export(entityId);
+      const blob = await exportGuideInScope(scope, entityId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1168,7 +1222,9 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     if (!entityId) return;
     
     try {
-      const url = `${API_BASE_URL}/assistants/${entityId}/files/${fileId}/download`;
+      const url = teamId
+        ? `${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/assistants/${entityId}/files/${fileId}/download`
+        : `${API_BASE_URL}/assistants/${entityId}/files/${fileId}/download`;
       const response = await fetch(url);
 
       if (!response.ok) {
@@ -1190,7 +1246,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
       console.error('Failed to download file:', error);
       showToast({ type: 'error', title: 'Failed to download file' });
     }
-  }, [entityId, showToast]);
+  }, [entityId, teamId, showToast]);
 
   useEffect(() => {
     if (!formData.modelId || catalogModels.length === 0) {
@@ -1297,6 +1353,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
 
           {activeTab === 'tools' && (
             <ToolsTab
+              teamId={teamId}
               selectedToolIds={formData.selectedToolIds}
               customTools={formData.customTools}
               contextOptions={formData.contextOptions}
@@ -1367,8 +1424,8 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
               entityLabel={isGuide ? 'guide' : 'assistant'}
               variables={formData.environmentVariables}
               onChange={(environmentVariables) => updateForm({ environmentVariables })}
-              mode={projectId ? 'project' : 'default'}
-              inheritedVariables={projectId ? formData.inheritedVariables : []}
+              mode={teamId || !projectId ? 'default' : 'project'}
+              inheritedVariables={teamId || !projectId ? [] : formData.inheritedVariables}
             />
           )}
 
@@ -1383,6 +1440,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
 
           {activeTab === 'crew' && isGuide && (
             <CrewTab
+              teamId={teamId}
               projectId={projectId}
               selectedAssistantIds={formData.crewMemberIds}
               crewMemberLimitById={formData.crewMemberLimitById}
@@ -1418,6 +1476,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             setPreviewFileId(null);
           }}
           fileId={previewFileId}
+          teamId={teamId}
           assistantId={!isGuide ? entityId : undefined}
           guideId={isGuide ? entityId : undefined}
         />

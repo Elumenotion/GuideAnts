@@ -58,7 +58,7 @@ public sealed class GuideExportImportServiceToolLimitsTests
 
         await using var exportContext = new ApplicationDbContext(options);
         var exportService = GuidesServiceTestHelper.CreateExportImportService(exportContext, options);
-        var zipBytes = await exportService.ExportGuideAsync(guideId);
+        var zipBytes = await exportService.ExportGuideAsync(null, guideId);
 
         await using var zipStream = new MemoryStream(zipBytes);
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
@@ -77,7 +77,7 @@ public sealed class GuideExportImportServiceToolLimitsTests
         await using var importContext = new ApplicationDbContext(importOptions);
         var importService = GuidesServiceTestHelper.CreateExportImportService(importContext, importOptions);
         zipStream.Position = 0;
-        var importResult = await importService.ImportGuideAsync(zipStream);
+        var importResult = await importService.ImportGuideAsync(null, zipStream);
         importResult.Success.Should().BeTrue();
 
         var importedGuide = await importContext.Assistants
@@ -139,7 +139,7 @@ public sealed class GuideExportImportServiceToolLimitsTests
 
         await using var exportContext = new ApplicationDbContext(options);
         var exportService = GuidesServiceTestHelper.CreateExportImportService(exportContext, options);
-        var zipBytes = await exportService.ExportGuideAsync(guideId);
+        var zipBytes = await exportService.ExportGuideAsync(null, guideId);
 
         await using var zipStream = new MemoryStream(zipBytes);
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
@@ -152,7 +152,7 @@ public sealed class GuideExportImportServiceToolLimitsTests
         await using var importContext = new ApplicationDbContext(importOptions);
         var importService = GuidesServiceTestHelper.CreateExportImportService(importContext, importOptions);
         zipStream.Position = 0;
-        var importResult = await importService.ImportGuideAsync(zipStream);
+        var importResult = await importService.ImportGuideAsync(null, zipStream);
         importResult.Success.Should().BeTrue();
 
         var importedGuide = await importContext.Assistants
@@ -185,7 +185,7 @@ public sealed class GuideExportImportServiceToolLimitsTests
         }
 
         zipStream.Position = 0;
-        var result = await service.ImportAssistantAsync(zipStream);
+        var result = await service.ImportAssistantAsync(null, zipStream);
         result.Success.Should().BeTrue();
 
         var assistant = await context.Assistants.SingleAsync(a => a.Id == result.GuideId);

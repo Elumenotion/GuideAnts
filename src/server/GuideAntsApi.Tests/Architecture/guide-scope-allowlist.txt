@@ -1,0 +1,5 @@
+# Guide-scope allowlist (§5.7.6). One entry per line: relative path from
+# src/server, then the reason. A call site listed here is deliberately
+# global-only. Adding an unscoped guide-resolution call site breaks the
+# build until it is scoped or allowlisted with a reason.
+GuideAntsApi/Services/Conversations/ConversationManager.cs - B5 ruled dead code: LoadConversationAsync is [Obsolete] global-only legacy, kept only for RestoreConversationStateAsync; no production caller threads a team. Remove with the method.

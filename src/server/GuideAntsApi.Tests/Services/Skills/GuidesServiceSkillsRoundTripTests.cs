@@ -186,7 +186,7 @@ metadata:
 
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
-        await service.UpdateGuideAsync(
+        await service.UpdateGuideAsync(null, 
             guideId,
             new UpdateGuideDto(
                 Name: "SOX Guide",
@@ -271,7 +271,7 @@ description: SearXNG meta-search.
             ],
             ConversationStarters: null);
 
-        var created = await service.CreateAssistantAsync(dto);
+        var created = await service.CreateAssistantAsync(null, dto);
 
         var persistedFiles = await context.AssistantFiles
             .Where(f => f.AssistantId == created.Id && f.FolderKind == "Skill")

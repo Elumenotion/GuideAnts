@@ -194,8 +194,8 @@ public sealed class GuideAntsSystemSeederTests
 
         var importService = new Mock<IGuideExportImportService>();
         importService
-            .Setup(x => x.ImportGuideAsync(It.IsAny<Stream>()))
-            .Returns((Stream stream) => ResolveImportResultAsync(db, stream));
+            .Setup(x => x.ImportGuideAsync(It.IsAny<Guid?>(), It.IsAny<Stream>()))
+            .Returns((Guid? teamId, Stream stream) => ResolveImportResultAsync(db, stream));
 
         return new GuideAntsSystemSeeder(
             environment.Object,

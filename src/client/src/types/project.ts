@@ -118,6 +118,28 @@ export interface ProjectDetailsDto {
     homePageContentFileId?: string;
     semiStructuredDatas: ProjectArtifact[];
     canCreateContent: boolean;
+    teamId?: string | null;
+    teamName?: string | null;
+    userRole?: import('./team').ProjectRole | null;
+    userRoles?: Record<string, import('./team').ProjectRole> | null;
+}
+
+export interface ProjectMemberDto {
+    userId: string;
+    name: string;
+    email: string;
+    globalRole: import('./user').AppRole;
+    isActive: boolean;
+    projectRole: import('./team').ProjectRole;
+    assignedByUserId?: string | null;
+}
+
+export interface ProjectMemberDetailDto {
+    projectId: string;
+    title: string;
+    teamId?: string | null;
+    teamName?: string | null;
+    members: ProjectMemberDto[];
 }
 
 export type SectionType = 'notebooks' | 'contentFiles' | 'links' | 'artifacts' | 'guideAuthorization' | 'jobSchedule';

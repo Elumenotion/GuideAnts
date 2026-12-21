@@ -51,6 +51,16 @@ public class ProjectContentFileWithFoldersEndpointsTests : BaseEndpointTest
         context.Projects.Add(_project);
         await context.SaveChangesAsync();
         _projectId = _project.Id;
+
+        // P2: the seeded project needs a membership row for the default
+        // integration user before project-scoped endpoints accept it.
+        context.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = _projectId,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+        await context.SaveChangesAsync();
     }
 
     #region File Upload with Folder Tests

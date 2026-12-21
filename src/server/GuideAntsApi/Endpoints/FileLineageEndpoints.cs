@@ -4,6 +4,8 @@ using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Models;
 using GuideAntsApi.Services;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -17,10 +19,14 @@ public static class FileLineageEndpoints
 
         group.MapGet("/{eventId:guid}", async Task<Results<Ok<FileLineageEventDto>, NotFound, UnauthorizedHttpResult>> (
             Guid eventId,
-            ApplicationDbContext db) =>
+            ApplicationDbContext db,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
             var ev = await db.FileLineageEvents.FindAsync(eventId);
             if (ev == null) return TypedResults.NotFound();
+
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, ev.ProjectId);
 
 
 var dto = await ToDto(db, ev);
@@ -30,10 +36,14 @@ var dto = await ToDto(db, ev);
         group.MapGet("/{eventId:guid}/download", async Task<IResult> (
             Guid eventId,
             ApplicationDbContext db,
-            IStoragePathResolver pathResolver) =>
+            IStoragePathResolver pathResolver,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
             var ev = await db.FileLineageEvents.FindAsync(eventId);
             if (ev == null) return Results.NotFound();
+
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, ev.ProjectId);
 
 
 var resolved = await ResolveFileLocationAsync(db, ev, pathResolver);

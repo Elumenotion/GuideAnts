@@ -1,5 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Services.LlamaCpp;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
+using GuideAntsApi.DataModel;
+using Microsoft.EntityFrameworkCore;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -13,11 +18,14 @@ public static class NotebookLlamaRuntimeEndpoints
 
         group.MapGet("/", async (
             [FromServices] INotebookModelRuntimeService runtimeService,
+            [FromServices] ApplicationDbContext db,
             Guid notebookId,
             [FromQuery] Guid? assistantId,
             [FromQuery] string? modelId,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureNotebookReaderAsync(teamAccessService, currentUserService, db, notebookId, cancellationToken);
             var status = await runtimeService.GetRuntimeStatusAsync(notebookId, assistantId, cancellationToken, modelId);
             return Results.Ok(status);
         })
@@ -25,10 +33,13 @@ public static class NotebookLlamaRuntimeEndpoints
 
         group.MapPost("/load", async (
             [FromServices] INotebookModelRuntimeService runtimeService,
+            [FromServices] ApplicationDbContext db,
             Guid notebookId,
             [FromBody] LoadRuntimeRequest request,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureNotebookContributorAsync(teamAccessService, currentUserService, db, notebookId, cancellationToken);
             try
             {
                 var op = await runtimeService.StartLoadOperationAsync(
@@ -49,10 +60,13 @@ public static class NotebookLlamaRuntimeEndpoints
 
         group.MapPost("/unload", async (
             [FromServices] INotebookModelRuntimeService runtimeService,
+            [FromServices] ApplicationDbContext db,
             Guid notebookId,
             [FromBody] UnloadRuntimeRequest? request,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureNotebookContributorAsync(teamAccessService, currentUserService, db, notebookId, cancellationToken);
             try
             {
                 var op = await runtimeService.StartUnloadForNotebookContextAsync(
@@ -75,10 +89,13 @@ public static class NotebookLlamaRuntimeEndpoints
 
         group.MapGet("/operations/{operationId}", async (
             [FromServices] INotebookModelRuntimeService runtimeService,
+            [FromServices] ApplicationDbContext db,
             Guid notebookId,
             string operationId,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureNotebookReaderAsync(teamAccessService, currentUserService, db, notebookId, cancellationToken);
             var op = await runtimeService.GetOperationStatusAsync(notebookId, operationId, cancellationToken);
             if (op == null)
             {
@@ -95,9 +112,12 @@ public static class NotebookLlamaRuntimeEndpoints
         group.MapPost("/restart", async (
             [FromServices] ILlamaRuntimeAdminClient adminClient,
             [FromServices] ILogger<LlamaRuntimeRestartLogger> logger,
+            [FromServices] ApplicationDbContext db,
             Guid notebookId,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureNotebookContributorAsync(teamAccessService, currentUserService, db, notebookId, cancellationToken);
             try
             {
                 var result = await adminClient.RestartLlamaServerAsync(cancellationToken);

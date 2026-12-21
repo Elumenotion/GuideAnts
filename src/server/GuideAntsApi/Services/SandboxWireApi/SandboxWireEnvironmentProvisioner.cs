@@ -137,6 +137,11 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
         var dailyLimitUsd = request.JobDailyLimitUsd ?? config.DailyLimitUsd;
         var monthlyLimitUsd = request.JobMonthlyLimitUsd ?? config.MonthlyLimitUsd;
 
+        var grantTeamId = await _db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == request.ProjectId)
+            .Select(p => p.TeamId)
+            .FirstOrDefaultAsync(ct);
         var grant = new SandboxWireExecutionGrant(
             ExecutionId: request.ExecutionId,
             ProjectId: request.ProjectId,
@@ -150,7 +155,8 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
             Lifetime: lifetime,
             DailyLimitUsd: dailyLimitUsd,
             MonthlyLimitUsd: monthlyLimitUsd,
-            TargetMode: SandboxWireTargetMode.Assistant);
+            TargetMode: SandboxWireTargetMode.Assistant,
+            TeamId: grantTeamId ?? Guid.Empty);
 
         var issued = _jwtService.Mint(grant);
         _logger.LogDebug(
@@ -190,6 +196,11 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
         }
 
         var allowedEndpoints = ResolveAllowedEndpoints(config);
+        var grantTeamId = await _db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == request.ProjectId)
+            .Select(p => p.TeamId)
+            .FirstOrDefaultAsync(ct);
         var grant = new SandboxWireExecutionGrant(
             ExecutionId: request.ExecutionId,
             ProjectId: request.ProjectId,
@@ -201,7 +212,8 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
             AttributionConversationId: request.AttributionConversationId,
             AncestorAssistantIds: [],
             Lifetime: ResolveLifetime(request),
-            TargetMode: SandboxWireTargetMode.ProjectApi);
+            TargetMode: SandboxWireTargetMode.ProjectApi,
+            TeamId: grantTeamId ?? Guid.Empty);
 
         var issued = _jwtService.Mint(grant);
         _logger.LogDebug(

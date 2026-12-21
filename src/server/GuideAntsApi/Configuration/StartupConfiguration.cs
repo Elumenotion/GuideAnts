@@ -94,6 +94,9 @@ public static class StartupConfiguration
         services.AddScoped<IUserContext, HttpUserContext>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IAdminUserService, AdminUserService>();
+        services.AddScoped<GuideAntsApi.Services.Team.ITeamAccessService, GuideAntsApi.Services.Team.TeamAccessService>();
+        services.AddScoped<GuideAntsApi.Services.Team.IAdminTeamService, GuideAntsApi.Services.Team.AdminTeamService>();
+        services.AddScoped<GuideAntsApi.Services.Team.IProjectTeamService, GuideAntsApi.Services.Team.ProjectTeamService>();
         services.AddScoped<IToolOAuthService, ToolOAuthService>();
         services.AddScoped<ICliAuthService, CliAuthService>();
         services.AddSingleton<IUserPasswordHasher, UserPasswordHasher>();

@@ -45,7 +45,7 @@ public sealed class ContextOptionFilesResolverTests
         var mountLinkPath = Path.Combine(notebookRoot, "Shared");
         if (!TryCreateDirectorySymlink(mountLinkPath, mountSource))
         {
-            Assert.Inconclusive("Directory symlink creation is not available in this environment.");
+            Assert.Inconclusive("Directory symlink creation or traversal is not available in this environment.");
         }
 
         await using var db = CreateDbContext();
@@ -93,7 +93,7 @@ public sealed class ContextOptionFilesResolverTests
         var mountLinkPath = Path.Combine(notebookRoot, "Shared");
         if (!TryCreateDirectorySymlink(mountLinkPath, mountSource))
         {
-            Assert.Inconclusive("Directory symlink creation is not available in this environment.");
+            Assert.Inconclusive("Directory symlink creation or traversal is not available in this environment.");
         }
 
         await using var db = CreateDbContext();
@@ -264,6 +264,11 @@ public sealed class ContextOptionFilesResolverTests
             }
 
             Directory.CreateSymbolicLink(symlinkPath, targetPath);
+            // Creation alone is not enough: the runtime refuses to traverse a
+            // reparse point it considers untrusted (IOException: "untrusted
+            // mount point") when the process lacks SeCreateSymbolicLinkPrivilege.
+            // Probe traversal itself so the test skips instead of failing.
+            _ = Directory.EnumerateFileSystemEntries(symlinkPath).ToList();
             return true;
         }
         catch

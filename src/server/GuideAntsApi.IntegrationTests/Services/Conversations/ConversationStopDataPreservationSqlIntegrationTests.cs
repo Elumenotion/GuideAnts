@@ -65,7 +65,10 @@ public sealed class ConversationStopDataPreservationSqlIntegrationTests : BaseEn
         await using var db = SharedFactory!.Services.CreateScope().ServiceProvider
             .GetRequiredService<ApplicationDbContext>();
 
-        db.Projects.Add(new Project { Id = projectId, Title = "Stop", Slug = $"stop-{projectId:N}", Created = DateTime.UtcNow });
+        var stopTeam = new GuideAntsApi.DataModel.Models.Team { Id = Guid.NewGuid(), Name = "Stop Team", CreatedByUserId = ProjectAccessTestSeeding.DefaultUserId };
+        db.Teams.Add(stopTeam);
+        await db.SaveChangesAsync();
+        db.Projects.Add(new Project { Id = projectId, Title = "Stop", Slug = $"stop-{projectId:N}", TeamId = stopTeam.Id, Created = DateTime.UtcNow });
         db.Notebooks.Add(new Notebook
         {
             Id = notebookId,

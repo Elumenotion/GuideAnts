@@ -33,7 +33,7 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var guides = (await service.GetGuidesAsync()).ToList();
+        var guides = (await service.GetGuidesAsync(null)).ToList();
 
         guides.Should().HaveCount(2);
         guides[0].Name.Should().Be("Z Guide");
@@ -53,7 +53,7 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var assistants = (await service.GetAssistantsAsync()).ToList();
+        var assistants = (await service.GetAssistantsAsync(null)).ToList();
 
         assistants.Should().HaveCount(2);
         assistants[0].Name.Should().Be("Alpha");
@@ -71,8 +71,8 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        (await service.GetAssistantAsync(Guid.NewGuid())).Should().BeNull();
-        (await service.GetAssistantAsync(guide.Id)).Should().BeNull();
+        (await service.GetAssistantAsync(null, Guid.NewGuid())).Should().BeNull();
+        (await service.GetAssistantAsync(null, guide.Id)).Should().BeNull();
     }
 
     [TestMethod]
@@ -102,7 +102,7 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
-        var details = await service.GetAssistantAsync(assistant.Id);
+        var details = await service.GetAssistantAsync(null, assistant.Id);
 
         details.Should().NotBeNull();
         details!.Instructions.Should().Be("be helpful");
@@ -120,10 +120,10 @@ public sealed class GuidesServiceDeepTests2
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         var dto = MinimalCreateAssistantDto("New Assistant");
-        var created = await service.CreateAssistantAsync(dto);
+        var created = await service.CreateAssistantAsync(null, dto);
 
         created.Name.Should().Be("New Assistant");
-        (await service.GetAssistantAsync(created.Id)).Should().NotBeNull();
+        (await service.GetAssistantAsync(null, created.Id)).Should().NotBeNull();
     }
 
     [TestMethod]
@@ -138,7 +138,7 @@ public sealed class GuidesServiceDeepTests2
             SamplingParametersJson = "{not-json"
         };
 
-        var act = async () => await service.CreateAssistantAsync(dto);
+        var act = async () => await service.CreateAssistantAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*valid JSON object*");
@@ -155,8 +155,8 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        (await service.DeleteGuideAsync(guide.Id)).Should().BeTrue();
-        (await service.DeleteGuideAsync(guide.Id)).Should().BeFalse();
+        (await service.DeleteGuideAsync(null, guide.Id)).Should().BeTrue();
+        (await service.DeleteGuideAsync(null, guide.Id)).Should().BeFalse();
     }
 
     [TestMethod]
@@ -168,8 +168,8 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        (await service.DeleteAssistantAsync(assistant.Id)).Should().BeTrue();
-        (await service.DeleteAssistantAsync(assistant.Id)).Should().BeFalse();
+        (await service.DeleteAssistantAsync(null, assistant.Id)).Should().BeTrue();
+        (await service.DeleteAssistantAsync(null, assistant.Id)).Should().BeFalse();
     }
 
     [TestMethod]
@@ -178,9 +178,9 @@ public sealed class GuidesServiceDeepTests2
         await using var context = NewContext("duplicate-guide");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.DuplicateGuideAsync(Guid.NewGuid());
+        var act = async () => await service.DuplicateGuideAsync(null, Guid.NewGuid());
 
-        await act.Should().ThrowAsync<NotImplementedException>();
+        await act.Should().ThrowAsync<KeyNotFoundException>();
     }
 
     // ----- Operations / preview -----
@@ -191,7 +191,7 @@ public sealed class GuidesServiceDeepTests2
         await using var context = NewContext("preview-ok");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var result = await service.PreviewToolDefinitionAsync(
+        var result = await service.PreviewToolDefinitionAsync(null, 
             new PreviewToolDefinitionDto(OperationFragment, WebApiSpec()));
 
         result.ToolDefinition.Should().Contain("listItems");
@@ -222,7 +222,7 @@ public sealed class GuidesServiceDeepTests2
         await using var context = NewContext("preview-bad");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.PreviewToolDefinitionAsync(
+        var act = async () => await service.PreviewToolDefinitionAsync(null, 
             new PreviewToolDefinitionDto("{ not json", "{}"));
 
         await act.Should().ThrowAsync<InvalidOperationException>()
@@ -236,7 +236,7 @@ public sealed class GuidesServiceDeepTests2
         var operationId = await SeedOperationAsync(context);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var updated = await service.UpdateOperationAsync(operationId, new UpdateOperationDto(OperationFragment));
+        var updated = await service.UpdateOperationAsync(null, operationId, new UpdateOperationDto(OperationFragment));
 
         updated.Method.Should().Be("GET");
         updated.Path.Should().Be("/items");
@@ -251,7 +251,7 @@ public sealed class GuidesServiceDeepTests2
         await using var context = NewContext("runtime-empty");
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, 
             new GuideRuntimeValidationRequest(new List<GuideRuntimeValidationMember>()));
 
         result.IsValid.Should().BeTrue();
@@ -266,7 +266,7 @@ public sealed class GuidesServiceDeepTests2
         await context.SaveChangesAsync();
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest(
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, new GuideRuntimeValidationRequest(
             new List<GuideRuntimeValidationMember>
             {
                 new("assistant", Guid.NewGuid(), "Cloud", "cloud-x")
@@ -294,7 +294,7 @@ public sealed class GuidesServiceDeepTests2
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest(
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, new GuideRuntimeValidationRequest(
             new List<GuideRuntimeValidationMember>
             {
                 new("assistant", Guid.NewGuid(), "Local", "local-x")
@@ -319,7 +319,7 @@ public sealed class GuidesServiceDeepTests2
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest(
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, new GuideRuntimeValidationRequest(
             new List<GuideRuntimeValidationMember>
             {
                 new("assistant", Guid.NewGuid(), "Local", "local-x")

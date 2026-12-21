@@ -37,7 +37,7 @@ public sealed class AssistantRequestBuilderCacheTests
     {
         AssistantRequestBuilderCache.CacheKey("Guide A", true)
             .Should().NotBe(AssistantRequestBuilderCache.CacheKey("Guide A", false));
-        AssistantRequestBuilderCache.CacheKey("Guide A", true).Should().Be("Guide A");
+        AssistantRequestBuilderCache.CacheKey("Guide A", true).Should().Be("global:Guide A");
     }
 
     [TestMethod]
@@ -78,11 +78,12 @@ public sealed class AssistantRequestBuilderCacheTests
     public void TryCommit_CurrentGeneration_Commits()
     {
         var cache = new AssistantRequestBuilderCache();
-        var key = "cache-commit-" + Guid.NewGuid();
+        var name = "cache-commit-" + Guid.NewGuid();
+        var key = AssistantRequestBuilderCache.CacheKey(name, true);
 
         cache.TryCommit(key, cache.GetGeneration(key), new Dictionary<string, ToolCaller> { ["t"] = Caller() })
             .Should().BeTrue();
-        cache.TryGet(key, out var builders).Should().BeTrue();
+        cache.TryGet(name, out var builders).Should().BeTrue();
         builders.Should().ContainKey("t");
     }
 
@@ -90,14 +91,15 @@ public sealed class AssistantRequestBuilderCacheTests
     public void TryCommit_AfterClear_RejectsStaleGeneration()
     {
         var cache = new AssistantRequestBuilderCache();
-        var key = "cache-stale-" + Guid.NewGuid();
+        var name = "cache-stale-" + Guid.NewGuid();
+        var key = AssistantRequestBuilderCache.CacheKey(name, true);
         var staleGeneration = cache.GetGeneration(key);
 
-        cache.Clear(key);
+        cache.Clear(name);
 
         cache.TryCommit(key, staleGeneration, new Dictionary<string, ToolCaller> { ["t"] = Caller() })
             .Should().BeFalse("a build that raced a Clear must never publish stale builders");
-        cache.TryGet(key, out _).Should().BeFalse();
+        cache.TryGet(name, out _).Should().BeFalse();
     }
 
     // W7/D7 invariant (conversation_recall builder registered even when the assistant's

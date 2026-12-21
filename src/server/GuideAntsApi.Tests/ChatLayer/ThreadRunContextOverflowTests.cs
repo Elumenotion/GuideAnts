@@ -72,7 +72,7 @@ public sealed class ThreadRunContextOverflowTests
         var cache = (IDictionary)typeof(AssistantUtility)
             .GetField("AssistantDefinitionCache", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        cache[name] = entry;
+        cache[$"global:{name}"] = entry;
     }
 
     private sealed class ThrowingClient : IChatCompletionClient

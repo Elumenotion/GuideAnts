@@ -80,5 +80,13 @@ namespace AntRunner.Chat
         /// This collector is for internal observability only and must not mutate execution behavior.
         /// </summary>
         public IThreadRunTraceCollector? TraceCollector { get; set; }
+
+        /// <summary>
+        /// Team that owns the project this run belongs to. Set by live callers
+        /// (Conversation.Create / ChangeAssistant) so name resolution is scoped
+        /// to the team's guides with global fallback. Null / Guid.Empty
+        /// resolves global only.
+        /// </summary>
+        public Guid? TeamId { get; set; }
     }
 }

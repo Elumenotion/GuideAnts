@@ -119,9 +119,7 @@ public sealed class GuidesEndpointsTests : BaseEndpointTest
     {
         var response = await Client.GetAsync($"/api/guides/{Guid.NewGuid()}/export");
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadAsStringAsync();
-        body.Should().Contain("Guide not found");
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [TestMethod]

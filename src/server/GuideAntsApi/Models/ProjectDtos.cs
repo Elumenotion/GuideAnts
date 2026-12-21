@@ -1,10 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Models;
 
 public record CreateProjectDto(
     [Required] string Title,
-    string? Description
+    string? Description,
+    Guid? TeamId = null
 );
 
 public record UpdateProjectDto(
@@ -18,7 +20,11 @@ public record ProjectDto(
     string Description,
     DateTime Created,
     Guid? HomePageContentFileId,
-    bool CanCreateContent
+    bool CanCreateContent,
+    Guid? TeamId = null,
+    string? TeamName = null,
+    ProjectRole? UserRole = null,
+    IReadOnlyDictionary<Guid, ProjectRole>? UserRoles = null
 );
 
 public record ProjectDetailsDto(
@@ -31,7 +37,11 @@ public record ProjectDetailsDto(
     IEnumerable<ContentFileDto> ContentFiles,
     IEnumerable<LinkDto> Links,
     IEnumerable<SemiStructuredProjectDataDto> SemiStructuredDatas,
-    bool CanCreateContent
+    bool CanCreateContent,
+    Guid? TeamId = null,
+    string? TeamName = null,
+    ProjectRole? UserRole = null,
+    IReadOnlyDictionary<Guid, ProjectRole>? UserRoles = null
 );
 
 public record NotebookDto(

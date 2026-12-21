@@ -147,7 +147,7 @@ public sealed class ConversationHistoryBuilderCompactionTests
         var cache = (IDictionary)typeof(AssistantUtility)
             .GetField("AssistantDefinitionCache", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        cache[assistantName] = entry;
+        cache[$"global:{assistantName}"] = entry;
     }
 
     [TestMethod]

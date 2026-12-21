@@ -51,7 +51,9 @@ public sealed class ConversationServicePreflightTests
         // Notebook.Project is a required navigation; the InMemory provider's Include treats required
         // navigations as an inner join, so the root conversation query returns null unless a matching
         // Project row exists here.
-        var project = new Project { Id = _projectId, Title = "Preflight Project", Slug = "preflight-project" };
+        var team = new GuideAntsApi.DataModel.Models.Team { Id = Guid.NewGuid(), Name = "Preflight Team" };
+        _dbContext.Teams.Add(team);
+        var project = new Project { Id = _projectId, Title = "Preflight Project", Slug = "preflight-project", TeamId = team.Id };
         _dbContext.Projects.Add(project);
         var notebook = new Notebook { Id = _notebookId, ProjectId = _projectId, Title = "Preflight Notebook", Project = project };
         _dbContext.Notebooks.Add(notebook);
@@ -69,7 +71,7 @@ public sealed class ConversationServicePreflightTests
             Name = "Claude",
             Model = "gpt-4o-mini",
             Instructions = "You are a test assistant."
-        });
+        }, team.Id);
     }
 
     [TestCleanup]
@@ -187,14 +189,18 @@ public sealed class ConversationServicePreflightTests
         return events;
     }
 
-    private static void SeedAssistantDefinitionCache(string assistantName, AssistantDefinition definition)
+    private static void SeedAssistantDefinitionCache(string assistantName, AssistantDefinition definition, Guid? teamId = null)
     {
         var cacheType = typeof(AssistantUtility).GetNestedType("CachedAssistant", BindingFlags.NonPublic)!;
         var entry = Activator.CreateInstance(cacheType, definition)!;
         var cache = (IDictionary)typeof(AssistantUtility)
             .GetField("AssistantDefinitionCache", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        cache[assistantName] = entry;
+        cache[$"global:{assistantName}"] = entry;
+        if (teamId.HasValue)
+        {
+            cache[$"{teamId.Value}:{assistantName}"] = entry;
+        }
     }
 
     [TestMethod]

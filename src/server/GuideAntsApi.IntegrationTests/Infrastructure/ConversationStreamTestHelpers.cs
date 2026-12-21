@@ -24,15 +24,36 @@ internal static class ConversationStreamTestHelpers
             .Select(a => a.Id)
             .FirstAsync();
 
+        // P5: project-path runs fail closed without a team; bind the
+        // project to a freshly seeded team.
+        var team = new GuideAntsApi.DataModel.Models.Team
+        {
+            Id = Guid.NewGuid(),
+            Name = $"{label} Team {Guid.NewGuid():N}"[..32],
+            CreatedByUserId = ProjectAccessTestSeeding.DefaultUserId
+        };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+
         var project = new Project
         {
             Id = Guid.NewGuid(),
             Title = $"{label} Project {Guid.NewGuid():N}",
             Slug = $"it-{Guid.NewGuid():N}",
             Description = "integration",
+            TeamId = team.Id,
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);
+
+        // P2: conversation endpoints require a ProjectUserRole row for the
+        // default integration user.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
 
         var notebook = new Notebook
         {

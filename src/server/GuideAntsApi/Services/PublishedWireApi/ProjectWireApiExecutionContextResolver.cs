@@ -136,6 +136,11 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
         }
 
         var effectiveModelName = EffectiveModelName(model);
+        var projectTeamId = await _db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == projectId)
+            .Select(p => p.TeamId)
+            .FirstOrDefaultAsync(ct);
         var context = new PublishedApiExecutionContext(
             PubId: api.Id,
             ProjectId: projectId,
@@ -150,7 +155,8 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
             InternalUserId: null,
             SourceChannel: WireApiSourceChannel,
             ExternalRequestId: ResolveExternalRequestId(httpContext),
-            EndpointName: string.Empty);
+            EndpointName: string.Empty,
+            TeamId: projectTeamId ?? Guid.Empty);
 
         // Handlers that read PublishedGuide (adapter TargetAssistantName, usage adapter) must
         // not run against a null guide; the project handlers below carry the model name instead.

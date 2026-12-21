@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -19,7 +20,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 /// </summary>
 [TestClass]
 public class ProjectPublishedWireEndpointsTests : BaseIntegrationTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private const string ApiKey = "gak_projwire_int";
 
     [ClassInitialize]
@@ -38,7 +44,7 @@ public class ProjectPublishedWireEndpointsTests : BaseIntegrationTest
     {
         var projResp = await Client.PostAsJsonAsync("/api/projects", new { title = $"pwire-{Guid.NewGuid():N}", description = "d" });
         projResp.EnsureSuccessStatusCode();
-        var project = await projResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await projResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         var projectId = project!.Id;
         var guideId = await GetDefaultGuideIdAsync();
 

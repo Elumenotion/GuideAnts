@@ -49,9 +49,14 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
         
         // Apply default test authentication token to each client
         SetupAuthentication();
-        
+
         // Clean database state before each test
         await CleanDatabaseAsync();
+
+        // P2: the synthetic token's user needs a DB row + team membership so
+        // project creation (D4) and membership enforcement resolve it. Runs
+        // after cleanup because cleanup deletes Teams/memberships.
+        await ProjectAccessTestSeeding.EnsureDefaultUserTeamAsync(SharedFactory.Services);
 
         // Ensure gpt-4.1 model exists for tests
         using var scope = SharedFactory.Services.CreateScope();

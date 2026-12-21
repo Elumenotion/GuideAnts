@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -14,7 +16,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 
 [TestClass]
 public sealed class SystemGuideEndpointsTests : BaseEndpointTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private const string SystemProjectTitle = "GuideAnts System";
     private const string SystemProjectSlug = "guideants-system";
     private const string UserGuideName = "GuideAnts Guide";
@@ -72,7 +79,7 @@ public sealed class SystemGuideEndpointsTests : BaseEndpointTest
         var response = await Client.GetAsync("/api/projects");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var projects = await response.Content.ReadFromJsonAsync<List<ProjectDto>>();
+        var projects = await response.Content.ReadFromJsonAsync<List<ProjectDto>>(JsonOptions);
         projects.Should().NotBeNull();
         projects!.Should().Contain(p => p.Title == "Visible Project");
         projects.Should().NotContain(p => p.Id == _fixture.ProjectId);
@@ -96,7 +103,7 @@ public sealed class SystemGuideEndpointsTests : BaseEndpointTest
         var response = await Client!.GetAsync($"/api/projects/{_fixture.ProjectId}");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var project = await response.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await response.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         project.Should().NotBeNull();
         project!.Id.Should().Be(_fixture.ProjectId);
     }

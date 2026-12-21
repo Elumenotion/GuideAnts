@@ -41,6 +41,33 @@ public sealed class NotebookTemplateService(
     }
 
 
+    private static async Task<Guid?> ResolveProjectTeamIdAsync(ApplicationDbContext context, Guid? projectId)
+    {
+        if (!projectId.HasValue || projectId.Value == Guid.Empty)
+        {
+            return null;
+        }
+
+        return await context.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == projectId.Value)
+            .Select(p => (Guid?)p.TeamId)
+            .FirstOrDefaultAsync();
+    }
+
+    private static bool IsInTemplateScope(Assistant guide, Guid? teamId) =>
+        teamId == null || guide.OwnerTeamId == null || guide.OwnerTeamId == teamId.Value;
+
+    private static int RankByOwnerTeamId(Guid? ownerTeamId, Guid? teamId)
+    {
+        if (teamId.HasValue && ownerTeamId == teamId.Value)
+        {
+            return 2; // team row wins on collision
+        }
+
+        return ownerTeamId == null ? 1 : 0; // global fallback; foreign team never selected
+    }
+
     public async Task<IEnumerable<NotebookTemplateSummaryDto>> GetTemplateSummariesAsync(
         Guid? projectId = null,
         Guid? userId = null)
@@ -58,15 +85,18 @@ public sealed class NotebookTemplateService(
         
         // Load only the fields we need from database guides
         // Include AuthConfigJson to compute HasConfigurableAuth flag
+        var summaryTeamId = await ResolveProjectTeamIdAsync(context, projectId);
         var dbGuides = await context.Assistants
             .AsNoTracking()
-            .Where(a => a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id))
+            .Where(a => a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id)
+                && (summaryTeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == summaryTeamId.Value))
             .Select(a => new
             {
                 a.Id,
                 a.Name,
                 a.Description,
                 HasAvatar = a.AvatarImageBytes != null,
+                a.OwnerTeamId,
                 a.IsGlobal,
                 a.AuthConfigJson
             })
@@ -75,24 +105,23 @@ public sealed class NotebookTemplateService(
         _logger.LogInformation("Found {Count} guides from database for userId {UserId}", dbGuides.Count, userId);
 
         // Group by name to handle duplicates (user-specific overrides global)
-        var guidesByName = new Dictionary<string, (Guid Id, string Name, string? Description, bool HasAvatar, string? AuthConfigJson, bool IsGlobal)>(StringComparer.OrdinalIgnoreCase);
-        
+        var guidesByName = new Dictionary<string, (Guid Id, string Name, string? Description, bool HasAvatar, string? AuthConfigJson, bool IsGlobal, Guid? OwnerTeamId)>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var guide in dbGuides)
         {
             var templateName = guide.Name;
-            
+
             if (guidesByName.TryGetValue(templateName, out var existing))
             {
-                if (IsHigherPriorityGuide(
-                    guide.IsGlobal,
-                    existing.IsGlobal))
+                if (RankByOwnerTeamId(guide.OwnerTeamId, summaryTeamId)
+                    > RankByOwnerTeamId(existing.OwnerTeamId, summaryTeamId))
                 {
-                    guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.IsGlobal);
+                    guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.IsGlobal, guide.OwnerTeamId);
                 }
             }
             else
             {
-                guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.IsGlobal);
+                guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.IsGlobal, guide.OwnerTeamId);
             }
         }
 
@@ -132,11 +161,13 @@ public sealed class NotebookTemplateService(
         _logger.LogInformation("Loading templates for userId: {UserId}", userId);
 
         var hiddenGuideIds = await _systemGuideCatalogFilter.GetHiddenGuideIdsForCatalogAsync(projectId);
+        var templatesTeamId = await ResolveProjectTeamIdAsync(context, projectId);
         var dbGuides = await context.Assistants
             .AsNoTracking()
             .Include(a => a.Model)
             .Include(a => a.ConversationStarters)
-            .Where(a => a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id))
+            .Where(a => a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id)
+                && (templatesTeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == templatesTeamId.Value))
             .ToListAsync();
         _logger.LogInformation("Found {Count} guides from database for userId {UserId}", dbGuides.Count, userId);
 
@@ -153,9 +184,8 @@ public sealed class NotebookTemplateService(
             // If duplicate, prefer owner-specific over global
             if (guidesByTemplateName.TryGetValue(templateName, out var existing))
             {
-                if (IsHigherPriorityGuide(
-                    guide.IsGlobal,
-                    existing.IsGlobal))
+                if (RankByOwnerTeamId(guide.OwnerTeamId, templatesTeamId)
+                    > RankByOwnerTeamId(existing.OwnerTeamId, templatesTeamId))
                 {
                     guidesByTemplateName[templateName] = guide;
                 }
@@ -244,15 +274,17 @@ public sealed class NotebookTemplateService(
             return null;
         }
 
+        var byIdTeamId = await ResolveProjectTeamIdAsync(context, projectId);
         // STEP 1: Try to look up guide by ID directly (new path)
         var dbGuides = await context.Assistants
             .AsNoTracking()
             .Include(a => a.Model)
             .Include(a => a.ConversationStarters)
-            .Where(a => a.Id == templateId && a.Kind == AssistantKind.Guide && a.IsActive)
+            .Where(a => a.Id == templateId && a.Kind == AssistantKind.Guide && a.IsActive
+                && (byIdTeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == byIdTeamId.Value))
             .ToListAsync();
 
-        var dbGuide = SelectPreferredGuide(dbGuides, userId);
+        var dbGuide = SelectPreferredGuide(dbGuides, byIdTeamId);
 
         if (dbGuide != null)
         {
@@ -324,10 +356,11 @@ public sealed class NotebookTemplateService(
             .AsNoTracking()
             .Include(a => a.Model)
             .Include(a => a.ConversationStarters)
-            .Where(a => a.Name == guideName && a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id))
+            .Where(a => a.Name == guideName && a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id)
+                && (byIdTeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == byIdTeamId.Value))
             .ToListAsync();
 
-        dbGuide = SelectPreferredGuide(guidesByName, userId);
+        dbGuide = SelectPreferredGuide(guidesByName, byIdTeamId);
 
         if (dbGuide == null)
         {
@@ -397,14 +430,16 @@ public sealed class NotebookTemplateService(
             return [];
         }
 
+        var assistantsTeamId = await ResolveProjectTeamIdAsync(context, projectId);
         // STEP 1: Try to find guide by ID directly (new path - GuideId)
         var guidesById = await context.Assistants
             .AsNoTracking()
             .Include(a => a.CrewMembers).ThenInclude(cm => cm.Assistant)
-            .Where(a => a.Id == templateId && a.Kind == AssistantKind.Guide && a.IsActive)
+            .Where(a => a.Id == templateId && a.Kind == AssistantKind.Guide && a.IsActive
+                && (assistantsTeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == assistantsTeamId.Value))
             .ToListAsync();
 
-        var selectedGuide = SelectPreferredGuide(guidesById, userId);
+        var selectedGuide = SelectPreferredGuide(guidesById, assistantsTeamId);
         if (selectedGuide != null)
         {
             return BuildAssistantListFromGuide(selectedGuide);
@@ -426,10 +461,11 @@ public sealed class NotebookTemplateService(
         var guidesByName = await context.Assistants
             .AsNoTracking()
             .Include(a => a.CrewMembers).ThenInclude(cm => cm.Assistant)
-            .Where(a => a.Name == guideName && a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id))
+            .Where(a => a.Name == guideName && a.Kind == AssistantKind.Guide && a.IsActive && !hiddenGuideIds.Contains(a.Id)
+                && (assistantsTeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == assistantsTeamId.Value))
             .ToListAsync();
 
-        var guide = SelectPreferredGuide(guidesByName, userId);
+        var guide = SelectPreferredGuide(guidesByName, assistantsTeamId);
 
         if (guide == null)
         {
@@ -439,13 +475,13 @@ public sealed class NotebookTemplateService(
         return BuildAssistantListFromGuide(guide);
     }
 
-    private static Assistant? SelectPreferredGuide(IEnumerable<Assistant> guides, Guid? userId)
+    private static Assistant? SelectPreferredGuide(IEnumerable<Assistant> guides, Guid? teamId)
     {
         Assistant? selected = null;
         var selectedRank = int.MinValue;
         foreach (var guide in guides)
         {
-            var rank = GetGuidePreferenceRank(guide.IsGlobal);
+            var rank = RankByOwnerTeamId(guide.OwnerTeamId, teamId);
             if (selected == null || rank > selectedRank)
             {
                 selected = guide;
@@ -454,19 +490,6 @@ public sealed class NotebookTemplateService(
         }
 
         return selected;
-    }
-
-    private static bool IsHigherPriorityGuide(
-        bool candidateIsGlobal,
-        bool currentIsGlobal)
-    {
-        return GetGuidePreferenceRank(candidateIsGlobal)
-            > GetGuidePreferenceRank(currentIsGlobal);
-    }
-
-    private static int GetGuidePreferenceRank(bool isGlobal)
-    {
-        return isGlobal ? 1 : 0;
     }
 
     private List<AssistantDefinitionDto> BuildAssistantListFromGuide(Assistant guide)

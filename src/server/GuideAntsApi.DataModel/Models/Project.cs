@@ -40,6 +40,10 @@ namespace GuideAntsApi.DataModel.Models
         public ICollection<ProjectAssistantEnvironment> AssistantEnvironments { get; set; } = [];
         public ICollection<ProjectScheduledJob> ScheduledJobs { get; set; } = [];
 
+        public Guid? TeamId { get; set; }
+        public Team? Team { get; set; }
+        public ICollection<ProjectUserRole> ProjectUserRoles { get; set; } = [];
+
         [Required]
         public DateTime Created { get; set; } = DateTime.UtcNow;
     }

@@ -63,6 +63,14 @@ public sealed record InvocationContext(
     public Guid? AssistantId { get; set; }
 
     /// <summary>
+    /// Team that owns the project this run belongs to (resolved from the
+    /// project's TeamId). Required on project paths: ChatRunner/ThreadRun fail
+    /// closed when a project-path run has no team. Null / Guid.Empty resolves
+    /// global only.
+    /// </summary>
+    public Guid? TeamId { get; set; }
+
+    /// <summary>
     /// Optional per-run sandbox wire overrides (e.g. scheduled job target assistant and limits).
     /// </summary>
     public SandboxWireProvisionOverrides? SandboxWireOverrides { get; set; }

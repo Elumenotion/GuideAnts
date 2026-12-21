@@ -126,7 +126,7 @@ namespace AntRunner.Chat
             ArgumentNullException.ThrowIfNull(executionPolicy);
 
             if (assistantName == AssistantDefinition.Name) return;
-            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName) ?? throw new Exception($"Can't find assistant definition for {assistantName}");
+            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: _chatConfiguration?.TeamId) ?? throw new Exception($"Can't find assistant definition for {assistantName}");
 
             var existingMessages = AssistantMessages[AssistantDefinition.Name!]
                 .Where(m => m.Role == ChatRole.User || m.Role == ChatRole.Assistant && m.ToolCalls == null)
@@ -161,7 +161,7 @@ namespace AntRunner.Chat
         /// <returns>A task representing the newly created conversation.</returns>
         public static async Task<Conversation> Create(ChatRunOptions chatConfiguration, HttpClient? httpClient = null)
         {
-            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(chatConfiguration.AssistantName) ?? throw new Exception($"Can't find assistant definition for {chatConfiguration.AssistantName}");
+            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(chatConfiguration.AssistantName, teamId: chatConfiguration.TeamId) ?? throw new Exception($"Can't find assistant definition for {chatConfiguration.AssistantName}");
             var conversation = new Conversation(chatConfiguration, assistantDef);
             conversation._httpClient = httpClient ?? conversation._httpClient;
             return conversation;

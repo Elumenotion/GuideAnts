@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Guides;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -16,7 +19,7 @@ public static class AssistantsEndpoints
         // List assistants
         group.MapGet("/", async (IGuidesService guidesService) =>
         {
-            var assistants = await guidesService.GetAssistantsAsync();
+            var assistants = await guidesService.GetAssistantsAsync(null);
             return Results.Ok(assistants);
         })
         .WithName("GetAssistants")
@@ -25,9 +28,14 @@ public static class AssistantsEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         // Get single assistant
-        group.MapGet("/{assistantId}", async (Guid assistantId, Guid? projectId, IGuidesService guidesService) =>
+        group.MapGet("/{assistantId}", async (Guid assistantId, Guid? projectId, IGuidesService guidesService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            var assistant = await guidesService.GetAssistantAsync(assistantId, projectId);
+            if (projectId.HasValue)
+            {
+                await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId.Value);
+            }
+
+            var assistant = await guidesService.GetAssistantAsync(null, assistantId, projectId);
             if (assistant == null)
                 return Results.NotFound();
 
@@ -44,7 +52,7 @@ public static class AssistantsEndpoints
         {
             try
             {
-                var assistant = await guidesService.CreateAssistantAsync(dto);
+                var assistant = await guidesService.CreateAssistantAsync(null, dto);
                 return Results.Created($"/api/assistants/{assistant.Id}", assistant);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
@@ -64,7 +72,7 @@ public static class AssistantsEndpoints
         {
             try
             {
-                var assistant = await guidesService.UpdateAssistantAsync(assistantId, dto);
+                var assistant = await guidesService.UpdateAssistantAsync(null, assistantId, dto);
                 return Results.Ok(assistant);
             }
             catch (KeyNotFoundException ex)
@@ -90,7 +98,7 @@ public static class AssistantsEndpoints
         // Delete assistant
         group.MapDelete("/{assistantId}", async (Guid assistantId, IGuidesService guidesService) =>
         {
-            var result = await guidesService.DeleteAssistantAsync(assistantId);
+            var result = await guidesService.DeleteAssistantAsync(null, assistantId);
             if (!result)
                 return Results.NotFound();
 
@@ -107,7 +115,7 @@ public static class AssistantsEndpoints
         {
             try
             {
-                var assistant = await guidesService.DuplicateAssistantAsync(assistantId);
+                var assistant = await guidesService.DuplicateAssistantAsync(null, assistantId);
                 return Results.Created($"/api/assistants/{assistant.Id}", assistant);
             }
             catch (InvalidOperationException ex)
@@ -128,7 +136,7 @@ public static class AssistantsEndpoints
         // Get assistant avatar
         group.MapGet("/{assistantId}/avatar", async (Guid assistantId, IGuidesService guidesService, HttpContext context) =>
         {
-            var avatarBytes = await guidesService.GetAssistantAvatarBytesAsync(assistantId);
+            var avatarBytes = await guidesService.GetAssistantAvatarBytesAsync(null, assistantId);
             if (avatarBytes == null || avatarBytes.Length == 0)
                 return Results.NotFound();
 
@@ -151,7 +159,7 @@ public static class AssistantsEndpoints
         {
             try
             {
-                var zipBytes = await exportImportService.ExportAssistantAsync(assistantId);
+                var zipBytes = await exportImportService.ExportAssistantAsync(null, assistantId);
                 var fileName = $"assistant-{assistantId}-{DateTime.UtcNow:yyyyMMddHHmmss}.zip";
                 return Results.File(zipBytes, "application/zip", fileName);
             }
@@ -178,7 +186,7 @@ public static class AssistantsEndpoints
             try
             {
                 using var stream = file.OpenReadStream();
-                var result = await exportImportService.ImportAssistantAsync(stream);
+                var result = await exportImportService.ImportAssistantAsync(null, stream);
                 return Results.Ok(result);
             }
             catch (NotImplementedException)

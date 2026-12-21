@@ -285,6 +285,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("character varying(255)")
                         .UseCollation("guideants_ci");
 
+                    b.Property<Guid?>("OwnerTeamId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ReasoningEffort")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -316,8 +319,13 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
 
                     b.HasIndex("ModelId");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
+                    b.HasIndex("OwnerTeamId", "Kind")
+                        .HasDatabaseName("IX_Assistants_OwnerTeamId_Kind");
+
+                    b.HasIndex("OwnerTeamId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Assistants_OwnerTeamId_Name_Unique")
+                        .HasFilter("\"OwnerTeamId\" IS NOT NULL");
 
                     b.HasIndex("IsGlobal", "Kind", "Name");
 
@@ -2562,6 +2570,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("character varying(100)")
                         .UseCollation("guideants_ci");
 
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -2575,6 +2586,8 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.HasIndex("Slug")
                         .IsUnique()
                         .HasDatabaseName("IX_Projects_Slug_Unique");
+
+                    b.HasIndex("TeamId");
 
                     b.ToTable("Projects");
                 });
@@ -2942,6 +2955,42 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.HasIndex("ScheduledJobId", "Status");
 
                     b.ToTable("ProjectScheduledJobRuns");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectUserRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedByUserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProjectId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ProjectUserRoles_ProjectId_UserId_Unique");
+
+                    b.ToTable("ProjectUserRoles");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.PublishedGuide", b =>
@@ -3426,6 +3475,57 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasDatabaseName("IX_SkillVersions_SkillId_Version_Unique");
 
                     b.ToTable("SkillVersions");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Team", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("guideants_ci");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.ToTable("Teams");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.TeamMembership", b =>
+                {
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TeamId", "UserId");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_TeamMemberships_UserId");
+
+                    b.ToTable("TeamMemberships");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Tool", b =>
@@ -4033,7 +4133,14 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasForeignKey("ModelId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("GuideAntsApi.DataModel.Models.Team", "OwnerTeam")
+                        .WithMany()
+                        .HasForeignKey("OwnerTeamId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("Model");
+
+                    b.Navigation("OwnerTeam");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.AssistantAuthScope", b =>
@@ -4619,7 +4726,14 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasForeignKey("HomePageContentFileId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("GuideAntsApi.DataModel.Models.Team", "Team")
+                        .WithMany("Projects")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("HomePageContentFile");
+
+                    b.Navigation("Team");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectAssistantEnvironment", b =>
@@ -4746,6 +4860,32 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("ScheduledJob");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.ProjectUserRole", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.User", "AssignedByUser")
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.Project", "Project")
+                        .WithMany("ProjectUserRoles")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.User", "User")
+                        .WithMany("ProjectUserRoles")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssignedByUser");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.PublishedGuide", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.Assistant", "Guide")
@@ -4835,6 +4975,36 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .IsRequired();
 
                     b.Navigation("Skill");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Team", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.TeamMembership", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Team", "Team")
+                        .WithMany("Memberships")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.User", "User")
+                        .WithMany("TeamMemberships")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.UsageReportCategoryOperation", b =>
@@ -5000,6 +5170,8 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
 
                     b.Navigation("Notebooks");
 
+                    b.Navigation("ProjectUserRoles");
+
                     b.Navigation("ScheduledJobs");
 
                     b.Navigation("SemiStructuredDatas");
@@ -5042,6 +5214,13 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("Files");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Team", b =>
+                {
+                    b.Navigation("Memberships");
+
+                    b.Navigation("Projects");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Tool", b =>
                 {
                     b.Navigation("AssistantTools");
@@ -5059,6 +5238,10 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("ExternalOAuthTokens");
 
                     b.Navigation("OAuthAuthorizationStates");
+
+                    b.Navigation("ProjectUserRoles");
+
+                    b.Navigation("TeamMemberships");
 
                     b.Navigation("UserRoles");
                 });

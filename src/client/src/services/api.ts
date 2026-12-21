@@ -1,4 +1,4 @@
-﻿import { ProjectLink, ProjectDetailsDto, ContentFileDto, ProjectFolderDto, CreateFolderDto, UpdateFolderDto, FolderTreeDto, MoveFolderDto, MoveFileDto, ProjectNotebook, NotebookTemplateDto, NotebookTemplateSummaryDto, UpdateNotebookDto } from '../types/project';
+import { ProjectLink, ProjectDetailsDto, ContentFileDto, ProjectFolderDto, CreateFolderDto, UpdateFolderDto, FolderTreeDto, MoveFolderDto, MoveFileDto, ProjectNotebook, NotebookTemplateDto, NotebookTemplateSummaryDto, UpdateNotebookDto, ProjectMemberDto, ProjectMemberDetailDto } from '../types/project';
 import { UsageSummaryDto, UsageDetailsQuery, PagedResultDto, UsageEventDto, UsageBucket, ProjectUsageSummaryDto, UsageBreakdownWithCategoriesDto } from '../types/usage';
 import type { UpdateCurrentUserRequest, UserDto } from '../types/user';
 import type { AuthMeResponse, AuthResponse, ChangePasswordRequest, LoginRequest, RegisterRequest } from '../types/auth';
@@ -68,6 +68,10 @@ interface ProjectDto {
     description: string;
     created: string;
     canCreateContent: boolean;
+    teamId?: string | null;
+    teamName?: string | null;
+    userRole?: ProjectRole | null;
+    userRoles?: Record<string, ProjectRole> | null;
 }
 
 const CONVERSATION_STOP_REQUEST_TIMEOUT_MS = 3_000;
@@ -80,6 +84,9 @@ export interface CopyNotebookDto {
 }
 
 export type AdminUserStatusFilter = 'all' | 'pending' | 'active' | 'inactive';
+
+export type { TeamRole, ProjectRole, TeamSummaryDto, TeamMemberSummaryDto, TeamProjectSummaryDto, TeamDetailDto, TeamReadDto } from '../types/team';
+import type { ProjectRole, TeamRole, TeamSummaryDto, TeamDetailDto, TeamReadDto } from '../types/team';
 
 export interface AdminUserSummaryDto {
     userId: string;
@@ -530,6 +537,65 @@ export const api = {
             callApi<AdminUserSummaryDto>(`/admin/users/${encodeURIComponent(userId)}/set-password`, {
                 method: 'POST',
                 body: JSON.stringify({ password }),
+            }),
+    },
+    adminTeams: {
+        list: () => callApi<TeamSummaryDto[]>('/admin/teams'),
+        create: (name: string, initialOwnerUserId?: string) =>
+            callApi<TeamDetailDto>('/admin/teams', {
+                method: 'POST',
+                body: JSON.stringify({ name, initialOwnerUserId: initialOwnerUserId ?? null }),
+            }),
+        get: (teamId: string) => callApi<TeamDetailDto>(`/admin/teams/${encodeURIComponent(teamId)}`),
+        rename: (teamId: string, name: string) =>
+            callApi<TeamDetailDto>(`/admin/teams/${encodeURIComponent(teamId)}`, {
+                method: 'PUT',
+                body: JSON.stringify({ name }),
+            }),
+        remove: (teamId: string) =>
+            callApi<void>(`/admin/teams/${encodeURIComponent(teamId)}`, { method: 'DELETE' }),
+        addMember: (teamId: string, userId: string, role: TeamRole) =>
+            callApi<TeamDetailDto>(`/admin/teams/${encodeURIComponent(teamId)}/members`, {
+                method: 'POST',
+                body: JSON.stringify({ userId, role }),
+            }),
+        changeMemberRole: (teamId: string, userId: string, role: TeamRole) =>
+            callApi<TeamDetailDto>(`/admin/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`, {
+                method: 'PUT',
+                body: JSON.stringify({ role }),
+            }),
+        removeMember: (teamId: string, userId: string) =>
+            callApi<TeamDetailDto>(`/admin/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`, {
+                method: 'DELETE',
+            }),
+    },
+    teams: {
+        me: () => callApi<TeamReadDto[]>('/teams/me'),
+        get: (teamId: string) => callApi<TeamReadDto>(`/teams/${encodeURIComponent(teamId)}`),
+    },
+    projectRoles: {
+        list: (projectId: string) =>
+            callApi<ProjectMemberDto[]>(`/projects/${encodeURIComponent(projectId)}/roles`),
+        availableUsers: (projectId: string) =>
+            callApi<ProjectMemberDto[]>(`/projects/${encodeURIComponent(projectId)}/roles/available-users`),
+        add: (projectId: string, userId: string, role: ProjectRole) =>
+            callApi<ProjectMemberDetailDto>(`/projects/${encodeURIComponent(projectId)}/roles`, {
+                method: 'POST',
+                body: JSON.stringify({ userId, role }),
+            }),
+        changeRole: (projectId: string, userId: string, role: ProjectRole) =>
+            callApi<ProjectMemberDetailDto>(`/projects/${encodeURIComponent(projectId)}/roles/${encodeURIComponent(userId)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ role }),
+            }),
+        remove: (projectId: string, userId: string) =>
+            callApi<ProjectMemberDetailDto>(`/projects/${encodeURIComponent(projectId)}/roles/${encodeURIComponent(userId)}`, {
+                method: 'DELETE',
+            }),
+        replace: (projectId: string, members: Array<{ userId: string; role: ProjectRole }>) =>
+            callApi<ProjectMemberDetailDto>(`/projects/${encodeURIComponent(projectId)}/roles`, {
+                method: 'PUT',
+                body: JSON.stringify({ members }),
             }),
     },
     utils: {
@@ -2331,6 +2397,134 @@ copyContentFile: async (projectId: string, fileId: string, destinationFolderId?:
             update: (operationId: string, dto: any) => callApi<any>(`/operations/${operationId}`, { method: 'PUT', body: JSON.stringify(dto) }),
             preview: (dto: import('../types/guides').PreviewToolDefinitionDto) =>
                 callApi<import('../types/guides').ToolDefinitionPreviewResult>(`/operations/preview`, { method: 'POST', body: JSON.stringify(dto) }),
+        },
+    },
+    // Team-scoped guides/assistants (P5 endpoints under /api/teams/{teamId}/...).
+    // Same DTO shapes as the global api.guides surface; teamId is the route
+    // scope. The server guard (RequireApprovedUser + team-Owner check) returns
+    // 404 for non-owners, so every call here is Owner-only by construction.
+    teamGuides: {
+        guides: {
+            list: (teamId: string) =>
+                callApi<any[]>(`/teams/${encodeURIComponent(teamId)}/guides`),
+            get: (teamId: string, guideId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}`),
+            create: (teamId: string, dto: any) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/guides`, { method: 'POST', body: JSON.stringify(dto) }),
+            update: (teamId: string, guideId: string, dto: any) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+            delete: (teamId: string, guideId: string) =>
+                callApi<void>(`/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}`, { method: 'DELETE' }),
+            duplicate: (teamId: string, guideId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/duplicate`, { method: 'POST' }),
+            export: async (teamId: string, guideId: string): Promise<Blob> => {
+                const response = await fetchWithAuth(`${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/export`);
+                if (!response.ok) {
+                    throw new Error('Export failed');
+                }
+                return response.blob();
+            },
+            import: async (teamId: string, file: File): Promise<any> => {
+                const formData = new FormData();
+                formData.append('file', file);
+                const response = await fetchWithAuth(`${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/guides/import`, {
+                    method: 'POST',
+                    body: formData,
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Import failed');
+                }
+                return response.json();
+            },
+            // Publishing: only the create + in-project lookup + friendly-name
+            // validate surface exists for team guides (P5). The server rejects
+            // foreign-team projects (404).
+            publish: (teamId: string, guideId: string, dto: import('../types/guides').PublishGuideDto) =>
+                callApi<import('../types/guides').PublishedGuideDto>(
+                    `/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/publish`,
+                    { method: 'POST', body: JSON.stringify(dto) }
+                ),
+            getPublishedInProject: (teamId: string, guideId: string, projectId: string) =>
+                callApi<import('../types/guides').PublishedGuideDto | null>(
+                    `/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/publish/in-project/${encodeURIComponent(projectId)}`
+                ),
+            validateFriendlyName: (teamId: string, guideId: string, friendlyName: string) =>
+                callApi<{ available: boolean; reason?: string }>(
+                    `/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/publish/validate-friendly-name/${encodeURIComponent(friendlyName)}`
+                ),
+        },
+        assistants: {
+            list: (teamId: string) =>
+                callApi<any[]>(`/teams/${encodeURIComponent(teamId)}/assistants`),
+            get: (teamId: string, assistantId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}`),
+            create: (teamId: string, dto: any) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/assistants`, { method: 'POST', body: JSON.stringify(dto) }),
+            update: (teamId: string, assistantId: string, dto: any) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+            delete: (teamId: string, assistantId: string) =>
+                callApi<void>(`/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}`, { method: 'DELETE' }),
+            duplicate: (teamId: string, assistantId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/duplicate`, { method: 'POST' }),
+            export: async (teamId: string, assistantId: string): Promise<Blob> => {
+                const response = await fetchWithAuth(`${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/export`);
+                if (!response.ok) {
+                    throw new Error('Export failed');
+                }
+                return response.blob();
+            },
+            import: async (teamId: string, file: File): Promise<any> => {
+                const formData = new FormData();
+                formData.append('file', file);
+                const response = await fetchWithAuth(`${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/assistants/import`, {
+                    method: 'POST',
+                    body: formData,
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Import failed');
+                }
+                return response.json();
+            },
+            downloadFile: async (teamId: string, assistantId: string, fileId: string): Promise<Blob> => {
+                const response = await fetchWithAuth(
+                    `${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/files/${encodeURIComponent(fileId)}/download`,
+                );
+                if (!response.ok) {
+                    throw new Error('Failed to download file');
+                }
+                return response.blob();
+            },
+            getFileMarkdownShadow: async (teamId: string, assistantId: string, fileId: string) =>
+                callApi<import('../types/guides').AssistantFileMarkdownShadowDto>(
+                    `/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/files/${encodeURIComponent(fileId)}/markdown`
+                ),
+            getFileMarkdownContent: async (teamId: string, assistantId: string, fileId: string) => {
+                const response = await fetchWithAuth(
+                    `${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/files/${encodeURIComponent(fileId)}/markdown/content`
+                );
+                if (!response.ok) {
+                    throw new Error('Failed to fetch markdown content');
+                }
+                const blob = await response.blob();
+                const contentType = response.headers.get('Content-Type') || 'text/markdown';
+                const contentDisposition = response.headers.get('Content-Disposition') || '';
+                let fileName = 'markdown-content.md';
+                const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(contentDisposition);
+                if (matches != null && matches[1]) {
+                    fileName = matches[1].replace(/['"]/g, '');
+                }
+                return { blob, contentType, fileName };
+            },
+        },
+        operations: {
+            get: (teamId: string, operationId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/operations/${encodeURIComponent(operationId)}`),
+            update: (teamId: string, operationId: string, dto: any) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/operations/${encodeURIComponent(operationId)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+            preview: (teamId: string, dto: import('../types/guides').PreviewToolDefinitionDto) =>
+                callApi<import('../types/guides').ToolDefinitionPreviewResult>(`/teams/${encodeURIComponent(teamId)}/operations/preview`, { method: 'POST', body: JSON.stringify(dto) }),
         },
     },
     notebooks: {

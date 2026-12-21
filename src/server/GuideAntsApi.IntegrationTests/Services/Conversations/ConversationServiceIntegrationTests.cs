@@ -143,6 +143,17 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             .Select(a => a.Id)
             .FirstAsync();
 
+        // P5: project-path runs fail closed without a team; seed one and
+        // bind the project to it.
+        var team = new GuideAntsApi.DataModel.Models.Team
+        {
+            Id = Guid.NewGuid(),
+            Name = $"Conv Svc Team {Guid.NewGuid():N}"[..32],
+            CreatedByUserId = ProjectAccessTestSeeding.DefaultUserId
+        };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+
         var project = new Project
         {
             Id = Guid.NewGuid(),
@@ -150,6 +161,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             Slug = $"conv-{Guid.NewGuid():N}",
             Description = "integration",
             Deleted = projectDeleted,
+            TeamId = team.Id,
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);
@@ -164,6 +176,15 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             Created = DateTime.UtcNow
         };
         db.Notebooks.Add(notebook);
+        // P2: conversation endpoints require a membership row for the
+        // default integration user.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+
         await db.SaveChangesAsync();
         return (project.Id, notebook.Id);
     }

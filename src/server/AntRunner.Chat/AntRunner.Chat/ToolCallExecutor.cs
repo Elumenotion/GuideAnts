@@ -54,7 +54,7 @@ internal sealed class ToolCallExecutor
         var ctx = scope.Context;
 
         // The facade has already ensured the cache for this assistant before constructing us.
-        if (!ThreadRun.RequestBuilders.TryGet(assistantName, out var builders, _includeSubAgentTool))
+        if (!ThreadRun.RequestBuilders.TryGet(assistantName, out var builders, _includeSubAgentTool, ctx.TeamId))
             throw new Exception($"No request builders found for {assistantName}");
 
         var toolCallTasks = new List<Task<ToolOutput>>();

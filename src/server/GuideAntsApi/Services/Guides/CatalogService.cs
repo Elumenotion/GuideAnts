@@ -242,7 +242,7 @@ public class CatalogService : ICatalogService
     public async Task<IEnumerable<GlobalAssistantDto>> GetGlobalAssistantsAsync()
     {
         return await _context.Assistants
-            .Where(a => a.IsGlobal)
+            .Where(a => a.OwnerTeamId == null)
             .Where(ga => true)
             .OrderBy(ga => ga.DisplayOrder)
             .Select(ga => new GlobalAssistantDto(
@@ -262,7 +262,7 @@ public class CatalogService : ICatalogService
     public async Task<GlobalAssistantDetailsDto?> GetGlobalAssistantAsync(Guid id)
     {
         var assistant = await _context.Assistants
-            .Where(a => a.IsGlobal)
+            .Where(a => a.OwnerTeamId == null)
             .Include(ga => ga.Tools).ThenInclude(gat => gat.Tool)
             .Where(ga => ga.Id == id && true)
             .FirstOrDefaultAsync();
@@ -298,7 +298,7 @@ public class CatalogService : ICatalogService
     public async Task<byte[]?> GetGlobalAssistantAvatarBytesAsync(Guid id)
     {
         var assistant = await _context.Assistants
-            .Where(a => a.IsGlobal && a.Id == id)
+            .Where(a => a.OwnerTeamId == null && a.Id == id)
             .FirstOrDefaultAsync();
 
         return assistant?.AvatarImageBytes;

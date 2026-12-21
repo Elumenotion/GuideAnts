@@ -15,9 +15,20 @@ import BaseEntityEditor from '../components/guides/editor/BaseEntityEditor';
  * - Export functionality
  */
 export default function AssistantEditor() {
-  const { projectId, assistantId } = useParams<{ projectId?: string; assistantId?: string }>();
+  const { projectId, assistantId, teamId } = useParams<{
+    projectId?: string;
+    assistantId?: string;
+    teamId?: string;
+  }>();
 
   // Global (no-project) assistant editor: env form manages the assistant default
   // environment; save routes by ProjectId presence on the server.
-  return <BaseEntityEditor entityType="assistant" entityId={assistantId} projectId={projectId} />;
+  return (
+    <BaseEntityEditor
+      entityType="assistant"
+      entityId={assistantId}
+      projectId={projectId}
+      teamId={teamId}
+    />
+  );
 }

@@ -105,7 +105,7 @@ using var scope = CreateDbScope();
         var project = await context.Projects
             .AsNoTracking()
             .Where(p => p.Id == projectId)
-            .Select(p => new { p.Id })
+            .Select(p => new { p.Id, p.TeamId })
             .FirstOrDefaultAsync();
         
         if (project == null) throw new ArgumentException("Project not found");
@@ -119,12 +119,14 @@ using var scope = CreateDbScope();
                 nameof(createDto));
         }
 
-        // Verify that requestedGuideId is a valid guide ID (owner-scoped or global)
+        // Verify that requestedGuideId is a valid guide ID (owner-scoped or global).
+        // A notebook cannot be bound against a foreign team's guide by id.
         var guide = await context.Assistants
             .AsNoTracking()
-            .Where(a => a.Id == requestedGuideId.Value 
-                && a.Kind == AssistantKind.Guide 
-                && a.IsActive)
+            .Where(a => a.Id == requestedGuideId.Value
+                && a.Kind == AssistantKind.Guide
+                && a.IsActive
+                && (project.TeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == project.TeamId.Value))
             .FirstOrDefaultAsync();
         
         if (guide == null)

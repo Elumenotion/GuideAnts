@@ -4,6 +4,7 @@ import { api } from '../../../../services/api';
 import { formatLimitDisplay } from '../toolLimits/toolLimitDisplay';
 
 interface CrewMemberLimitsRowProps {
+  teamId?: string;
   projectId?: string;
   assistantId: string;
   assistantName: string;
@@ -11,6 +12,7 @@ interface CrewMemberLimitsRowProps {
 }
 
 export function CrewMemberLimitsRow({
+  teamId,
   projectId,
   assistantId,
   assistantName,
@@ -34,7 +36,9 @@ export function CrewMemberLimitsRow({
 
     const loadLimits = async () => {
       try {
-        const details = await api.guides.assistants.get(assistantId, projectId ?? undefined);
+        const details = teamId
+          ? await api.teamGuides.assistants.get(teamId, assistantId)
+          : await api.guides.assistants.get(assistantId, projectId ?? undefined);
         if (!cancelled) {
           setMaxToolCallsPerTurn(details.maxToolCallsPerTurn ?? null);
         }
@@ -55,7 +59,7 @@ export function CrewMemberLimitsRow({
     return () => {
       cancelled = true;
     };
-  }, [assistantId, projectId, initialMaxToolCallsPerTurn]);
+  }, [assistantId, teamId, projectId, initialMaxToolCallsPerTurn]);
 
   const handleEditLimits = () => {
     navigate(projectId ? `/projects/${projectId}/guides/assistant/${assistantId}?tab=tools&toolsSubTab=global` : `/guides/assistant/${assistantId}?tab=tools&toolsSubTab=global`);

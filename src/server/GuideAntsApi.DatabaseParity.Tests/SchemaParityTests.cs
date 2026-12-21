@@ -325,7 +325,8 @@ public sealed class SchemaParityTests
         mustDefer.Should().BeEquivalentTo(
             Key("GuideMembers", "FK_GuideMembers_Assistants_AssistantId"),
             Key("MessageAttachments", "FK_MessageAttachments_NotebookFiles_NotebookFileId"),
-            Key("UserRoles", "FK_UserRoles_Users_AssignedByUserId"));
+            Key("UserRoles", "FK_UserRoles_Users_AssignedByUserId"),
+            Key("ProjectUserRoles", "FK_ProjectUserRoles_Users_AssignedByUserId"));
         alreadyOrdered.Should().BeEquivalentTo(
             Key("AgentInvocations", "FK_AgentInvocations_AgentInvocations_ParentInvocationId"),
             Key("ContentFileVersions", "FK_ContentFileVersions_ContentFileVersions_OriginVersionId"),

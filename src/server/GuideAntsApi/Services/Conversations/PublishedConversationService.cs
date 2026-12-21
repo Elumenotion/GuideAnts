@@ -139,7 +139,8 @@ public class PublishedConversationService : IPublishedConversationService
             clientContext: null,
             cancellationToken: cancellationToken);
 
-        var assistantDefForResume = await AssistantUtility.GetAssistantCreateRequest(assistantName)
+        var resumeTeamId = dbConversation.Notebook.Project?.TeamId;
+        var assistantDefForResume = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: resumeTeamId)
             ?? throw new InvalidOperationException($"Assistant definition not found for {assistantName}");
         var resolvedResume = _chatModelResolver.Resolve(assistantDefForResume.Model);
 
@@ -251,7 +252,7 @@ public class PublishedConversationService : IPublishedConversationService
             modelDeploymentId = request.ModelDeploymentId ?? string.Empty;
             if (string.IsNullOrWhiteSpace(modelDeploymentId))
             {
-                var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName)
+                var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: dbConversation.Notebook.Project?.TeamId)
                     ?? throw new InvalidOperationException($"Assistant definition not found for {assistantName}.");
                 // An unset assistant model is valid: the resolver supplies the configured default deployment.
                 modelDeploymentId = assistantDef.Model ?? string.Empty;
@@ -607,7 +608,9 @@ public class PublishedConversationService : IPublishedConversationService
             return currentMessageSequence;
         }
 
-        var assistantDefForResume = await AssistantUtility.GetAssistantCreateRequest(assistantName)
+        var deferredTeamId = await AntRunner.ToolCalling.AssistantDefinitions.Storage.DatabaseStorage
+            .GetTeamIdFromProjectIdAsync(dbConversation.Notebook.ProjectId);
+        var assistantDefForResume = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: deferredTeamId)
             ?? throw new InvalidOperationException($"Assistant definition not found for {assistantName}");
 
         var clientToolNames = CollectClientToolNames(clientToolDefinitions);
@@ -699,6 +702,7 @@ public class PublishedConversationService : IPublishedConversationService
         {
             TurnIndex = dbTurn.TurnIndex,
             AssistantId = publishedAssistantId,
+            TeamId = deferredTeamId,
             NotebookConversationMessageId = notebookConversationMessageId
         };
 
@@ -822,7 +826,8 @@ public class PublishedConversationService : IPublishedConversationService
 
         var crewMember = await db.GuideMembers
             .AsNoTracking()
-            .Where(gm => gm.GuideId == guideId && gm.Assistant.Name == assistantName)
+            .Where(gm => gm.GuideId == guideId && gm.Assistant.Name == assistantName
+                && (gm.Assistant.OwnerTeamId == null || gm.Guide.OwnerTeamId == gm.Assistant.OwnerTeamId))
             .Select(gm => new { gm.AssistantId, Name = gm.Assistant.Name })
             .FirstOrDefaultAsync(cancellationToken);
 

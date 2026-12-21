@@ -52,6 +52,7 @@ public sealed class McpToolExecutor(
         var connection = await McpToolSourceConnectionReader.ResolveConnectionAsync(
             assistantName,
             mcpServerUrl,
+            context.TeamId,
             cancellationToken);
         if (connection is null)
         {

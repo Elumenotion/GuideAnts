@@ -15,6 +15,7 @@ import Privacy from '@/pages/Privacy';
 import GuidesDashboard from '../pages/GuidesDashboard';
 import GuideEditor from '../pages/GuideEditor';
 import GlobalGuides from '../pages/GlobalGuides';
+import TeamGuidesDashboard from '../pages/TeamGuidesDashboard';
 import AssistantEditor from '../pages/AssistantEditor';
 import PublicGuide from '../pages/PublicGuide';
 import GuideUsagePage from '../pages/GuideUsagePage';
@@ -99,6 +100,15 @@ const AppContent = () => {
       <Route path="guides/assistant/new" element={withAdminProtection(<AssistantEditor />)} />
       <Route path="guides/assistant/:assistantId" element={withAdminProtection(<AssistantEditor />)} />
       <Route path="guides/assistant/:assistantId/usage" element={withAdminProtection(<GuideUsagePage />)} />
+
+      {/* Team-scoped guide routes: approved users only (ProtectedRoute); the
+          dashboard gates management by team role from /api/teams/me, and the
+          server guard returns 404 for non-owners. */}
+      <Route path="teams/:teamId/guides" element={withProtection(<TeamGuidesDashboard />)} />
+      <Route path="teams/:teamId/guides/guide/new" element={withProtection(<GuideEditor />)} />
+      <Route path="teams/:teamId/guides/guide/:guideId" element={withProtection(<GuideEditor />)} />
+      <Route path="teams/:teamId/guides/assistant/new" element={withProtection(<AssistantEditor />)} />
+      <Route path="teams/:teamId/guides/assistant/:assistantId" element={withProtection(<AssistantEditor />)} />
 
       <Route path="/projects/:projectId/guides" element={withAdminProtection(withProjectProvider(<GuidesDashboard />))} />
       <Route path="/projects/:projectId/guides/guide/new" element={withAdminProtection(withProjectProvider(<GuideEditor />))} />

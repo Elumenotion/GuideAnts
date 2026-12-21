@@ -34,7 +34,7 @@ public sealed class GuideExportImportServiceDeep2Tests
         var name = $"Reasoning {numeric} {Guid.NewGuid():N}";
         await using var zip = CreateAssistantZip(name, reasoningEffort: numeric);
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         result.Success.Should().BeTrue();
         var assistant = await context.Assistants.SingleAsync(a => a.Id == result.GuideId);
@@ -55,7 +55,7 @@ public sealed class GuideExportImportServiceDeep2Tests
         var name = $"Reasoning String {Guid.NewGuid():N}";
         await using var zip = CreateAssistantZip(name, reasoningEffortString: "high");
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         var assistant = await context.Assistants.SingleAsync(a => a.Id == result.GuideId);
         assistant.ReasoningEffort.Should().Be("high");
@@ -87,7 +87,7 @@ public sealed class GuideExportImportServiceDeep2Tests
         var name = $"Model Found {Guid.NewGuid():N}";
         await using var zip = CreateAssistantZip(name, model: "gpt-real");
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         result.Success.Should().BeTrue();
         result.Warnings.Should().NotContain(w => w.Contains("catalog model", StringComparison.OrdinalIgnoreCase));
@@ -108,7 +108,7 @@ public sealed class GuideExportImportServiceDeep2Tests
 
         await using var zip = CreateAssistantZipWithOAuth($"OAuth Assistant {Guid.NewGuid():N}");
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         result.Success.Should().BeTrue();
         var provider = await context.AssistantAuthProviders
@@ -133,7 +133,7 @@ public sealed class GuideExportImportServiceDeep2Tests
         var guideName = $"Content Types {Guid.NewGuid():N}";
         await using var zip = CreateGuideZipWithVariedFiles(guideName);
 
-        var result = await service.ImportGuideAsync(zip);
+        var result = await service.ImportGuideAsync(null, zip);
 
         result.Success.Should().BeTrue();
         var guide = await context.Assistants

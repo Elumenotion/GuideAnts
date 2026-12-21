@@ -159,6 +159,9 @@ namespace GuideAntsApi.DataModel.Models
         /// </summary>
         public string? HomePageMarkdown { get; set; }
 
+        public Guid? OwnerTeamId { get; set; }
+        public Team? OwnerTeam { get; set; }
+
         [Required]
         public DateTime Created { get; set; } = DateTime.UtcNow;
 

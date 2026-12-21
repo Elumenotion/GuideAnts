@@ -104,26 +104,6 @@ public class ConversationManagerTests
         _context.SaveChanges();
     }
 
-    #region CreateConversationAsync Tests
-    [TestMethod]
-    public async Task CreateConversationAsync_WithoutDatabaseAssistantDefinition_ShouldThrowException()
-    {
-        await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => _manager.CreateConversationAsync(_conversationId, "assistant"));
-    }
-
-    [TestMethod]
-    public async Task CreateConversationAsync_WithInvalidAssistant_ShouldThrowException()
-    {
-        // Arrange
-        string invalidAssistantName = "non-existent-assistant";
-
-        // Act & Assert
-        await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => _manager.CreateConversationAsync(_conversationId, invalidAssistantName));
-    }
-    #endregion
-
     #region LoadConversationAsync Tests
     [TestMethod]
     public async Task LoadConversationAsync_WithNonExistentConversation_ShouldThrowException()

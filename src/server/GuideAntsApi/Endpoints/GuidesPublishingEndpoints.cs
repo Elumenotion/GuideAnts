@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,6 +8,7 @@ using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Mcp;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -22,7 +23,7 @@ public static class GuidesPublishingEndpoints
     /// <summary>
     /// Maps a PublishedGuide entity to a PublishedGuideDto.
     /// </summary>
-    private static PublishedGuideDto ToDto(PublishedGuide pg, Guid projectId)
+    internal static PublishedGuideDto ToDto(PublishedGuide pg, Guid projectId)
     {
         return new PublishedGuideDto
         {
@@ -282,9 +283,11 @@ var guide = await db.Assistants
         group.MapGet("/in-project/{projectId}", async (
             Guid guideId,
             Guid projectId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
-            // Verify project access
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
 
 var publishedGuide = await db.PublishedGuides
                 .Include(pg => pg.Guide)
@@ -658,7 +661,7 @@ publishedGuide.Active = false;
         return $"{scheme}://{context.Request.Host.Value}/api".TrimEnd('/');
     }
 
-    private static string? SerializeWireApiConfig(PublishedWireApiConfigDto? config)
+    internal static string? SerializeWireApiConfig(PublishedWireApiConfigDto? config)
     {
         return config == null ? null : JsonSerializer.Serialize(config, WireApiJsonOptions);
     }

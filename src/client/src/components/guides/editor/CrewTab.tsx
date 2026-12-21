@@ -1,6 +1,7 @@
 import { GuideCrewManager } from '../guideEditor/GuideCrewManager';
 
 interface CrewTabProps {
+  teamId?: string;
   projectId?: string;
   selectedAssistantIds: string[];
   crewMemberLimitById: Record<string, number | null | undefined>;
@@ -13,6 +14,7 @@ interface CrewTabProps {
 }
 
 export function CrewTab({
+  teamId,
   projectId,
   selectedAssistantIds,
   crewMemberLimitById,
@@ -25,6 +27,7 @@ export function CrewTab({
 }: CrewTabProps) {
   return (
     <GuideCrewManager
+      teamId={teamId}
       projectId={projectId}
       selectedAssistantIds={selectedAssistantIds}
       crewMemberLimitById={crewMemberLimitById}

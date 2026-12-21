@@ -2,6 +2,9 @@ using GuideAntsApi.Models;
 using GuideAntsApi.Services.Core;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -16,8 +19,9 @@ public static class ProjectContentFileMarkdownEndpoints
             .WithOpenApi();
 
         // Get markdown shadow for latest version of a file
-        group.MapGet("/{fileId}/markdown", async (Guid projectId, Guid fileId, IContentFileService contentFileService, IMarkdownExtractionService markdownService) =>
+        group.MapGet("/{fileId}/markdown", async (Guid projectId, Guid fileId, IContentFileService contentFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             // Get the file first to determine the latest version
             var file = await contentFileService.GetAsync(projectId, fileId);
             if (file == null)
@@ -52,8 +56,9 @@ public static class ProjectContentFileMarkdownEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get markdown shadow for specific version of a file
-        group.MapGet("/{fileId}/versions/{versionNumber}/markdown", async (Guid projectId, Guid fileId, int versionNumber, IContentFileService contentFileService, IMarkdownExtractionService markdownService) =>
+        group.MapGet("/{fileId}/versions/{versionNumber}/markdown", async (Guid projectId, Guid fileId, int versionNumber, IContentFileService contentFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             // Get the specific version
             var versions = await contentFileService.GetVersionsAsync(projectId, fileId);
             var version = versions.FirstOrDefault(v => v.VersionNumber == versionNumber);
@@ -83,8 +88,9 @@ public static class ProjectContentFileMarkdownEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get markdown content for latest version of a file
-        group.MapGet("/{fileId}/markdown/content", async (Guid projectId, Guid fileId, IContentFileService contentFileService, IMarkdownExtractionService markdownService) =>
+        group.MapGet("/{fileId}/markdown/content", async (Guid projectId, Guid fileId, IContentFileService contentFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             // Get the file first to determine the latest version
             var file = await contentFileService.GetAsync(projectId, fileId);
             if (file == null)
@@ -116,8 +122,9 @@ public static class ProjectContentFileMarkdownEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get markdown content for specific version of a file
-        group.MapGet("/{fileId}/versions/{versionNumber}/markdown/content", async (Guid projectId, Guid fileId, int versionNumber, IContentFileService contentFileService, IMarkdownExtractionService markdownService) =>
+        group.MapGet("/{fileId}/versions/{versionNumber}/markdown/content", async (Guid projectId, Guid fileId, int versionNumber, IContentFileService contentFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             // Get the specific version
             var versions = await contentFileService.GetVersionsAsync(projectId, fileId);
             var version = versions.FirstOrDefault(v => v.VersionNumber == versionNumber);
@@ -144,8 +151,9 @@ public static class ProjectContentFileMarkdownEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Retry failed markdown extraction for latest version
-        group.MapPost("/{fileId}/markdown/retry", async (Guid projectId, Guid fileId, IContentFileService contentFileService, IMarkdownExtractionService markdownService) =>
+        group.MapPost("/{fileId}/markdown/retry", async (Guid projectId, Guid fileId, IContentFileService contentFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             // Get the file first to determine the latest version
             var file = await contentFileService.GetAsync(projectId, fileId);
             if (file == null)

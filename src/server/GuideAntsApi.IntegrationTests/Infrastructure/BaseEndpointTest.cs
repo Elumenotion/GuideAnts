@@ -141,6 +141,16 @@ public abstract class BaseEndpointTest : BaseIntegrationTest
         // Delete projects
         await dbContext.Projects.ExecuteDeleteAsync();
 
+        // P1 membership rows reference Projects (cascade) and Users. Delete
+        // them explicitly before Teams/Users: Teams.CreatedByUserId is
+        // Restrict, so a Team row blocks deleting its creator user.
+        // Assistants.OwnerTeamId is Restrict too: null it before deleting
+        // Teams (team-owned guides seeded by P5 tests).
+        await dbContext.ProjectUserRoles.ExecuteDeleteAsync();
+        await dbContext.TeamMemberships.ExecuteDeleteAsync();
+        await dbContext.Assistants.ExecuteUpdateAsync(set => set.SetProperty(a => a.OwnerTeamId, (Guid?)null));
+        await dbContext.Teams.ExecuteDeleteAsync();
+
         // Delete test users
         await dbContext.Users
             .Where(u => EF.Functions.Like(u.Email, "%@example.com%") || EF.Functions.Like(u.Email, "%test%"))

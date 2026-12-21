@@ -206,12 +206,18 @@ public sealed class ProjectScheduledJobExecutor : IProjectScheduledJobExecutor
             }
         }
 
+        var jobTeamId = await db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == job.ProjectId)
+            .Select(p => p.TeamId)
+            .FirstOrDefaultAsync(cancellationToken);
         var context = new InvocationContext(
             job.ProjectId,
             job.NotebookId,
             attributionConversationId ?? Guid.Empty)
         {
             AssistantId = ownerGuideId,
+            TeamId = jobTeamId,
             SandboxWireOverrides = sandboxWireOverrides,
         };
 

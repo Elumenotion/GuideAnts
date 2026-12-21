@@ -589,3 +589,96 @@ describe('api.settings.chatDefaults', () => {
     );
   });
 });
+
+
+describe('api.teamGuides', () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  const jsonResponse = (data: unknown) => ({
+    ok: true,
+    status: 200,
+    json: vi.fn().mockResolvedValue(data),
+  });
+
+  it('lists team guides under the team route', async () => {
+    mockFetch.mockResolvedValue(jsonResponse([{ id: 'g1', name: 'Team Guide' }]));
+
+    const result = await api.teamGuides.guides.list('team-1');
+
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(expect.stringContaining('/teams/team-1/guides'));
+    expect(result).toEqual([{ id: 'g1', name: 'Team Guide' }]);
+  });
+
+  it('creates a team guide with a POST to the team route', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 'g2' }));
+
+    await api.teamGuides.guides.create('team-1', { name: 'New Guide' });
+
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(expect.stringContaining('/teams/team-1/guides'));
+    expect(mockFetch.mock.calls[0]?.[1]?.method).toBe('POST');
+    expect(JSON.parse(mockFetch.mock.calls[0]?.[1]?.body as string)).toEqual({ name: 'New Guide' });
+  });
+
+  it('updates and deletes a team guide by id', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 'g1' }));
+
+    await api.teamGuides.guides.update('team-1', 'g1', { name: 'Renamed' });
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(expect.stringContaining('/teams/team-1/guides/g1'));
+    expect(mockFetch.mock.calls[0]?.[1]?.method).toBe('PUT');
+
+    mockFetch.mockResolvedValue({ ok: true, status: 204, json: vi.fn() });
+    await api.teamGuides.guides.delete('team-1', 'g1');
+    expect(mockFetch.mock.calls[1]?.[0]).toEqual(expect.stringContaining('/teams/team-1/guides/g1'));
+    expect(mockFetch.mock.calls[1]?.[1]?.method).toBe('DELETE');
+  });
+
+  it('publishes a team guide into a project of the team', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 'pub-1', guideId: 'g1' }));
+
+    await api.teamGuides.guides.publish('team-1', 'g1', { projectId: 'project-1' });
+
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(
+      expect.stringContaining('/teams/team-1/guides/g1/publish'),
+    );
+    expect(mockFetch.mock.calls[0]?.[1]?.method).toBe('POST');
+    expect(JSON.parse(mockFetch.mock.calls[0]?.[1]?.body as string)).toEqual({ projectId: 'project-1' });
+  });
+
+  it('looks up a team guide published in a project', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 'pub-1' }));
+
+    await api.teamGuides.guides.getPublishedInProject('team-1', 'g1', 'project-1');
+
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(
+      expect.stringContaining('/teams/team-1/guides/g1/publish/in-project/project-1'),
+    );
+  });
+
+  it('lists and creates team assistants under the team route', async () => {
+    mockFetch.mockResolvedValue(jsonResponse([{ id: 'a1', name: 'Team Assistant' }]));
+
+    await api.teamGuides.assistants.list('team-1');
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(expect.stringContaining('/teams/team-1/assistants'));
+
+    mockFetch.mockResolvedValue(jsonResponse({ id: 'a2' }));
+    await api.teamGuides.assistants.create('team-1', { name: 'New Assistant' });
+    expect(mockFetch.mock.calls[1]?.[1]?.method).toBe('POST');
+  });
+
+  it('previews a team operation under the team route', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ toolDefinition: '{}' }));
+
+    await api.teamGuides.operations.preview('team-1', { schemaFragmentJson: '{}' } as any);
+
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(expect.stringContaining('/teams/team-1/operations/preview'));
+    expect(mockFetch.mock.calls[0]?.[1]?.method).toBe('POST');
+  });
+
+  it('throws when the team guide endpoint fails', async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found' });
+
+    await expect(api.teamGuides.guides.get('team-1', 'missing')).rejects.toThrow();
+  });
+});

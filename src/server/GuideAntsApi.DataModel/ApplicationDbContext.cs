@@ -18,6 +18,9 @@ namespace GuideAntsApi.DataModel
         public DbSet<User> Users { get; set; } = null!;
         public DbSet<UserRole> UserRoles { get; set; } = null!;
         public DbSet<Project> Projects { get; set; } = null!;
+        public DbSet<Team> Teams { get; set; } = null!;
+        public DbSet<TeamMembership> TeamMemberships { get; set; } = null!;
+        public DbSet<ProjectUserRole> ProjectUserRoles { get; set; } = null!;
         public DbSet<ProjectAssistantEnvironment> ProjectAssistantEnvironments { get; set; } = null!;
         
         public DbSet<NotebookTemplate> NotebookTemplates { get; set; } = null!;
@@ -723,8 +726,13 @@ namespace GuideAntsApi.DataModel
             // ------------------------------------------------------------
             modelBuilder.Entity<Assistant>(b =>
             {
-                b.HasIndex(x => x.Name)
-                 .IsUnique();
+                b.HasIndex(x => new { x.OwnerTeamId, x.Name })
+                 .IsUnique()
+                 .HasFilter("[OwnerTeamId] IS NOT NULL")
+                 .HasDatabaseName("IX_Assistants_OwnerTeamId_Name_Unique");
+
+                b.HasIndex(x => new { x.OwnerTeamId, x.Kind })
+                 .HasDatabaseName("IX_Assistants_OwnerTeamId_Kind");
                  
                 b.Property(x => x.ReasoningEffort).HasMaxLength(64).HasComment("Model-specific reasoning effort value.");
                 b.Property(x => x.ToolResourcesJson).HasColumnType("nvarchar(max)");
@@ -740,6 +748,11 @@ namespace GuideAntsApi.DataModel
                  .WithMany(m => m.Assistants)
                  .HasForeignKey(x => x.ModelId)
                  .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne(x => x.OwnerTeam)
+                 .WithMany()
+                 .HasForeignKey(x => x.OwnerTeamId)
+                 .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<AssistantTool>(b =>
@@ -1410,6 +1423,66 @@ namespace GuideAntsApi.DataModel
                     .HasFilter("[Status] IN (0, 1)")
                     .HasDatabaseName("IX_SharedWorkingFolderLinks_NotebookId_LinkRelativePath_ActiveUnique");
             });
+
+            // ------------------------------------------------------------
+            // Teams and project membership (P1)
+            // ------------------------------------------------------------
+            modelBuilder.Entity<Team>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+
+                b.HasOne(x => x.CreatedByUser)
+                 .WithMany()
+                 .HasForeignKey(x => x.CreatedByUserId)
+                 .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<TeamMembership>(b =>
+            {
+                b.HasKey(x => new { x.TeamId, x.UserId });
+                b.HasIndex(x => x.UserId)
+                 .HasDatabaseName("IX_TeamMemberships_UserId");
+
+                b.HasOne(x => x.Team)
+                 .WithMany(t => t.Memberships)
+                 .HasForeignKey(x => x.TeamId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(x => x.User)
+                 .WithMany(u => u.TeamMemberships)
+                 .HasForeignKey(x => x.UserId)
+                 .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ProjectUserRole>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.HasIndex(x => new { x.ProjectId, x.UserId })
+                 .IsUnique()
+                 .HasDatabaseName("IX_ProjectUserRoles_ProjectId_UserId_Unique");
+
+                b.HasOne(x => x.Project)
+                 .WithMany(p => p.ProjectUserRoles)
+                 .HasForeignKey(x => x.ProjectId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(x => x.User)
+                 .WithMany(u => u.ProjectUserRoles)
+                 .HasForeignKey(x => x.UserId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(x => x.AssignedByUser)
+                 .WithMany()
+                 .HasForeignKey(x => x.AssignedByUserId)
+                 .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<Project>()
+                .HasOne(p => p.Team)
+                .WithMany(t => t.Projects)
+                .HasForeignKey(p => p.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             if (Database.IsNpgsql()) PostgresModelAdapter.Apply(modelBuilder);
         }

@@ -23,7 +23,8 @@ public sealed record PublishedApiExecutionContext(
     Guid? InternalUserId,
     string SourceChannel,
     string ExternalRequestId,
-    string EndpointName);
+    string EndpointName,
+    Guid TeamId = default);
 
 public sealed record PublishedApiExecutionResolution(
     bool Success,

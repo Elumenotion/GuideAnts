@@ -70,6 +70,16 @@ public sealed class SharedWorkingFolderEndpointsTests : BaseEndpointTest
         await db.SaveChangesAsync();
         _projectId = project.Id;
 
+        // P2: the seeded project needs a membership row for the default
+        // integration user before project-scoped endpoints accept it.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+        await db.SaveChangesAsync();
+
         var notebook = new Notebook
         {
             ProjectId = _projectId,
@@ -191,9 +201,9 @@ public sealed class SharedWorkingFolderEndpointsTests : BaseEndpointTest
     [TestMethod]
     public async Task WriteInNotebookA_IsVisibleInNotebookB_NoStaleCache()
     {
-        if (!CanCreateDirectorySymlinks())
+        if (!CanTraverseDirectorySymlinks())
         {
-            Assert.Inconclusive("Directory symlink creation is not available in this environment.");
+            Assert.Inconclusive("Directory symlink traversal is not available in this environment.");
         }
 
         var created = await Client.PostAsJsonAsync(
@@ -471,9 +481,9 @@ public sealed class SharedWorkingFolderEndpointsTests : BaseEndpointTest
     [TestMethod]
     public async Task DeleteProject_RemovesSharedBytesRoot()
     {
-        if (!CanCreateDirectorySymlinks())
+        if (!CanTraverseDirectorySymlinks())
         {
-            Assert.Inconclusive("Directory symlink creation is not available in this environment.");
+            Assert.Inconclusive("Directory symlink traversal is not available in this environment.");
         }
 
         var created = await Client.PostAsJsonAsync(
@@ -539,6 +549,37 @@ public sealed class SharedWorkingFolderEndpointsTests : BaseEndpointTest
         {
             Directory.CreateSymbolicLink(linkDir, targetDir);
             return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            TryDeleteDirectory(baseDir);
+        }
+    }
+
+    private static bool CanTraverseDirectorySymlinks()
+    {
+        var baseDir = CreateTempDirectory("symlink-traversal-probe");
+        var targetDir = Path.Combine(baseDir, "target");
+        var linkDir = Path.Combine(baseDir, "link");
+        Directory.CreateDirectory(targetDir);
+        File.WriteAllText(Path.Combine(targetDir, "probe.txt"), "probe");
+
+        try
+        {
+            Directory.CreateSymbolicLink(linkDir, targetDir);
+            // Creation alone is not enough: the runtime refuses to traverse a
+            // reparse point it considers untrusted (IOException: "untrusted
+            // mount point") when the process lacks SeCreateSymbolicLinkPrivilege.
+            // Probe traversal itself so traversal-dependent tests skip instead
+            // of failing; tests that only check Directory.Exists on the link
+            // keep using CanCreateDirectorySymlinks().
+            return Directory
+                .EnumerateFiles(baseDir, "*", SearchOption.AllDirectories)
+                .Any(f => f.Contains("probe.txt", StringComparison.OrdinalIgnoreCase));
         }
         catch
         {

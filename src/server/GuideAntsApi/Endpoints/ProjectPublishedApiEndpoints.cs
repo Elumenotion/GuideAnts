@@ -7,6 +7,7 @@ using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.SystemGuide;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -87,8 +88,10 @@ public static class ProjectPublishedApiEndpoints
         // Get the project published API configuration (null when not configured)
         group.MapGet("/", async (
             Guid projectId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var api = await db.ProjectPublishedApis
                 .AsNoTracking()
                 .Include(a => a.Models)
@@ -104,8 +107,10 @@ public static class ProjectPublishedApiEndpoints
         group.MapPut("/", async (
             Guid projectId,
             UpdateProjectPublishedApiDto dto,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var projectExists = await db.Projects.AnyAsync(p => p.Id == projectId && !p.Deleted);
             if (!projectExists)
             {
@@ -156,8 +161,10 @@ public static class ProjectPublishedApiEndpoints
         group.MapPost("/models", async (
             Guid projectId,
             AddProjectPublishedApiModelDto dto,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var guide = await db.Assistants.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.Id == dto.GuideId && a.Kind == AssistantKind.Guide);
             if (guide is null)
@@ -224,8 +231,10 @@ public static class ProjectPublishedApiEndpoints
             Guid projectId,
             Guid modelId,
             AddProjectPublishedApiModelDto dto,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var api = await db.ProjectPublishedApis
                 .Include(a => a.Models)
                 .ThenInclude(m => m.Guide)
@@ -273,8 +282,10 @@ public static class ProjectPublishedApiEndpoints
         group.MapDelete("/models/{modelId:guid}", async (
             Guid projectId,
             Guid modelId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var api = await db.ProjectPublishedApis
                 .Include(a => a.Models)
                 .FirstOrDefaultAsync(a => a.ProjectId == projectId);
@@ -299,8 +310,10 @@ public static class ProjectPublishedApiEndpoints
         // Generate or regenerate the project API key (shown once)
         group.MapPost("/api-key", async (
             Guid projectId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var api = await db.ProjectPublishedApis
                 .FirstOrDefaultAsync(a => a.ProjectId == projectId);
 
@@ -328,8 +341,10 @@ public static class ProjectPublishedApiEndpoints
         // Remove the project API key (rejects all wire requests until regenerated)
         group.MapDelete("/api-key", async (
             Guid projectId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var api = await db.ProjectPublishedApis
                 .FirstOrDefaultAsync(a => a.ProjectId == projectId);
 

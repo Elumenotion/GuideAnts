@@ -7,6 +7,7 @@ import { CrewMemberLimitOverrideField } from '../editor/crew/CrewMemberLimitOver
 import { CrewMemberTurnContextToggle } from '../editor/crew/CrewMemberTurnContextToggle';
 
 interface GuideCrewManagerProps {
+  teamId?: string;
   projectId?: string;
   selectedAssistantIds: string[];
   crewMemberLimitById: Record<string, number | null | undefined>;
@@ -96,6 +97,7 @@ function AssistantAvatar({ avatarUrl, name, isGlobal }: AssistantAvatarProps) {
 }
 
 export function GuideCrewManager({
+  teamId,
   projectId,
   selectedAssistantIds,
   crewMemberLimitById,
@@ -118,7 +120,7 @@ export function GuideCrewManager({
   const loadAssistants = async () => {
     try {
       const [teamData, globalData] = await Promise.all([
-        api.guides.assistants.list(),
+        teamId ? api.teamGuides.assistants.list(teamId) : api.guides.assistants.list(),
         api.guides.catalogs.globalAssistants(),
       ]);
       setTeamAssistants(teamData);
@@ -349,6 +351,7 @@ export function GuideCrewManager({
                           </button>
                         </div>
                         <CrewMemberLimitsRow
+                          teamId={teamId}
                           projectId={projectId}
                           assistantId={assistant.id}
                           assistantName={assistant.name}

@@ -6,6 +6,9 @@ public interface IWireExecutionContext
 {
     Guid ProjectId { get; }
 
+    /// <summary>Team owning the project (resolved from the project's TeamId; Guid.Empty = global only).</summary>
+    Guid TeamId { get; }
+
     Guid NotebookId { get; }
 
     Guid OwnerAssistantId { get; }

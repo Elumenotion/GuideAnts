@@ -3,6 +3,8 @@ using System.Diagnostics;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Models;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Services.Core;
 
@@ -19,12 +21,20 @@ public interface IProjectService
     Task<bool> ClearHomePageAsync(Guid projectId);
 }
 
-public class ProjectService(IServiceScopeFactory scopeFactory, IConfiguration configuration, IStoragePathResolver pathResolver, ILogger<ProjectService> logger) : IProjectService
+public class ProjectService(
+    IServiceScopeFactory scopeFactory,
+    IConfiguration configuration,
+    IStoragePathResolver pathResolver,
+    ILogger<ProjectService> logger,
+    ICurrentUserService? currentUserService = null,
+    ITeamAccessService? teamAccessService = null) : IProjectService
 {
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
     private readonly IConfiguration _configuration = configuration;
     private readonly IStoragePathResolver _pathResolver = pathResolver;
     private readonly ILogger<ProjectService> _logger = logger;
+    private readonly ICurrentUserService? _currentUserService = currentUserService;
+    private readonly ITeamAccessService? _teamAccessService = teamAccessService;
 
     // Backward-compatible overload used by tests.
     public ProjectService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<ProjectService> logger)
@@ -34,6 +44,55 @@ public class ProjectService(IServiceScopeFactory scopeFactory, IConfiguration co
             new LegacyStoragePathResolver(configuration["FileStorage:Path"] ?? throw new InvalidOperationException("FileStorage:Path is not configured")),
             logger)
     { }
+
+    // Tests that construct ProjectService without access services exercise the
+    // pre-P2 behaviour (no membership enforcement). The DI-registered service
+    // always gets both, and endpoint handlers enforce access independently.
+    private bool HasAccessServices => _currentUserService is not null && _teamAccessService is not null;
+
+    private async Task EnsureAsync(Guid projectId, ProjectRole minimumRole, CancellationToken cancellationToken = default)
+    {
+        if (!HasAccessServices)
+        {
+            return;
+        }
+
+        // System-project reads are governed by the system-project guard
+        // (global Admin only), not membership: the endpoint filter has
+        // already rejected non-admins, so an Admin reading a system project
+        // must not be 404'd here. Writes to system projects stay
+        // membership-gated except for that same admin read exemption.
+        if (minimumRole == ProjectRole.Reader)
+        {
+            using var scope = CreateDbScope();
+            var context = GetDbContext(scope);
+            var isSystemProject = await context.Projects
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == projectId && !p.Deleted && p.IsSystemProject, cancellationToken)
+                .ConfigureAwait(false);
+            if (isSystemProject)
+            {
+                var currentUser = await _currentUserService!.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+                if (currentUser?.Role == Role.Admin)
+                {
+                    return;
+                }
+            }
+        }
+
+        await ProjectAccessEnforcement.EnsureAsync(_teamAccessService!, _currentUserService!, projectId, minimumRole, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Guid?> TryGetCurrentUserIdAsync(CancellationToken cancellationToken = default)
+    {
+        if (_currentUserService is null)
+        {
+            return null;
+        }
+
+        var currentUser = await _currentUserService.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+        return currentUser?.UserId;
+    }
 
     /// <summary>
     /// Creates a new scope and returns the DbContext. Use with 'using' statement.
@@ -46,7 +105,11 @@ public class ProjectService(IServiceScopeFactory scopeFactory, IConfiguration co
     private static ApplicationDbContext GetDbContext(IServiceScope scope) => 
         scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-    private static ProjectDto ToProjectDto(Project project)
+    private static ProjectDto ToProjectDto(
+        Project project,
+        string? teamName = null,
+        ProjectRole? userRole = null,
+        IReadOnlyDictionary<Guid, ProjectRole>? userRoles = null)
     {
         return new ProjectDto(
             project.Id,
@@ -54,11 +117,20 @@ public class ProjectService(IServiceScopeFactory scopeFactory, IConfiguration co
             project.Description,
             project.Created,
             project.HomePageContentFileId,
-            true
+            true,
+            project.TeamId,
+            teamName,
+            userRole,
+            userRoles
         );
     }
 
-    private static ProjectDetailsDto ToProjectDetailsDto(Project project, IReadOnlyDictionary<Guid, DateTime> lastActivityByNotebook)
+    private static ProjectDetailsDto ToProjectDetailsDto(
+        Project project,
+        IReadOnlyDictionary<Guid, DateTime> lastActivityByNotebook,
+        string? teamName = null,
+        ProjectRole? userRole = null,
+        IReadOnlyDictionary<Guid, ProjectRole>? userRoles = null)
     {
         return new ProjectDetailsDto(
             project.Id,
@@ -91,8 +163,44 @@ public class ProjectService(IServiceScopeFactory scopeFactory, IConfiguration co
                 sd.Id,
                 sd.Placeholder
             )),
-            true
+            true,
+            project.TeamId,
+            teamName,
+            userRole,
+            userRoles
         );
+    }
+
+    private static async Task<(string? TeamName, ProjectRole? UserRole, IReadOnlyDictionary<Guid, ProjectRole>? UserRoles)> LoadProjectEnrichmentAsync(
+        ApplicationDbContext context,
+        Project project,
+        Guid? currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        string? teamName = null;
+        if (project.TeamId.HasValue)
+        {
+            teamName = await context.Teams
+                .AsNoTracking()
+                .Where(t => t.Id == project.TeamId.Value)
+                .Select(t => t.Name)
+                .SingleOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var userRoles = await context.ProjectUserRoles
+            .AsNoTracking()
+            .Where(r => r.ProjectId == project.Id)
+            .ToDictionaryAsync(r => r.UserId, r => r.Role, cancellationToken)
+            .ConfigureAwait(false);
+
+        ProjectRole? userRole = null;
+        if (currentUserId.HasValue && userRoles.TryGetValue(currentUserId.Value, out var foundRole))
+        {
+            userRole = foundRole;
+        }
+
+        return (teamName, userRole, userRoles);
     }
 
     public async Task<ProjectDto> CreateProjectAsync(CreateProjectDto createProjectDto)
@@ -100,38 +208,98 @@ public class ProjectService(IServiceScopeFactory scopeFactory, IConfiguration co
         using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
+        Guid? currentUserId = null;
+        if (HasAccessServices)
+        {
+            currentUserId = await ProjectAccessEnforcement.RequireCurrentUserIdAsync(_currentUserService!, default).ConfigureAwait(false);
+
+            // D4: a project is created inside a team, by a team member whose
+            // global role is Contributor or above. Global Readers and
+            // non-members get 404 (membership is not leaked). When the caller
+            // omits TeamId (pre-P2 clients), fall back to the caller's first
+            // team; the membership and role gates still apply.
+            var currentUser = await _currentUserService!.GetCurrentUserAsync().ConfigureAwait(false);
+            if (currentUser is null || currentUser.Role is Role.Pending or Role.Reader)
+            {
+                throw new NotFoundException("The current user cannot create projects.");
+            }
+
+            Guid teamId;
+            if (createProjectDto.TeamId is null)
+            {
+                var teams = await _teamAccessService!.GetCurrentUserTeamsAsync().ConfigureAwait(false);
+                if (teams.Count == 0)
+                {
+                    throw new NotFoundException("The current user does not belong to a team.");
+                }
+
+                teamId = teams[0].Id;
+            }
+            else
+            {
+                teamId = createProjectDto.TeamId.Value;
+                if (!await _teamAccessService!.HasTeamAccessAsync(currentUserId.Value, teamId).ConfigureAwait(false))
+                {
+                    throw new NotFoundException($"Team {teamId} was not found.");
+                }
+            }
+
+            createProjectDto = createProjectDto with { TeamId = teamId };
+        }
+
         var project = new Project
         {
             Title = createProjectDto.Title,
             Slug = await GenerateUniqueProjectSlugAsync(context, createProjectDto.Title),
-            Description = createProjectDto.Description ?? string.Empty
+            Description = createProjectDto.Description ?? string.Empty,
+            TeamId = createProjectDto.TeamId
         };
 
         context.Projects.Add(project);
+        if (currentUserId.HasValue)
+        {
+            context.ProjectUserRoles.Add(new ProjectUserRole
+            {
+                ProjectId = project.Id,
+                UserId = currentUserId.Value,
+                Role = ProjectRole.Owner
+            });
+        }
         await context.SaveChangesAsync();
 
         var refreshedProject = await context.Projects
             .FirstOrDefaultAsync(p => p.Id == project.Id);
 
-        return refreshedProject == null ? ToProjectDto(project) : ToProjectDto(refreshedProject);
+        var dtoSource = refreshedProject ?? project;
+        var (teamName, userRole, userRoles) = await LoadProjectEnrichmentAsync(context, dtoSource, currentUserId).ConfigureAwait(false);
+        return ToProjectDto(dtoSource, teamName, userRole, userRoles);
     }
 
     public async Task<ProjectDto?> GetProjectAsync(Guid projectId)
     {
+        await EnsureAsync(projectId, ProjectRole.Reader).ConfigureAwait(false);
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var project = await context.Projects
             .FirstOrDefaultAsync(p => p.Id == projectId && !p.Deleted);
 
-        return project == null ? null : ToProjectDto(project);
+        if (project == null)
+        {
+            return null;
+        }
+
+        var currentUserId = await TryGetCurrentUserIdAsync().ConfigureAwait(false);
+        var (teamName, userRole, userRoles) = await LoadProjectEnrichmentAsync(context, project, currentUserId).ConfigureAwait(false);
+        return ToProjectDto(project, teamName, userRole, userRoles);
     }
 
     public async Task<ProjectDetailsDto?> GetProjectDetailsAsync(Guid projectId)
     {
+        await EnsureAsync(projectId, ProjectRole.Reader).ConfigureAwait(false);
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var project = await context.Projects
@@ -164,7 +332,9 @@ using var scope = CreateDbScope();
             await context.Database.ExecuteSqlRawAsync("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
         }
 
-        return ToProjectDetailsDto(project, lastActivityByNotebook);
+        var currentUserId = await TryGetCurrentUserIdAsync().ConfigureAwait(false);
+        var (teamName, userRole, userRoles) = await LoadProjectEnrichmentAsync(context, project, currentUserId).ConfigureAwait(false);
+        return ToProjectDetailsDto(project, lastActivityByNotebook, teamName, userRole, userRoles);
     }
 
     public async Task<IEnumerable<ProjectDto>> GetProjectsAsync()
@@ -175,13 +345,25 @@ using var scope = CreateDbScope();
         using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
+        Guid? currentUserId = await TryGetCurrentUserIdAsync().ConfigureAwait(false);
         var userLookupMs = phaseStopwatch.ElapsedMilliseconds;
 
         // Order by last activity using UsageEvents (indexed by ProjectId + Created).
         phaseStopwatch.Restart();
+        // P2: a project is listed only when the caller holds a ProjectUserRole
+        // row for it (D1: global Admin gets no bypass). Without access
+        // services (direct test construction) the historical unfiltered list
+        // is preserved.
+        IQueryable<ProjectUserRole> callerRoleRows = currentUserId.HasValue
+            ? context.ProjectUserRoles.Where(r => r.UserId == currentUserId.Value)
+            : context.ProjectUserRoles.Where(r => r.UserId == Guid.Empty);
+
         var projects = await (
             from p in context.Projects
             where !p.Deleted && !p.IsSystemProject
+            join pur in callerRoleRows on p.Id equals pur.ProjectId into purJoin
+            from pur in purJoin.DefaultIfEmpty()
+            where pur != null || !HasAccessServices
             join ue in
                 (
                     from e in context.UsageEvents
@@ -198,9 +380,31 @@ using var scope = CreateDbScope();
                 p.Title,
                 p.Description,
                 p.Created,
-                p.HomePageContentFileId
+                p.HomePageContentFileId,
+                p.TeamId
             }
         ).ToListAsync();
+
+        var teamNames = new Dictionary<Guid, string>();
+        var teamIds = projects.Where(p => p.TeamId.HasValue).Select(p => p.TeamId!.Value).Distinct().ToList();
+        if (teamIds.Count > 0)
+        {
+            teamNames = await context.Teams
+                .AsNoTracking()
+                .Where(t => teamIds.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id, t => t.Name)
+                .ConfigureAwait(false);
+        }
+
+        var callerRoles = new Dictionary<Guid, ProjectRole>();
+        if (currentUserId.HasValue)
+        {
+            callerRoles = await context.ProjectUserRoles
+                .AsNoTracking()
+                .Where(r => r.UserId == currentUserId.Value)
+                .ToDictionaryAsync(r => r.ProjectId, r => r.Role)
+                .ConfigureAwait(false);
+        }
         var projectsQueryMs = phaseStopwatch.ElapsedMilliseconds;
 
         if (projects.Count == 0)
@@ -224,14 +428,18 @@ using var scope = CreateDbScope();
             p.Description,
             p.Created,
             p.HomePageContentFileId,
-            true
+            true,
+            p.TeamId,
+            p.TeamId.HasValue && teamNames.TryGetValue(p.TeamId.Value, out var teamName) ? teamName : null,
+            callerRoles.TryGetValue(p.Id, out var callerRole) ? callerRole : null
         )).ToList();
     }
 
     public async Task<ProjectDto?> UpdateProjectAsync(Guid projectId, UpdateProjectDto updateProjectDto)
     {
+        await EnsureAsync(projectId, ProjectRole.Contributor).ConfigureAwait(false);
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var project = await context.Projects
@@ -271,8 +479,12 @@ using var scope = CreateDbScope();
 
     public async Task<bool> DeleteProjectAsync(Guid projectId)
     {
+        if (HasAccessServices)
+        {
+            await ProjectAccessEnforcement.EnsureProjectDeleteAsync(_teamAccessService!, _currentUserService!, projectId).ConfigureAwait(false);
+        }
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var project = await context.Projects
@@ -351,8 +563,9 @@ using var scope = CreateDbScope();
 
     public async Task<ProjectDto?> CopyProjectAsync(Guid projectId)
     {
+        await EnsureAsync(projectId, ProjectRole.Contributor).ConfigureAwait(false);
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var strategy = context.Database.CreateExecutionStrategy();
@@ -394,7 +607,8 @@ using var scope = CreateDbScope();
             {
                 Title = $"Copy of {sourceProject.Title}",
                 Slug = await GenerateUniqueProjectSlugAsync(context, $"Copy of {sourceProject.Title}"),
-                Description = sourceProject.Description
+                Description = sourceProject.Description,
+                TeamId = sourceProject.TeamId
             };
 
             context.Projects.Add(newProject);
@@ -533,8 +747,9 @@ using var scope = CreateDbScope();
 
     public async Task<bool> SetHomePageAsync(Guid projectId, Guid contentFileId)
     {
+        await EnsureAsync(projectId, ProjectRole.Contributor).ConfigureAwait(false);
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
         var project = await context.Projects.FirstOrDefaultAsync(p => p.Id == projectId && !p.Deleted);
@@ -548,8 +763,9 @@ using var scope = CreateDbScope();
 
     public async Task<bool> ClearHomePageAsync(Guid projectId)
     {
+        await EnsureAsync(projectId, ProjectRole.Contributor).ConfigureAwait(false);
 
-using var scope = CreateDbScope();
+        using var scope = CreateDbScope();
         var context = GetDbContext(scope);
         
         var project = await context.Projects.FirstOrDefaultAsync(p => p.Id == projectId && !p.Deleted);

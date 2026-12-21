@@ -50,8 +50,8 @@ vi.mock('../settings/components/OverviewTab', () => ({
 vi.mock('../settings/components/PersonalizationTab', () => ({
   PersonalizationTab: () => <div>personalization-tab-panel</div>,
 }));
-vi.mock('../settings/components/UsersTab', () => ({
-  UsersTab: () => <div>users-tab-panel</div>,
+vi.mock('../settings/components/TeamsTab', () => ({
+  TeamsTab: () => <div>teams-tab-panel</div>,
 }));
 vi.mock('../settings/components/ConnectionsTab', () => ({
   ConnectionsTab: () => <div>connections-tab-panel</div>,
@@ -129,8 +129,8 @@ describe('Settings admin tabs', () => {
     await user.click(screen.getByRole('button', { name: /Infrastructure/i }));
     expect(await screen.findByText('infrastructure-tab-panel')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Users/i }));
-    expect(await screen.findByText('users-tab-panel')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Teams/i }));
+    expect(await screen.findByText('teams-tab-panel')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Telemetry/i }));
     expect(await screen.findByText('telemetry-tab-panel')).toBeInTheDocument();

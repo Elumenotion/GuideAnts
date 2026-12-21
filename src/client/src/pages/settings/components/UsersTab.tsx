@@ -14,7 +14,7 @@ interface ConfirmAction {
   user: AdminUserSummaryDto;
 }
 
-export function UsersTab() {
+export function UsersSubView() {
   const { showToast } = useToast();
   const [users, setUsers] = useState<AdminUserSummaryDto[]>([]);
   const [loading, setLoading] = useState(true);

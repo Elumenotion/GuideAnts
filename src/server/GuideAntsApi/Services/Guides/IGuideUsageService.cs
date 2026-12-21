@@ -56,6 +56,26 @@ public interface IGuideUsageService
         string? sourceFilter = null);
 
     /// <summary>
+    /// Team variant: top-line usage for a team-owned guide, team Owner only.
+    /// Returns null when the caller is not a team owner or the guide is not
+    /// owned by the team.
+    /// </summary>
+    Task<GuideUsageSummaryDto?> GetTeamGuideUsageSummaryAsync(
+        Guid teamId,
+        Guid guideId,
+        DateTime from,
+        DateTime to);
+
+    /// <summary>
+    /// Team variant: daily usage buckets for a team-owned guide.
+    /// </summary>
+    Task<List<DailyUsageBucketDto>?> GetTeamGuideUsageDailyBucketsAsync(
+        Guid teamId,
+        Guid guideId,
+        DateTime from,
+        DateTime to);
+
+    /// <summary>
     /// Gets a single invocation with its full message history.
     /// Supports both AgentInvocation IDs and NotebookConversation IDs.
     /// </summary>

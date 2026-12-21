@@ -31,27 +31,7 @@ public class ConversationManager : IConversationManager
         _chatModelResolver = chatModelResolver ?? throw new ArgumentNullException(nameof(chatModelResolver));
     }
 
-    public async Task<AntRunner.Chat.Conversation> CreateConversationAsync(Guid conversationId, string assistantName)
-    {
-        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName)
-            ?? throw new ArgumentException($"Assistant definition not found for: {assistantName}");
-
-        var resolved = _chatModelResolver.Resolve(assistantDef.Model);
-        var chatOptions = new ChatRunOptions
-        {
-            AssistantName = assistantName,
-            DeploymentId = resolved.ModelId,
-            ExecutionPolicy = resolved.ExecutionPolicy
-        };
-
-        var conversation = await AntRunner.Chat.Conversation.Create(chatOptions);
-
-        _logger.LogInformation("Created new conversation {ConversationId} with assistant {AssistantName}", 
-            conversationId, LogValueSanitizer.Sanitize(assistantName));
-
-        return conversation;
-    }
-
+    [Obsolete("Global-only legacy loader; no team scope. Use the scoped runtime paths instead.")]
     public async Task<AntRunner.Chat.Conversation> LoadConversationAsync(Guid conversationId)
     {
         using var scope = _scopeFactory.CreateScope();

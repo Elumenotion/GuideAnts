@@ -136,6 +136,7 @@ public sealed class SandboxWireExecutionContextResolver : ISandboxWireExecutionC
         var context = new SandboxWireExecutionContext
         {
             ProjectId = grant.ProjectId,
+            TeamId = grant.TeamId,
             NotebookId = grant.NotebookId,
             OwnerAssistantId = grant.OwnerAssistantId,
             TargetAssistantId = grant.TargetAssistantId,

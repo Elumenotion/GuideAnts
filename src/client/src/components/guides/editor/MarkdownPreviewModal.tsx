@@ -4,6 +4,7 @@ import { api } from '../../../services/api';
 import MarkdownViewer from '../../common/MarkdownViewer';
 
 interface MarkdownPreviewModalProps {
+  teamId?: string;
   isOpen: boolean;
   onClose: () => void;
   fileId: string;
@@ -11,7 +12,7 @@ interface MarkdownPreviewModalProps {
   guideId?: string;
 }
 
-export function MarkdownPreviewModal({ isOpen, onClose, fileId, assistantId, guideId }: MarkdownPreviewModalProps) {
+export function MarkdownPreviewModal({ teamId, isOpen, onClose, fileId, assistantId, guideId }: MarkdownPreviewModalProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string>('');
@@ -38,7 +39,9 @@ export function MarkdownPreviewModal({ isOpen, onClose, fileId, assistantId, gui
 
     try {
       const entityId = assistantId || guideId!;
-      const result = await api.guides.assistants.getFileMarkdownContent(entityId, fileId);
+      const result = teamId
+        ? await api.teamGuides.assistants.getFileMarkdownContent(teamId, entityId, fileId)
+        : await api.guides.assistants.getFileMarkdownContent(entityId, fileId);
       
       // Read text from blob
       const text = await result.blob.text();

@@ -25,7 +25,7 @@ public sealed class GuidesServiceTests
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var guides = (await service.GetGuidesAsync()).ToList();
+        var guides = (await service.GetGuidesAsync(null, null)).ToList();
 
         guides.Should().ContainSingle();
         guides[0].Name.Should().Be("Guide One");
@@ -51,7 +51,7 @@ public sealed class GuidesServiceTests
             context,
             catalogFilter: new SystemGuideCatalogFilter(store.Object, context));
 
-        var guides = (await service.GetGuidesAsync()).ToList();
+        var guides = (await service.GetGuidesAsync(null, null)).ToList();
 
         guides.Should().ContainSingle();
         guides[0].Id.Should().Be(regularGuideId);
@@ -83,7 +83,7 @@ public sealed class GuidesServiceTests
             context,
             catalogFilter: new SystemGuideCatalogFilter(store.Object, context));
 
-        var guides = (await service.GetGuidesAsync(systemProjectId)).ToList();
+        var guides = (await service.GetGuidesAsync(null, systemProjectId)).ToList();
 
         guides.Should().HaveCount(2);
         guides.Select(g => g.Id).Should().Contain(systemGuideId);
@@ -96,7 +96,7 @@ public sealed class GuidesServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var guide = await service.GetGuideAsync(Guid.NewGuid());
+        var guide = await service.GetGuideAsync(null, Guid.NewGuid());
 
         guide.Should().BeNull();
     }
@@ -108,19 +108,19 @@ public sealed class GuidesServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var created = await service.CreateGuideAsync(MinimalCreateGuideDto("Original Guide"));
+        var created = await service.CreateGuideAsync(null, MinimalCreateGuideDto("Original Guide"));
         created.Name.Should().Be("Original Guide");
 
-        var updated = await service.UpdateGuideAsync(created.Id, MinimalUpdateGuideDto("Updated Guide"));
+        var updated = await service.UpdateGuideAsync(null, created.Id, MinimalUpdateGuideDto("Updated Guide"));
         updated.Name.Should().Be("Updated Guide");
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
         details.Should().NotBeNull();
         details!.Guide.Name.Should().Be("Updated Guide");
 
-        (await service.DeleteGuideAsync(created.Id)).Should().BeTrue();
-        (await service.GetGuideAsync(created.Id)).Should().BeNull();
-        (await service.DeleteGuideAsync(created.Id)).Should().BeFalse();
+        (await service.DeleteGuideAsync(null, created.Id)).Should().BeTrue();
+        (await service.GetGuideAsync(null, created.Id)).Should().BeNull();
+        (await service.DeleteGuideAsync(null, created.Id)).Should().BeFalse();
     }
 
     [TestMethod]
@@ -130,15 +130,15 @@ public sealed class GuidesServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var created = await service.CreateAssistantAsync(MinimalCreateAssistantDto("Crew Member"));
-        var listed = (await service.GetAssistantsAsync()).ToList();
+        var created = await service.CreateAssistantAsync(null, MinimalCreateAssistantDto("Crew Member"));
+        var listed = (await service.GetAssistantsAsync(null)).ToList();
         listed.Should().ContainSingle(a => a.Id == created.Id);
 
-        var updated = await service.UpdateAssistantAsync(created.Id, MinimalUpdateAssistantDto("Renamed Crew"));
+        var updated = await service.UpdateAssistantAsync(null, created.Id, MinimalUpdateAssistantDto("Renamed Crew"));
         updated.Name.Should().Be("Renamed Crew");
 
-        (await service.DeleteAssistantAsync(created.Id)).Should().BeTrue();
-        (await service.GetAssistantAsync(created.Id)).Should().BeNull();
+        (await service.DeleteAssistantAsync(null, created.Id)).Should().BeTrue();
+        (await service.GetAssistantAsync(null, created.Id)).Should().BeNull();
     }
 
     [TestMethod]
@@ -152,15 +152,15 @@ public sealed class GuidesServiceTests
         await context.SaveChangesAsync();
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
-        var created = await service.CreateGuideAsync(MinimalCreateGuideDto("Env Guide") with
+        var created = await service.CreateGuideAsync(null, MinimalCreateGuideDto("Env Guide") with
         {
             ProjectId = projectA.Id,
             EnvironmentVariables = [new EnvironmentVariableDto("API_MODE", "project-a", false)]
         });
 
-        var projectADetails = await service.GetGuideAsync(created.Id, projectA.Id);
-        var projectBDetails = await service.GetGuideAsync(created.Id, projectB.Id);
-        var unscopedDetails = await service.GetGuideAsync(created.Id);
+        var projectADetails = await service.GetGuideAsync(null, created.Id, projectA.Id);
+        var projectBDetails = await service.GetGuideAsync(null, created.Id, projectB.Id);
+        var unscopedDetails = await service.GetGuideAsync(null, created.Id);
 
         projectADetails!.EnvironmentVariables.Should()
             .ContainSingle()
@@ -176,7 +176,7 @@ public sealed class GuidesServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest([]));
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, new GuideRuntimeValidationRequest([]));
 
         result.IsValid.Should().BeTrue();
         result.Conflicts.Should().BeEmpty();
@@ -189,9 +189,9 @@ public sealed class GuidesServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.DuplicateGuideAsync(Guid.NewGuid());
+        var act = async () => await service.DuplicateGuideAsync(null, Guid.NewGuid());
 
-        await act.Should().ThrowAsync<NotImplementedException>();
+        await act.Should().ThrowAsync<KeyNotFoundException>();
     }
 
     [TestMethod]
@@ -213,7 +213,7 @@ public sealed class GuidesServiceTests
             }
             """;
 
-        var result = await service.PreviewToolDefinitionAsync(new PreviewToolDefinitionDto(fragment, WebApiSpec()));
+        var result = await service.PreviewToolDefinitionAsync(null, new PreviewToolDefinitionDto(fragment, WebApiSpec()));
 
         result.ToolDefinition.Should().Contain("listItems");
     }
@@ -242,7 +242,7 @@ public sealed class GuidesServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var act = async () => await service.PreviewToolDefinitionAsync(
+        var act = async () => await service.PreviewToolDefinitionAsync(null, 
             new PreviewToolDefinitionDto("{ invalid", "{}"));
 
         await act.Should().ThrowAsync<InvalidOperationException>()
@@ -269,7 +269,7 @@ public sealed class GuidesServiceTests
             new GuideRuntimeValidationMember("guide", null, "Guide", "local-model")
         ]);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(request);
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, request);
 
         result.IsValid.Should().BeTrue();
         result.Profiles.Should().ContainSingle().Which.Should().Be("local-model");
@@ -295,7 +295,7 @@ public sealed class GuidesServiceTests
             new GuideRuntimeValidationMember("guide", null, "Guide", "broken-local")
         ]);
 
-        var result = await service.ValidateRuntimeCompatibilityAsync(request);
+        var result = await service.ValidateRuntimeCompatibilityAsync(null, request);
 
         result.Warnings.Should().ContainSingle(w => w.Contains("missing model-owned chat behavior"));
     }
@@ -331,7 +331,7 @@ public sealed class GuidesServiceTests
         await context.SaveChangesAsync();
 
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
-        var created = await service.CreateGuideAsync(MinimalCreateGuideDto("Rich Guide") with
+        var created = await service.CreateGuideAsync(null, MinimalCreateGuideDto("Rich Guide") with
         {
             CustomTools =
             [
@@ -366,7 +366,7 @@ public sealed class GuidesServiceTests
             CrewMemberIds = [crewMember.Id]
         });
 
-        var details = await service.GetGuideAsync(created.Id);
+        var details = await service.GetGuideAsync(null, created.Id);
 
         details.Should().NotBeNull();
         details!.CustomTools.Should().ContainSingle(t => t.Name == "ExampleApi");
@@ -396,7 +396,7 @@ public sealed class GuidesServiceTests
             SamplingParametersJson = "not-json"
         };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*SamplingParametersJson*");

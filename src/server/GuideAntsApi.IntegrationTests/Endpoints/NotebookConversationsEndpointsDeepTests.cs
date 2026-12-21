@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -23,7 +24,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 /// </summary>
 [TestClass]
 public sealed class NotebookConversationsEndpointsDeepTests : BaseEndpointTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static Task ClassInitialize(TestContext context) => InitializeSharedFactoryAsync(context);
 
@@ -57,7 +63,7 @@ public sealed class NotebookConversationsEndpointsDeepTests : BaseEndpointTest
     {
         var projResp = await Client.PostAsJsonAsync("/api/projects", new { title = $"deep-{Guid.NewGuid():N}", description = "d" });
         projResp.EnsureSuccessStatusCode();
-        var project = await projResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await projResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var nbResp = await Client.PostAsJsonAsync(
             $"/api/projects/{project!.Id}/notebooks",

@@ -22,6 +22,7 @@ public static class SandboxWireJwtClaimTypes
     public const string DailyLimitUsd = "sandbox_daily_limit_usd";
     public const string MonthlyLimitUsd = "sandbox_monthly_limit_usd";
     public const string TargetMode = "sandbox_target_mode";
+    public const string TeamId = "sandbox_team_id";
 }
 
 public sealed record IssuedSandboxWireJwt(string Token, DateTime ExpiresAtUtc, Guid ExecutionId);
@@ -83,6 +84,7 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
         {
             new(SandboxWireJwtClaimTypes.ExecutionId, grant.ExecutionId.ToString("D")),
             new(SandboxWireJwtClaimTypes.ProjectId, grant.ProjectId.ToString("D")),
+            new(SandboxWireJwtClaimTypes.TeamId, grant.TeamId.ToString("D")),
             new(SandboxWireJwtClaimTypes.NotebookId, grant.NotebookId.ToString("D")),
             new(SandboxWireJwtClaimTypes.OwnerAssistantId, grant.OwnerAssistantId.ToString("D")),
             new(SandboxWireJwtClaimTypes.TargetMode, targetMode),
@@ -251,7 +253,8 @@ public sealed class SandboxWireJwtService : ISandboxWireJwtService
             Lifetime: TimeSpan.Zero,
             DailyLimitUsd: dailyLimitUsd,
             MonthlyLimitUsd: monthlyLimitUsd,
-            TargetMode: targetMode);
+            TargetMode: targetMode,
+            TeamId: map.TryGetValue(SandboxWireJwtClaimTypes.TeamId, out var teamIdRaw) && Guid.TryParse(teamIdRaw, out var parsedTeamId) ? parsedTeamId : Guid.Empty);
     }
 
     internal static void ValidateOptions(SandboxWireApiOptions options)

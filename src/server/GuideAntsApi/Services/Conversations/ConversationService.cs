@@ -831,7 +831,7 @@ public class ConversationService : IConversationService
         var modelDeploymentId = request.ModelDeploymentId;
         if (string.IsNullOrWhiteSpace(modelDeploymentId))
         {
-            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName)
+            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: conv.Notebook.Project?.TeamId)
                 ?? throw new InvalidOperationException($"Assistant definition not found for {assistantName}.");
             modelDeploymentId = assistantDef.Model;
         }
@@ -868,7 +868,7 @@ public class ConversationService : IConversationService
             LogValueSanitizer.Sanitize(string.Join(", ", resolvedModel.ExecutionPolicy.Parameters.Keys)));
 
         var assistantId = resolvedAssistantId
-            ?? await AssistantResolution.ResolveActiveAssistantIdAsync(db, assistantName, ct);
+            ?? await AssistantResolution.ResolveActiveAssistantIdAsync(db, assistantName, conv.Notebook.Project?.TeamId, ct);
 
         return new StreamSendContext
         {
@@ -893,12 +893,15 @@ public class ConversationService : IConversationService
             ctx.User.UserId!.Value,
             ct);
 
+        var oauthTeamId = await AntRunner.ToolCalling.AssistantDefinitions.Storage.DatabaseStorage
+            .GetTeamIdFromProjectIdAsync(ctx.Conversation.Notebook.ProjectId, ct);
         ctx.ExternalAuthTokens = _toolOAuthService != null
             ? await _toolOAuthService.ResolveExternalAuthTokensForAssistantAsync(
                 ctx.User.UserId!.Value,
                 ctx.Conversation.Notebook.ProjectId,
                 ctx.AssistantId,
                 ctx.AssistantName,
+                oauthTeamId,
                 ct)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
@@ -1050,6 +1053,7 @@ public class ConversationService : IConversationService
                 ExternalAuthTokens = ctx.ExternalAuthTokens,
                 ClientToolDefinitions = ctx.Request.ClientToolDefinitions,
                 ExecutionPolicy = ctx.ExecutionPolicy,
+                TeamId = ctx.Conversation.Notebook.Project?.TeamId,
                 // D7: recall exists only for a conversation the user actually compacted. A
                 // conversation with no boundary has nothing to recall and sees no new tool.
                 EnableConversationRecall = ctx.Conversation.CompactionBoundaryTurnIndex.HasValue

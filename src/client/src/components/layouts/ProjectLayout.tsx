@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import { ProjectDetailsDto } from '../../types/project';
 import { TwoColumnLayout } from './TwoColumnLayout';
 import { TourStartButton } from '../../tour/TourStartButton';
@@ -46,6 +47,7 @@ function ProjectHeader({
     tourScreenId?: string;
     onMobileSidebarToggle?: () => void;
 }) {
+    const navigate = useNavigate();
     const displayTitle = title || project.title;
     const displaySubtitle = subtitle || project.description;
 
@@ -92,7 +94,30 @@ function ProjectHeader({
             </div>
             <div className="text-sm text-gray-600 mt-0.5">
                 Created on {formatDateTime(project.created)}
+                {project.teamName && (
+                    <>
+                        {' '}<span aria-label="Project team">Team: {project.teamName}</span>
+                        {project.teamId && (
+                            <>
+                                {' '}
+                                <button
+                                    type="button"
+                                    aria-label="Open team guides"
+                                    onClick={() => navigate(`/teams/${project.teamId}/guides`)}
+                                    className="text-blue-600 hover:underline"
+                                >
+                                    Team guides
+                                </button>
+                            </>
+                        )}
+                    </>
+                )}
             </div>
+            {project.userRoles && Object.keys(project.userRoles).length > 0 && (
+                <div className="text-sm text-gray-600 mt-0.5" aria-label="Project members">
+                    Project members: {Object.entries(project.userRoles).map(([userId, role]) => `${role} (${userId})`).join(', ')}
+                </div>
+            )}
         </div>
     );
 }

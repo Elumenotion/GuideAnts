@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Models;
 using GuideAntsApi.Services;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -43,8 +46,10 @@ public static class UsageEndpoints
             [FromQuery] DateTime to,
             [FromQuery] string bucket,
             HttpContext http
-        ) =>
+        ,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var parsed = Enum.TryParse<UsageBucketDto>(bucket, true, out var bkt) ? bkt : UsageBucketDto.Day;
             var result = await usage.GetProjectUsageSummaryAsync(projectId, from, to, parsed);
             return result is null ? Results.Forbid() : Results.Ok(result);
@@ -65,8 +70,10 @@ public static class UsageEndpoints
             [FromRoute] Guid projectId,
             [AsParameters] UsageDetailsQueryDto query,
             HttpContext http
-        ) =>
+        ,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var result = await usage.GetProjectUsageDetailsAsync(projectId, query);
             return result is null ? Results.Forbid() : Results.Ok(result);
         });
@@ -88,8 +95,10 @@ public static class UsageEndpoints
             [FromQuery] DateTime from,
             [FromQuery] DateTime to,
             HttpContext http
-        ) =>
+        ,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var result = await usage.GetOwnerUsageBreakdownAsync(from, to, projectId);
             return Results.Ok(result);
         });

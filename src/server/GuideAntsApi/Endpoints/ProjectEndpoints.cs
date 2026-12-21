@@ -1,6 +1,9 @@
+using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Models;
+using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Core;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -82,13 +85,17 @@ public static class ProjectEndpoints
         group.MapDelete("/{projectId}", async (
             Guid projectId,
             IProjectService projectService,
-            ISystemProjectAccessGuard systemProjectAccessGuard) =>
+            ISystemProjectAccessGuard systemProjectAccessGuard,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
             var deleteBlocked = await systemProjectAccessGuard.EnsureDeleteAllowedAsync(projectId);
             if (deleteBlocked != null)
             {
                 return deleteBlocked;
             }
+
+            await ProjectAccessEnforcement.EnsureProjectDeleteAsync(teamAccessService, currentUserService, projectId);
 
             var result = await projectService.DeleteProjectAsync(projectId);
             if (!result)
@@ -136,6 +143,10 @@ public static class ProjectEndpoints
                     return Results.NotFound();
 
                 return Results.Created($"/api/projects/{project.Id}", project);
+            }
+            catch (GuideAntsApi.Services.Team.NotFoundException)
+            {
+                return Results.NotFound();
             }
             catch (Exception ex)
             {

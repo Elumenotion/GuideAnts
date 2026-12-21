@@ -10,8 +10,19 @@ import BaseEntityEditor from '../components/guides/editor/BaseEntityEditor';
  * - Export functionality
  */
 export default function GuideEditor() {
-  const { projectId, guideId } = useParams<{ projectId?: string; guideId?: string }>();
+  const { projectId, guideId, teamId } = useParams<{
+    projectId?: string;
+    guideId?: string;
+    teamId?: string;
+  }>();
 
-  return <BaseEntityEditor entityType="guide" entityId={guideId} projectId={projectId} />;
+  return (
+    <BaseEntityEditor
+      entityType="guide"
+      entityId={guideId}
+      projectId={projectId}
+      teamId={teamId}
+    />
+  );
 }
 

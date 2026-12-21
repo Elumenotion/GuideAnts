@@ -166,7 +166,7 @@ namespace AntRunner.ToolCalling.Functions
         /// <param name="openApiSpec">The OpenAPI specification as a <see cref="JsonDocument"/>.</param>
         /// <param name="assistantName">The assistant</param>
         /// <returns>A dictionary of <see cref="ToolCaller"/> objects with operation IDs as keys.</returns>
-        public static async Task<Dictionary<string, ToolCaller>> GetToolCallers(JsonDocument openApiSpec, string? assistantName = null)
+        public static async Task<Dictionary<string, ToolCaller>> GetToolCallers(JsonDocument openApiSpec, string? assistantName = null, Guid? teamId = null)
         {
             var openApiSpecRootJsonElement = openApiSpec.RootElement;
             var baseUrl = openApiSpecRootJsonElement.GetProperty("servers")[0].GetProperty("url").GetString()
@@ -176,7 +176,7 @@ namespace AntRunner.ToolCalling.Functions
 
             if (assistantName != null)
             {
-                var authJson = await AssistantDefinitionFiles.GetActionAuth(assistantName);
+                var authJson = await AssistantDefinitionFiles.GetActionAuth(assistantName, teamId);
                 if (authJson != null)
                 {
                     var domainAuth = JsonSerializer.Deserialize<DomainAuth>(authJson);

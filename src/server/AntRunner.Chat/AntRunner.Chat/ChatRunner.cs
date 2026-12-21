@@ -84,6 +84,22 @@ namespace AntRunner.Chat
                 if (Guid.TryParse(projectId, out var pId) && Guid.TryParse(notebookId, out var nId) &&
                     Guid.TryParse(conversationId, out var cId))
                 {
+                    // Prefer the team carried on the run options (resolved from the
+                    // already-loaded project graph by the entry point); fall back to
+                    // a project lookup. Fail closed when neither yields a team.
+                    var teamId = chatRunOptions.TeamId;
+                    if (!teamId.HasValue || teamId.Value == Guid.Empty)
+                    {
+                        teamId = await AntRunner.ToolCalling.AssistantDefinitions.Storage.DatabaseStorage
+                            .GetTeamIdFromProjectIdAsync(pId);
+                    }
+
+                    if (!teamId.HasValue || teamId.Value == Guid.Empty)
+                    {
+                        throw new InvalidOperationException(
+                            "Project-path chat run has no team: project " + pId + " has no TeamId.");
+                    }
+
                     ctx = new InvocationContext(
                         pId,
                         nId,
@@ -94,6 +110,7 @@ namespace AntRunner.Chat
                         TurnIndex = turnIndex,
                         ExecutionId = executionId,
                         AssistantId = assistantId,
+                        TeamId = teamId,
                         NotebookConversationMessageId = notebookConversationMessageId,
                         ToolActivitySink = toolActivitySink
                     };

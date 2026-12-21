@@ -17,6 +17,7 @@ public static class PublishedSkillCatalog
     public static async Task<IReadOnlyList<PublishedSkillEntry>> ListVisibleSkillsAsync(
         string guideName,
         IReadOnlyList<McpAddressableAssistant> assistants,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(guideName))
@@ -28,7 +29,7 @@ public static class PublishedSkillCatalog
 
         foreach (var assistant in assistants)
         {
-            var definition = await AssistantUtility.GetAssistantCreateRequest(assistant.Name);
+            var definition = await AssistantUtility.GetAssistantCreateRequest(assistant.Name, teamId: teamId);
             if (definition?.Skills is not { Count: > 0 })
             {
                 continue;
@@ -50,6 +51,7 @@ public static class PublishedSkillCatalog
         string guideName,
         IReadOnlyList<McpAddressableAssistant> assistants,
         string skillName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(guideName))
@@ -61,7 +63,7 @@ public static class PublishedSkillCatalog
 
         foreach (var assistant in assistants)
         {
-            var definition = await AssistantUtility.GetAssistantCreateRequest(assistant.Name);
+            var definition = await AssistantUtility.GetAssistantCreateRequest(assistant.Name, teamId: teamId);
             if (definition?.Skills is not { Count: > 0 })
             {
                 continue;

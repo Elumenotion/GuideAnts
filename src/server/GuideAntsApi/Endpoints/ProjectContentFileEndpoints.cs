@@ -1,10 +1,12 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Models;
 using GuideAntsApi.Services.Components;
 using Microsoft.EntityFrameworkCore;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -19,8 +21,9 @@ public static class ProjectContentFileEndpoints
             .WithOpenApi();
 
         // Get all content files for a project
-        group.MapGet("/", async (Guid projectId, IContentFileService contentFileService) =>
+        group.MapGet("/", async (Guid projectId, IContentFileService contentFileService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var files = await contentFileService.GetAllForProjectAsync(projectId);
             return Results.Ok(files);
         })
@@ -29,8 +32,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get a specific content file
-        group.MapGet("/{fileId}", async (Guid projectId, Guid fileId, IContentFileService contentFileService) =>
+        group.MapGet("/{fileId}", async (Guid projectId, Guid fileId, IContentFileService contentFileService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var file = await contentFileService.GetAsync(projectId, fileId);
             if (file == null)
                 return Results.NotFound();
@@ -43,8 +47,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get content file data
-        group.MapGet("/{fileId}/content", async (Guid projectId, Guid fileId, IContentFileService contentFileService) =>
+        group.MapGet("/{fileId}/content", async (Guid projectId, Guid fileId, IContentFileService contentFileService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var content = await contentFileService.GetContentAsync(projectId, fileId);
             if (content == null)
                 return Results.NotFound();
@@ -57,8 +62,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get mounted file details by path
-        group.MapGet("/mounted/details", async (Guid projectId, string path, IProjectFolderService folderService) =>
+        group.MapGet("/mounted/details", async (Guid projectId, string path, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var details = await folderService.GetMountedFileDetailsAsync(projectId, path);
             if (details == null)
                 return Results.NotFound();
@@ -70,8 +76,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get mounted file content by path
-        group.MapGet("/mounted/content", async (Guid projectId, string path, IProjectFolderService folderService) =>
+        group.MapGet("/mounted/content", async (Guid projectId, string path, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var result = await folderService.GetMountedFileContentAsync(projectId, path);
             if (result == null)
                 return Results.NotFound();
@@ -83,8 +90,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Save mounted file content by path (host write-back)
-        group.MapPut("/mounted/content", async (Guid projectId, string path, HttpContext context, IProjectFolderService folderService) =>
+        group.MapPut("/mounted/content", async (Guid projectId, string path, HttpContext context, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var saved = await folderService.SaveMountedFileContentAsync(projectId, path, context.Request.Body);
             if (!saved)
                 return Results.NotFound();
@@ -98,8 +106,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Rename a mounted file or folder on the host
-        group.MapPatch("/mounted/rename", async (Guid projectId, string path, [FromBody] RenameMountedEntryDto dto, IProjectFolderService folderService) =>
+        group.MapPatch("/mounted/rename", async (Guid projectId, string path, [FromBody] RenameMountedEntryDto dto, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var success = await folderService.RenameMountedEntryAsync(projectId, path, dto.NewName);
             if (!success)
                 return Results.NotFound();
@@ -114,8 +123,9 @@ public static class ProjectContentFileEndpoints
         // Delete a file/subfolder inside a shared working folder root (v1 scoped to
         // shared roots — D5; delete deletes — D1). Containment is enforced by the
         // same resolver the rename guard uses.
-        group.MapDelete("/mounted/content", async (Guid projectId, string path, IProjectFolderService folderService) =>
+        group.MapDelete("/mounted/content", async (Guid projectId, string path, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var success = await folderService.DeleteMountedEntryAsync(projectId, path);
             if (!success)
                 return Results.NotFound();
@@ -131,8 +141,10 @@ public static class ProjectContentFileEndpoints
         group.MapPost("/", async (
             Guid projectId,
             HttpContext context,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var form = await context.Request.ReadFormAsync();
             var file = form.Files.GetFile("file");
             
@@ -173,8 +185,10 @@ public static class ProjectContentFileEndpoints
             Guid projectId,
             Guid fileId,
             [FromBody] CopyContentFileDto dto,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await contentFileService.CopyFileAsync(projectId, fileId, dto.DestinationFolderId);
@@ -207,8 +221,10 @@ public static class ProjectContentFileEndpoints
         group.MapPost("/clipboard/copy", async (
             Guid projectId,
             [FromBody] ClipboardFileDto dto,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await contentFileService.ClipboardCopyAsync(projectId, dto.SourcePath, dto.Domain, dto.TargetPath, dto.DestinationIsShared);
@@ -229,8 +245,10 @@ public static class ProjectContentFileEndpoints
         group.MapPost("/clipboard/move", async (
             Guid projectId,
             [FromBody] ClipboardFileDto dto,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await contentFileService.ClipboardMoveAsync(projectId, dto.SourcePath, dto.Domain, dto.TargetPath, dto.DestinationIsShared);
@@ -254,8 +272,10 @@ public static class ProjectContentFileEndpoints
             Guid projectId,
             Guid fileId,
             UpdateContentFileDto updates,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var file = await contentFileService.UpdateAsync(projectId, fileId, updates);
@@ -277,8 +297,9 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         // Delete a content file
-        group.MapDelete("/{fileId}", async (Guid projectId, Guid fileId, IContentFileService contentFileService) =>
+        group.MapDelete("/{fileId}", async (Guid projectId, Guid fileId, IContentFileService contentFileService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await contentFileService.DeleteAsync(projectId, fileId);
@@ -309,8 +330,10 @@ public static class ProjectContentFileEndpoints
             Guid projectId,
             Guid fileId,
             MoveFileDto dto,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await contentFileService.MoveFileAsync(projectId, fileId, dto.DestinationFolderId);
@@ -341,8 +364,10 @@ public static class ProjectContentFileEndpoints
             Guid projectId,
             Guid fileId,
             RenameFileDto dto,
-            IContentFileService contentFileService) =>
+            IContentFileService contentFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var updates = new UpdateContentFileDto { FileName = dto.NewName };
@@ -372,8 +397,9 @@ public static class ProjectContentFileEndpoints
         // --- Versioning Endpoints ---
         var versionGroup = group.MapGroup("/{fileId}/versions");
 
-        versionGroup.MapGet("/", async (Guid projectId, Guid fileId, IContentFileService contentFileService) =>
+        versionGroup.MapGet("/", async (Guid projectId, Guid fileId, IContentFileService contentFileService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var versions = await contentFileService.GetVersionsAsync(projectId, fileId);
             return Results.Ok(versions);
         })
@@ -381,8 +407,9 @@ public static class ProjectContentFileEndpoints
         .Produces<IEnumerable<ContentFileVersionDto>>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized);
 
-        versionGroup.MapGet("/{versionNumber}/content", async (Guid projectId, Guid fileId, int versionNumber, IContentFileService contentFileService) =>
+        versionGroup.MapGet("/{versionNumber}/content", async (Guid projectId, Guid fileId, int versionNumber, IContentFileService contentFileService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var content = await contentFileService.GetVersionContentAsync(projectId, fileId, versionNumber);
             if (content == null)
                 return Results.NotFound();
@@ -398,8 +425,10 @@ public static class ProjectContentFileEndpoints
         group.MapGet("/{fileId}/history", async (
             Guid projectId,
             Guid fileId,
-            ApplicationDbContext db) =>
+            ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
 
 var events = await db.FileLineageEvents
                 .Where(ev => ev.ProjectId == projectId && ev.FileId == fileId)

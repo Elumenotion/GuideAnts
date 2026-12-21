@@ -90,6 +90,15 @@ public sealed class PublishedConversationStreamingTests : BaseEndpointTest
             Created = DateTime.UtcNow
         };
         db.Notebooks.Add(notebook);
+        // P2: conversation endpoints require a membership row for the
+        // default integration user.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+
 
         var conversation = new NotebookConversation
         {

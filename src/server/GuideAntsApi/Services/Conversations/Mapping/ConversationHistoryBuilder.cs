@@ -89,6 +89,18 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
         return filtered;
     }
 
+    private static async Task<Guid?> ResolveTeamIdForConversationAsync(NotebookConversation conv)
+    {
+        var projectId = conv.Notebook?.ProjectId ?? Guid.Empty;
+        if (projectId == Guid.Empty)
+        {
+            return null;
+        }
+
+        return await AntRunner.ToolCalling.AssistantDefinitions.Storage.DatabaseStorage
+            .GetTeamIdFromProjectIdAsync(projectId);
+    }
+
     public async Task<List<ChatMessage>> PrepareMessagesForAssistantAsync(
         NotebookConversation conv,
         string assistantName,
@@ -104,7 +116,7 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
         var isNewConversation = IsNewConversation(conv);
 
         var messages = new List<ChatMessage>();
-        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName);
+        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: await ResolveTeamIdForConversationAsync(conv));
         if (assistantDef != null)
         {
             if (!string.IsNullOrWhiteSpace(assistantDef.Instructions))
@@ -287,7 +299,7 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
                 .ToList();
         }
 
-        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(newAssistantName);
+        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(newAssistantName, teamId: await ResolveTeamIdForConversationAsync(conv));
         if (assistantDef == null)
         {
             return dedupedMessages
@@ -536,7 +548,7 @@ public class ConversationHistoryBuilder : IConversationHistoryBuilder
 
         try
         {
-            assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName);
+            assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: await ResolveTeamIdForConversationAsync(conv));
             if (assistantDef != null)
             {
                 if (!string.IsNullOrWhiteSpace(assistantDef.Instructions))

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GuideAntsApi.Models.Conversations;
 using GuideAntsApi.IntegrationTests.Infrastructure;
 using FluentAssertions;
@@ -16,7 +17,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 
 [TestClass]
 public class NotebookConversationAssistantSwitchingTests
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private static WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private Guid _projectId;
@@ -246,10 +252,12 @@ public class NotebookConversationAssistantSwitchingTests
             "Bearer",
             IntegrationTestAuthTokenFactory.CreateAdminToken());
 
+        await ProjectAccessTestSeeding.EnsureDefaultUserTeamAsync(_factory.Services);
+
         // Create real entities so endpoint pre-checks (e.g. runtime lookup by notebookId) succeed.
         var projectResp = await _client.PostAsJsonAsync("/api/projects", new { title = $"switch-test-{Guid.NewGuid():N}", description = "assistant-switching test" });
         projectResp.EnsureSuccessStatusCode();
-        var project = await projectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await projectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         _projectId = project!.Id;
 
         var notebookResp = await _client.PostAsJsonAsync($"/api/projects/{_projectId}/notebooks", new { title = $"switch-nb-{Guid.NewGuid():N}", guideId = await GetDefaultGuideIdAsync() });

@@ -25,6 +25,27 @@ const buildProject = (): ProjectDetailsDto => ({
 });
 
 describe('ProjectLayout', () => {
+  it('renders the team name and project member roles', async () => {
+    const project = {
+      ...buildProject(),
+      teamName: 'Alpha Team',
+      userRoles: { 'user-1': 'Owner' as const, 'user-2': 'Reader' as const },
+    };
+
+    render(
+      <ProjectLayout
+        project={project}
+        sidebar={<div data-testid="sidebar">Sidebar</div>}
+        content={<div data-testid="content">Main Content</div>}
+        onBack={vi.fn()}
+        canEdit={true}
+      />,
+    );
+
+    expect(screen.getByText(/Team: Alpha Team/)).toBeInTheDocument();
+    expect(screen.getByText(/Project members: Owner \(user-1\), Reader \(user-2\)/)).toBeInTheDocument();
+  });
+
   it('renders header information and handles button clicks', async () => {
     const project = buildProject();
     const onBack = vi.fn();

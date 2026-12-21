@@ -84,6 +84,14 @@ public class Program
         LogPhaseStart("WebApplication.CreateBuilder");
         var builder = WebApplication.CreateBuilder(args);
         LogPhase("WebApplication.CreateBuilder");
+
+        // The host builder adds the Windows EventLog provider by default on
+        // Windows. There is no requirement to write to the Windows Event Log,
+        // and a non-admin host process cannot write to it (every Warning-level
+        // log then throws from EventLogInternal.OpenForWrite). Disable the
+        // provider; console/file logging is unaffected.
+        builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(
+            null, LogLevel.None);
         startupTimingLogger.LogInformation(
             "Startup context: env={EnvironmentName}, inContainer={InContainer}, reloadConfigOnChange={ReloadConfigOnChange}, contentRoot={ContentRoot}",
             builder.Environment.EnvironmentName,
@@ -409,6 +417,14 @@ public class Program
                     return;
                 }
 
+                if (exception is GuideAntsApi.Services.Team.NotFoundException notFoundException)
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    context.Response.ContentType = "application/json";
+                    await context.Response.WriteAsJsonAsync(new { error = "Not Found", message = notFoundException.Message });
+                    return;
+                }
+
                 if (exception != null)
                     logger.LogError(
                         exception,
@@ -461,6 +477,13 @@ public class Program
         app.MapAuthEndpoints();
         app.MapCliAuthEndpoints();
         app.MapAdminUsersEndpoints();
+        app.MapAdminTeamsEndpoints();
+        app.MapProjectTeamEndpoints();
+        app.MapTeamsEndpoints();
+        app.MapTeamGuidesEndpoints();
+        app.MapTeamAssistantsEndpoints();
+        app.MapTeamGuidesMarkdownEndpoints();
+        app.MapTeamGuidesPublishingEndpoints();
         app.MapUserEndpoints();
         app.MapNotebookConversationsEndpoints();
         app.MapNotebookHeaderToolbarEndpoints();
