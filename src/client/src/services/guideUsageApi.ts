@@ -30,11 +30,14 @@ export const guideUsageApi = {
     guideId: string,
     from: string,
     to: string,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideUsageSummaryDto> {
     const params = new URLSearchParams({ from, to });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/guides/${guideId}/usage/summary?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/guides/${guideId}/usage/summary?${params}`
       : `${API_BASE_URL}/guides/${guideId}/usage/summary?${params}`;
     
     const response = await fetch(url, withAuthFetchInit({
@@ -54,11 +57,14 @@ export const guideUsageApi = {
     assistantId: string,
     from: string,
     to: string,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideUsageSummaryDto> {
     const params = new URLSearchParams({ from, to });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/assistants/${assistantId}/usage/summary?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/assistants/${assistantId}/usage/summary?${params}`
       : `${API_BASE_URL}/assistants/${assistantId}/usage/summary?${params}`;
     
     const response = await fetch(url, withAuthFetchInit({
@@ -78,11 +84,14 @@ export const guideUsageApi = {
     guideId: string,
     from: string,
     to: string,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<DailyUsageBucketDto[]> {
     const params = new URLSearchParams({ from, to });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/guides/${guideId}/usage/charts?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/guides/${guideId}/usage/charts?${params}`
       : `${API_BASE_URL}/guides/${guideId}/usage/charts?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -96,11 +105,14 @@ export const guideUsageApi = {
     assistantId: string,
     from: string,
     to: string,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<DailyUsageBucketDto[]> {
     const params = new URLSearchParams({ from, to });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/assistants/${assistantId}/usage/charts?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/assistants/${assistantId}/usage/charts?${params}`
       : `${API_BASE_URL}/assistants/${assistantId}/usage/charts?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -114,11 +126,14 @@ export const guideUsageApi = {
     guideId: string,
     from: string,
     to: string,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideUsageCrewDto> {
     const params = new URLSearchParams({ from, to });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/guides/${guideId}/usage/crew?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/guides/${guideId}/usage/crew?${params}`
       : `${API_BASE_URL}/guides/${guideId}/usage/crew?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -132,11 +147,14 @@ export const guideUsageApi = {
     assistantId: string,
     from: string,
     to: string,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideUsageCrewDto> {
     const params = new URLSearchParams({ from, to });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/assistants/${assistantId}/usage/crew?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/assistants/${assistantId}/usage/crew?${params}`
       : `${API_BASE_URL}/assistants/${assistantId}/usage/crew?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -152,11 +170,14 @@ export const guideUsageApi = {
     to: string,
     page: number,
     pageSize: number,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideUsageConversationsPageDto> {
     const params = new URLSearchParams({ from, to, page: String(page), pageSize: String(pageSize) });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/guides/${guideId}/usage/conversations?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/guides/${guideId}/usage/conversations?${params}`
       : `${API_BASE_URL}/guides/${guideId}/usage/conversations?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -172,11 +193,14 @@ export const guideUsageApi = {
     to: string,
     page: number,
     pageSize: number,
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideUsageConversationsPageDto> {
     const params = new URLSearchParams({ from, to, page: String(page), pageSize: String(pageSize) });
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/assistants/${assistantId}/usage/conversations?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/assistants/${assistantId}/usage/conversations?${params}`
       : `${API_BASE_URL}/assistants/${assistantId}/usage/conversations?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -191,7 +215,8 @@ export const guideUsageApi = {
     from: string,
     to: string,
     source: GuideUsageSourceFilter = 'all',
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideApiUsageReportDto> {
     const params = new URLSearchParams({ from, to });
     if (source !== 'all') {
@@ -199,6 +224,8 @@ export const guideUsageApi = {
     }
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/guides/${guideId}/usage/api?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/guides/${guideId}/usage/api?${params}`
       : `${API_BASE_URL}/guides/${guideId}/usage/api?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);
@@ -213,7 +240,8 @@ export const guideUsageApi = {
     from: string,
     to: string,
     source: GuideUsageSourceFilter = 'all',
-    projectId?: string
+    projectId?: string,
+    teamId?: string
   ): Promise<GuideApiUsageReportDto> {
     const params = new URLSearchParams({ from, to });
     if (source !== 'all') {
@@ -221,6 +249,8 @@ export const guideUsageApi = {
     }
     const url = projectId
       ? `${API_BASE_URL}/projects/${projectId}/assistants/${assistantId}/usage/api?${params}`
+      : teamId
+      ? `${API_BASE_URL}/teams/${teamId}/assistants/${assistantId}/usage/api?${params}`
       : `${API_BASE_URL}/assistants/${assistantId}/usage/api?${params}`;
     const response = await fetch(url, withAuthFetchInit({ method: 'GET', headers: getHeaders() }));
     handleUnauthorized(response);

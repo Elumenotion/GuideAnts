@@ -137,7 +137,8 @@ public class ProjectService(
         Project project,
         string? teamName = null,
         ProjectRole? userRole = null,
-        IReadOnlyDictionary<Guid, ProjectRole>? userRoles = null)
+        IReadOnlyDictionary<Guid, ProjectRole>? userRoles = null,
+        IReadOnlyDictionary<Guid, ProjectMemberDirectoryDto>? members = null)
     {
         return new ProjectDto(
             project.Id,
@@ -149,7 +150,8 @@ public class ProjectService(
             project.TeamId,
             teamName,
             userRole,
-            userRoles
+            userRoles,
+            members
         );
     }
 
@@ -158,7 +160,8 @@ public class ProjectService(
         IReadOnlyDictionary<Guid, DateTime> lastActivityByNotebook,
         string? teamName = null,
         ProjectRole? userRole = null,
-        IReadOnlyDictionary<Guid, ProjectRole>? userRoles = null)
+        IReadOnlyDictionary<Guid, ProjectRole>? userRoles = null,
+        IReadOnlyDictionary<Guid, ProjectMemberDirectoryDto>? members = null)
     {
         return new ProjectDetailsDto(
             project.Id,
@@ -195,11 +198,12 @@ public class ProjectService(
             project.TeamId,
             teamName,
             userRole,
-            userRoles
+            userRoles,
+            members
         );
     }
 
-    private static async Task<(string? TeamName, ProjectRole? UserRole, IReadOnlyDictionary<Guid, ProjectRole>? UserRoles)> LoadProjectEnrichmentAsync(
+    private static async Task<(string? TeamName, ProjectRole? UserRole, IReadOnlyDictionary<Guid, ProjectRole>? UserRoles, IReadOnlyDictionary<Guid, ProjectMemberDirectoryDto>? Members)> LoadProjectEnrichmentAsync(
         ApplicationDbContext context,
         Project project,
         Guid? currentUserId,
@@ -228,7 +232,20 @@ public class ProjectService(
             userRole = foundRole;
         }
 
-        return (teamName, userRole, userRoles);
+        // Member directory (names/emails) only for callers with project
+        // access; anonymous/unit-test paths keep UserRoles but no directory.
+        IReadOnlyDictionary<Guid, ProjectMemberDirectoryDto>? members = null;
+        if (userRole.HasValue)
+        {
+            members = await context.ProjectUserRoles
+                .AsNoTracking()
+                .Where(r => r.ProjectId == project.Id)
+                .Select(r => new ProjectMemberDirectoryDto(r.UserId, r.User.Name, r.User.Email, r.Role))
+                .ToDictionaryAsync(m => m.UserId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return (teamName, userRole, userRoles, members);
     }
 
     public async Task<ProjectDto> CreateProjectAsync(CreateProjectDto createProjectDto)
@@ -299,8 +316,8 @@ public class ProjectService(
             .FirstOrDefaultAsync(p => p.Id == project.Id);
 
         var dtoSource = refreshedProject ?? project;
-        var (teamName, userRole, userRoles) = await LoadProjectEnrichmentAsync(context, dtoSource, currentUserId).ConfigureAwait(false);
-        return ToProjectDto(dtoSource, teamName, userRole, userRoles);
+        var (teamName, userRole, userRoles, members) = await LoadProjectEnrichmentAsync(context, dtoSource, currentUserId).ConfigureAwait(false);
+        return ToProjectDto(dtoSource, teamName, userRole, userRoles, members);
     }
 
     public async Task<ProjectDto?> GetProjectAsync(Guid projectId)
@@ -319,8 +336,8 @@ public class ProjectService(
         }
 
         var currentUserId = await TryGetCurrentUserIdAsync().ConfigureAwait(false);
-        var (teamName, userRole, userRoles) = await LoadProjectEnrichmentAsync(context, project, currentUserId).ConfigureAwait(false);
-        return ToProjectDto(project, teamName, userRole, userRoles);
+        var (teamName, userRole, userRoles, members) = await LoadProjectEnrichmentAsync(context, project, currentUserId).ConfigureAwait(false);
+        return ToProjectDto(project, teamName, userRole, userRoles, members);
     }
 
     public async Task<ProjectDetailsDto?> GetProjectDetailsAsync(Guid projectId)
@@ -361,8 +378,8 @@ public class ProjectService(
         }
 
         var currentUserId = await TryGetCurrentUserIdAsync().ConfigureAwait(false);
-        var (teamName, userRole, userRoles) = await LoadProjectEnrichmentAsync(context, project, currentUserId).ConfigureAwait(false);
-        return ToProjectDetailsDto(project, lastActivityByNotebook, teamName, userRole, userRoles);
+        var (teamName, userRole, userRoles, members) = await LoadProjectEnrichmentAsync(context, project, currentUserId).ConfigureAwait(false);
+        return ToProjectDetailsDto(project, lastActivityByNotebook, teamName, userRole, userRoles, members);
     }
 
     public async Task<IEnumerable<ProjectDto>> GetProjectsAsync()

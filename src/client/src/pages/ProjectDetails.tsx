@@ -28,6 +28,9 @@ import DefaultProjectHomeMd from '../content/default-project-home.md?raw';
 import ProjectGuideAuthContent from '../components/project/content/ProjectGuideAuthContent';
 import { useRegisterTour } from '../tour/useRegisterTour';
 import { usePublishGuideViewContext } from '../features/guideantsGuide/viewContext';
+import { useProjectOwnerGates } from '../hooks/useProjectOwnerGates';
+import { ProjectMembersPanel } from './settings/components/ProjectMembersPanel';
+import { ToastProvider } from '../components/common/Toast';
 
 function findMountedFileInTree(tree: FolderTreeDto | null, fileId: string): { file: ProjectContentFile; relativePath: string } | undefined {
     if (!tree) return undefined;
@@ -67,6 +70,7 @@ export default function ProjectDetails() {
 
     } = useProject();
     const projectId = routeProjectId ?? contextProjectId;
+    const { canManageProjectMembers, canManageProjectSurfaces } = useProjectOwnerGates(project);
 
     const { showToast } = useToast();
 
@@ -267,7 +271,7 @@ export default function ProjectDetails() {
     } = useProjectScheduledJobs({
         projectId: projectId || '',
         selectedJobId: selectedScheduledJobId,
-        enabled: !!(projectId && project && isOwner() && !scheduledJobDialogsOpen),
+        enabled: !!(projectId && project && canManageProjectSurfaces && !scheduledJobDialogsOpen),
     });
 
     const [isAddingLink, setIsAddingLink] = useState(false);
@@ -840,8 +844,25 @@ export default function ProjectDetails() {
                     <ProjectGuideAuthContent
                         projectId={project.id}
                         templateId={selectedItem.id}
-                        canEdit={isOwner()}
+                        canEdit={canManageProjectSurfaces}
                     />
+                );
+            }
+            case 'projectMembers': {
+                if (!canManageProjectMembers) {
+                    const member = project.members?.[selectedItem.id];
+                    return member ? (
+                        <div className="p-4 space-y-1">
+                            <h3 className="text-lg font-semibold text-gray-900">{member.name}</h3>
+                            <p className="text-sm text-gray-600">{member.email}</p>
+                            <p className="text-sm text-gray-600">Project role: {member.role}</p>
+                        </div>
+                    ) : null;
+                }
+                return (
+                    <ToastProvider>
+                        <ProjectMembersPanel projectId={project.id} title={project.title} />
+                    </ToastProvider>
                 );
             }
             case 'artifacts': {
@@ -856,7 +877,7 @@ export default function ProjectDetails() {
                         job={selectedJobDetail}
                         isLoading={isLoadingScheduledJobDetail}
                         error={scheduledJobDetailError}
-                        canRun={isOwner()}
+                        canRun={canManageProjectSurfaces}
                         onRefresh={refreshScheduledJobs}
                         onJobFieldsPatch={patchSelectedJobFields}
                     />
@@ -914,7 +935,6 @@ export default function ProjectDetails() {
                             onAddLink={() => canEdit() && setIsAddingLink(true)}
                             onUploadFiles={(files: FileList) => canEdit() && handleFileUpload(files)}
                             disabled={isEditing || isAddingLink || isAddingFolder}
-                            isCurrentUserOwner={isOwner()}
 
                             // Folder management props  
                             folderTree={sidebarFolderTree}

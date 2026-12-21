@@ -38,7 +38,6 @@ export default function GuidesDashboard() {
     expandedSections,
     setSelectedItem,
     toggleSection,
-    isOwner,
     renameFile
   } = useProject();
   const { showToast } = useToast();
@@ -89,13 +88,18 @@ export default function GuidesDashboard() {
     uploadFiles: uploadFilesToFolder,
   } = useFolderOperations(projectId || '');
 
+  const teamId = project?.teamId ?? null;
+
   useEffect(() => {
+    if (!projectId) return;
     const loadData = async () => {
       setLoading(true);
       try {
+        // FR-11: project guide surface shows global guides plus the guides
+        // of the project's team, tagged with ownerTeamId.
         const [guidesData, assistantsData] = await Promise.all([
-          api.guides.guides.list(projectId),
-          api.guides.assistants.list(),
+          api.guides.projectGuides.list(projectId, teamId),
+          api.guides.projectGuides.listAssistants(projectId, teamId),
         ]);
         setGuides(guidesData);
         setAssistants(assistantsData);
@@ -107,7 +111,7 @@ export default function GuidesDashboard() {
     };
 
     loadData();
-  }, [projectId]);
+  }, [projectId, teamId]);
 
   // Load published guides for current project
   useEffect(() => {
@@ -116,8 +120,10 @@ export default function GuidesDashboard() {
 
       try {
         const results = await Promise.all(
-          guides.map(guide => 
-            api.guides.guides.getPublishedInProject(guide.id, projectId)
+          guides.map(guide =>
+            (guide.ownerTeamId
+              ? api.teamGuides.guides.getPublishedInProject(guide.ownerTeamId, guide.id, projectId)
+              : api.guides.guides.getPublishedInProject(guide.id, projectId))
               .catch(err => {
                 console.error('Failed to get publish status for guide', guide.id, err);
                 return null;
@@ -200,20 +206,35 @@ export default function GuidesDashboard() {
     }
   };
 
+  const ownerTeamIdOf = (id: string, list: Array<{ id: string; ownerTeamId?: string | null }>) =>
+    list.find((item) => item.id === id)?.ownerTeamId ?? null;
+
   const handleEditGuide = (guideId: string) => {
-    navigate(`/projects/${projectId}/guides/guide/${guideId}`);
+    const ownerTeamId = ownerTeamIdOf(guideId, guides);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/guide/${guideId}`
+      : `/projects/${projectId}/guides/guide/${guideId}`);
   };
 
   const handleReportGuide = (guideId: string) => {
-    navigate(`/projects/${projectId}/guides/guide/${guideId}/usage`);
+    const ownerTeamId = ownerTeamIdOf(guideId, guides);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/guide/${guideId}/usage`
+      : `/projects/${projectId}/guides/guide/${guideId}/usage`);
   };
 
   const handleEditAssistant = (assistantId: string) => {
-    navigate(`/projects/${projectId}/guides/assistant/${assistantId}`);
+    const ownerTeamId = ownerTeamIdOf(assistantId, assistants);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/assistant/${assistantId}`
+      : `/projects/${projectId}/guides/assistant/${assistantId}`);
   };
 
   const handleReportAssistant = (assistantId: string) => {
-    navigate(`/projects/${projectId}/guides/assistant/${assistantId}/usage`);
+    const ownerTeamId = ownerTeamIdOf(assistantId, assistants);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/assistant/${assistantId}/usage`
+      : `/projects/${projectId}/guides/assistant/${assistantId}/usage`);
   };
 
   const handleDeleteGuide = async (guideId: string) => {
@@ -232,11 +253,21 @@ export default function GuidesDashboard() {
 
     try {
       if (deleteConfirmation.type === 'guide') {
-        await api.guides.guides.delete(deleteConfirmation.id);
+        const guide = guides.find((g) => g.id === deleteConfirmation.id);
+        if (guide?.ownerTeamId) {
+          await api.teamGuides.guides.delete(guide.ownerTeamId, deleteConfirmation.id);
+        } else {
+          await api.guides.guides.delete(deleteConfirmation.id);
+        }
         setGuides(guides.filter((g) => g.id !== deleteConfirmation.id));
         showToast({ type: 'success', title: 'Guide deleted successfully' });
       } else {
-        await api.guides.assistants.delete(deleteConfirmation.id);
+        const assistant = assistants.find((a) => a.id === deleteConfirmation.id);
+        if (assistant?.ownerTeamId) {
+          await api.teamGuides.assistants.delete(assistant.ownerTeamId, deleteConfirmation.id);
+        } else {
+          await api.guides.assistants.delete(deleteConfirmation.id);
+        }
         setAssistants(assistants.filter((a) => a.id !== deleteConfirmation.id));
         showToast({ type: 'success', title: 'Assistant deleted successfully' });
       }
@@ -322,10 +353,9 @@ export default function GuidesDashboard() {
         projectId,
       };
 
-      const result = await api.guides.guides.publish(
-        publishDialogState.guide.id,
-        publishDto
-      );
+      const result = publishDialogState.guide.ownerTeamId
+        ? await api.teamGuides.guides.publish(publishDialogState.guide.ownerTeamId, publishDialogState.guide.id, publishDto)
+        : await api.guides.guides.publish(publishDialogState.guide.id, publishDto);
 
       // Update published guides map
       setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, result));
@@ -434,8 +464,10 @@ export default function GuidesDashboard() {
 
   const handleExportGuide = async (guideId: string) => {
     try {
-      const blob = await api.guides.guides.export(guideId);
       const guide = guides.find((g) => g.id === guideId);
+      const blob = guide?.ownerTeamId
+        ? await api.teamGuides.guides.export(guide.ownerTeamId, guideId)
+        : await api.guides.guides.export(guideId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -458,7 +490,7 @@ export default function GuidesDashboard() {
         message: warnings.length > 0 ? warnings.join('\n') : undefined,
         duration: warnings.length > 0 ? 12000 : undefined
       });
-      const guidesData = await api.guides.guides.list(projectId);
+      const guidesData = await api.guides.projectGuides.list(projectId!, teamId);
       setGuides(guidesData);
     } catch (error: any) {
       showToast({ type: 'error', title: 'Failed to import guide', message: error.message });
@@ -475,7 +507,7 @@ export default function GuidesDashboard() {
         message: warnings.length > 0 ? warnings.join('\n') : undefined,
         duration: warnings.length > 0 ? 12000 : undefined
       });
-      const assistantsData = await api.guides.assistants.list();
+      const assistantsData = await api.guides.projectGuides.listAssistants(projectId!, teamId);
       setAssistants(assistantsData);
     } catch (error: any) {
       showToast({ type: 'error', title: 'Failed to import assistant', message: error.message });
@@ -484,8 +516,10 @@ export default function GuidesDashboard() {
 
   const handleExportAssistant = async (assistantId: string) => {
     try {
-      const blob = await api.guides.assistants.export(assistantId);
       const assistant = assistants.find((a) => a.id === assistantId);
+      const blob = assistant?.ownerTeamId
+        ? await api.teamGuides.assistants.export(assistant.ownerTeamId, assistantId)
+        : await api.guides.assistants.export(assistantId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -846,7 +880,6 @@ export default function GuidesDashboard() {
         onSectionToggle={toggleSection}
         onItemSelect={handleItemSelect}
         disabled={false}
-        isCurrentUserOwner={isOwner()}
         // Folder tree and notebooks from polling
         folderTree={sidebarFolderTree}
         notebooks={sidebarNotebooks}

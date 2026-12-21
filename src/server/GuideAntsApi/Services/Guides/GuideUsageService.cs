@@ -144,6 +144,39 @@ public class GuideUsageService : IGuideUsageService
         return await GetGuideUsageDailyBucketsAsync(null, guideId, from, to);
     }
 
+    public async Task<GuideUsageCrewDto?> GetTeamGuideUsageCrewAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideUsageCrewAsync(null, guideId, from, to);
+    }
+
+    public async Task<GuideUsageConversationsPageDto?> GetTeamGuideUsageConversationsAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to, int page, int pageSize)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideUsageConversationsAsync(null, guideId, from, to, page, pageSize);
+    }
+
+    public async Task<GuideApiUsageReportDto?> GetTeamGuideUsageApiReportAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to, string? sourceFilter = null)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideApiUsageReportAsync(null, guideId, from, to, sourceFilter);
+    }
+
     public async Task<GuideUsageSummaryDto?> GetGuideUsageSummaryAsync(
         Guid? projectId,
         Guid guideId,

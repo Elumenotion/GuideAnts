@@ -6,6 +6,7 @@ using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using GuideAntsApi.Models.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -109,19 +110,43 @@ public sealed class ProjectScheduledJobEndpointsTests : BaseEndpointTest
     }
 
     [TestMethod]
-    public async Task ScheduledJobEndpoints_RequireAdminRole()
+    public async Task NonOwnerMember_CannotManageScheduledJobs_ButCanRead()
     {
-        SetupAuthentication(Role.Contributor);
-        var contributorResponse = await Client.GetAsync($"/api/projects/{_projectId}/scheduled-jobs");
-        contributorResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Default user is a project Owner; demote to Contributor. Reads stay
+        // open (Reader minimum), management requires project Owner (FR-8).
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var row = await db.ProjectUserRoles.SingleAsync(r => r.ProjectId == _projectId && r.UserId == ProjectAccessTestSeeding.DefaultUserId);
+            row.Role = ProjectRole.Contributor;
+            await db.SaveChangesAsync();
+        }
 
-        SetupAuthentication(Role.Reader);
-        var readerResponse = await Client.GetAsync($"/api/projects/{_projectId}/scheduled-jobs");
-        readerResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        SetupAuthentication(Role.Admin); // global Admin, but only a project Contributor
+        var listResponse = await Client.GetAsync($"/api/projects/{_projectId}/scheduled-jobs");
+        listResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var createResponse = await Client.PostAsJsonAsync(
+            $"/api/projects/{_projectId}/scheduled-jobs",
+            BuildCreateRequest("Contributor create"));
+        createResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
+    public async Task GlobalAdminWithoutMembership_IsLockedOutOfScheduledJobs()
+    {
+        // D1 preserved: a global admin with no ProjectUserRole row gets 404.
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.ProjectUserRoles.RemoveRange(
+                db.ProjectUserRoles.Where(r => r.ProjectId == _projectId));
+            await db.SaveChangesAsync();
+        }
 
         SetupAuthentication(Role.Admin);
-        var adminResponse = await Client.GetAsync($"/api/projects/{_projectId}/scheduled-jobs");
-        adminResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var listResponse = await Client.GetAsync($"/api/projects/{_projectId}/scheduled-jobs");
+        listResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [TestMethod]

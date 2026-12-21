@@ -12,6 +12,7 @@ import { HeaderUserMenu } from '../common/HeaderUserMenu';
 import { HiMenu } from 'react-icons/hi';
 import { FiEdit2 } from 'react-icons/fi';
 import {formatDateTime} from '../../lib/dateTime.ts';
+import { useProjectOwnerGates } from '../../hooks/useProjectOwnerGates';
 
 interface ProjectLayoutProps {
     project: ProjectDetailsDto;
@@ -48,6 +49,7 @@ function ProjectHeader({
     onMobileSidebarToggle?: () => void;
 }) {
     const navigate = useNavigate();
+    const { canAccessTeamGuides } = useProjectOwnerGates(project);
     const displayTitle = title || project.title;
     const displaySubtitle = subtitle || project.description;
 
@@ -97,7 +99,7 @@ function ProjectHeader({
                 {project.teamName && (
                     <>
                         {' '}<span aria-label="Project team">Team: {project.teamName}</span>
-                        {project.teamId && (
+                        {project.teamId && canAccessTeamGuides && (
                             <>
                                 {' '}
                                 <button
@@ -113,11 +115,6 @@ function ProjectHeader({
                     </>
                 )}
             </div>
-            {project.userRoles && Object.keys(project.userRoles).length > 0 && (
-                <div className="text-sm text-gray-600 mt-0.5" aria-label="Project members">
-                    Project members: {Object.entries(project.userRoles).map(([userId, role]) => `${role} (${userId})`).join(', ')}
-                </div>
-            )}
         </div>
     );
 }

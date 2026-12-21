@@ -14,7 +14,7 @@ public static class ProjectScheduledJobEndpoints
     {
         var group = app.MapGroup("/api/projects/{projectId:guid}/scheduled-jobs")
             .WithTags("Project Scheduled Jobs")
-            .RequireAuthorization("RequireAdmin")
+            .RequireAuthorization("RequireApprovedUser")
             .WithSystemProjectAccessGuard()
             .WithOpenApi();
 
@@ -54,7 +54,7 @@ public static class ProjectScheduledJobEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -96,7 +96,7 @@ public static class ProjectScheduledJobEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             if (request == null)
             {
                 return Results.BadRequest(new { message = "Request body is required." });
@@ -132,7 +132,7 @@ public static class ProjectScheduledJobEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.DeleteAsync(projectId, jobId, cancellationToken);
@@ -154,7 +154,7 @@ public static class ProjectScheduledJobEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.EnqueueManualRunAsync(projectId, jobId, cancellationToken);

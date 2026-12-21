@@ -12,7 +12,7 @@ interface SettingsTabNavigationProps {
 const tabs: Array<{ key: SettingsTab; label: string; icon: IconType; adminOnly?: boolean }> = [
   { key: 'overview', label: 'Overview', icon: FaHome, adminOnly: true },
   { key: 'personalization', label: 'Personalization', icon: FaUserCog },
-  { key: 'teams', label: 'Teams', icon: FaUsers, adminOnly: true },
+  { key: 'teams', label: 'Teams', icon: FaUsers },
   { key: 'connections', label: 'Connections', icon: FaDatabase, adminOnly: true },
   { key: 'models-runtime', label: 'Models & Runtime', icon: FaMicrochip, adminOnly: true },
   { key: 'services', label: 'Services', icon: FaThLarge, adminOnly: true },

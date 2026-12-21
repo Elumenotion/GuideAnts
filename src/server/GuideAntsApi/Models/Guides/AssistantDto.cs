@@ -83,3 +83,17 @@ public record UpdateAssistantDto(
     public List<AssistantSkillSaveDto>? Skills { get; init; }
     public int? MaxToolCallsPerTurn { get; init; }
 }
+
+/// <summary>Project guide-surface list entry for assistants; see ProjectGuideDto.</summary>
+public record ProjectAssistantDto(
+    Guid Id,
+    string Name,
+    string Description,
+    string? AvatarUrl,
+    string? ModelId,
+    string? ModelName,
+    int ToolCount,
+    List<string> CrewNames,
+    DateTime Created,
+    DateTime? Updated,
+    Guid? OwnerTeamId);

@@ -43,7 +43,8 @@ export function ProjectApiEndpointsTab({ projectId }: ProjectApiEndpointsTabProp
     try {
       const [configResult, guidesResult] = await Promise.all([
         api.guides.guides.getProjectPublishedApi(projectId),
-        api.guides.guides.list(projectId),
+        // FR-11: offer global guides plus the project's team guides.
+        api.guides.projectGuides.list(projectId, (await api.projects.getProject(projectId).catch(() => null))?.teamId ?? null),
       ]);
       setConfig(configResult ?? null);
       setGuides(Array.isArray(guidesResult) ? (guidesResult as GuideDto[]) : []);

@@ -32,6 +32,37 @@ public sealed class GuidesServiceTests
     }
 
     [TestMethod]
+    public async Task GetProjectGuidesAsync_returns_global_and_project_team_guides_tagged_by_owner()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"guides-project-{Guid.NewGuid():N}");
+        await using var context = new ApplicationDbContext(options);
+        var teamId = Guid.NewGuid();
+        var otherTeamId = Guid.NewGuid();
+        context.Assistants.AddRange(
+            new Assistant { Name = "Global Guide", Kind = AssistantKind.Guide, Created = DateTime.UtcNow },
+            new Assistant { Name = "Team Guide", Kind = AssistantKind.Guide, Created = DateTime.UtcNow, OwnerTeamId = teamId },
+            new Assistant { Name = "Other Team Guide", Kind = AssistantKind.Guide, Created = DateTime.UtcNow, OwnerTeamId = otherTeamId },
+            new Assistant { Name = "Global Assistant", Kind = AssistantKind.Assistant, Created = DateTime.UtcNow },
+            new Assistant { Name = "Team Assistant", Kind = AssistantKind.Assistant, Created = DateTime.UtcNow, OwnerTeamId = teamId });
+        await context.SaveChangesAsync();
+
+        var service = GuidesServiceTestHelper.CreateGuidesService(context);
+
+        var guides = (await service.GetProjectGuidesAsync(Guid.NewGuid(), teamId)).ToList();
+        guides.Should().HaveCount(2);
+        guides.Should().ContainSingle(g => g.Name == "Global Guide" && g.OwnerTeamId == null);
+        guides.Should().ContainSingle(g => g.Name == "Team Guide" && g.OwnerTeamId == teamId);
+
+        var assistants = (await service.GetProjectAssistantsAsync(Guid.NewGuid(), teamId)).ToList();
+        assistants.Should().HaveCount(2);
+        assistants.Should().ContainSingle(a => a.Name == "Team Assistant" && a.OwnerTeamId == teamId);
+
+        // A project with no team sees global only.
+        var noTeamGuides = (await service.GetProjectGuidesAsync(Guid.NewGuid(), null)).ToList();
+        noTeamGuides.Should().ContainSingle(g => g.Name == "Global Guide");
+    }
+
+    [TestMethod]
     public async Task GetGuidesAsync_Excludes_system_guide_ids_from_settings()
     {
         var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"guides-system-filter-{Guid.NewGuid():N}");

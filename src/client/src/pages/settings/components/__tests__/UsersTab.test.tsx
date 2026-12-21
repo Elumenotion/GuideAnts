@@ -16,6 +16,10 @@ vi.mock('../../../../services/api', () => ({
       reactivate: vi.fn(),
       setPassword: vi.fn(),
     },
+    adminTeams: {
+      list: vi.fn(),
+      addMember: vi.fn(),
+    },
   },
 }));
 
@@ -65,6 +69,42 @@ describe('UsersSubView', () => {
     await waitFor(() => {
       expect(api.adminUsers.approve).toHaveBeenCalledWith('user-pending', 'Contributor');
     });
+  });
+
+  it('approves and assigns to a team in one action', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.adminTeams.list).mockResolvedValue([
+      { teamId: 'team-1', name: 'Alpha', memberCount: 1, projectCount: 0, createdByUserId: 'admin-1', created: '2026-01-01T00:00:00Z' },
+    ]);
+    vi.mocked(api.adminTeams.addMember).mockResolvedValue({} as never);
+    renderUsersSubView();
+
+    await screen.findByText('Pending User');
+    await user.click(screen.getByRole('button', { name: 'Approve & assign to team' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Approve & assign' }));
+
+    await waitFor(() => {
+      expect(api.adminUsers.approve).toHaveBeenCalledWith('user-pending', 'Contributor');
+      expect(api.adminTeams.addMember).toHaveBeenCalledWith('team-1', 'user-pending', 'Member');
+    });
+  });
+
+  it('warns when approve succeeds but team assignment fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.adminTeams.list).mockResolvedValue([
+      { teamId: 'team-1', name: 'Alpha', memberCount: 1, projectCount: 0, createdByUserId: 'admin-1', created: '2026-01-01T00:00:00Z' },
+    ]);
+    vi.mocked(api.adminTeams.addMember).mockRejectedValue(new Error('Team full'));
+    renderUsersSubView();
+
+    await screen.findByText('Pending User');
+    await user.click(screen.getByRole('button', { name: 'Approve & assign to team' }));
+    await screen.findByRole('dialog');
+    await user.click(screen.getByRole('button', { name: 'Approve & assign' }));
+
+    expect(await screen.findByText(/User approved but not added to a team/i)).toBeInTheDocument();
+    expect(screen.getByText(/Assign from the team's member view/i)).toBeInTheDocument();
   });
 
   it('changes roles for active users', async () => {

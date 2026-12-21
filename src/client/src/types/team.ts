@@ -44,3 +44,11 @@ export interface TeamReadDto {
   memberCount: number;
   projectCount: number;
 }
+
+export interface TeamSharingDto {
+  teamId: string;
+  name: string;
+  teamRole: TeamRole | null;
+  members: TeamMemberSummaryDto[];
+  projects: TeamProjectSummaryDto[];
+}

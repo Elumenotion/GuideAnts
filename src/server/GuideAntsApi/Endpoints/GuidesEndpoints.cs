@@ -35,6 +35,47 @@ public static class GuidesEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
 
+        // Project guide surface (FR-11): global guides plus the guides of the
+        // project's team. Project-Reader gated; projectId is context only and
+        // never selects global scope. Management stays on the scope-specific
+        // endpoints (/api/guides, /api/teams/{teamId}/guides).
+        var projectGuidesGroup = app.MapGroup("/api/projects/{projectId:guid}/guides")
+            .WithTags("Project Guides")
+            .RequireAuthorization("RequireApprovedUser")
+            .WithOpenApi();
+
+        projectGuidesGroup.MapGet("/", async (
+            Guid projectId,
+            Guid? teamId,
+            IGuidesService guidesService,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
+        {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            return Results.Ok(await guidesService.GetProjectGuidesAsync(projectId, teamId));
+        })
+        .WithName("GetProjectGuides")
+        .Produces<IEnumerable<ProjectGuideDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
+
+        projectGuidesGroup.MapGet("/assistants", async (
+            Guid projectId,
+            Guid? teamId,
+            IGuidesService guidesService,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
+        {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            return Results.Ok(await guidesService.GetProjectAssistantsAsync(projectId, teamId));
+        })
+        .WithName("GetProjectAssistants")
+        .Produces<IEnumerable<ProjectAssistantDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
+
         // Get single guide
         group.MapGet("/{guideId}", async (Guid guideId, Guid? projectId, IGuidesService guidesService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {

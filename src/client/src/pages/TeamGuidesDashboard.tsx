@@ -170,8 +170,11 @@ export default function TeamGuidesDashboard() {
   const handleCreateGuide = () => navigate(`/teams/${teamId}/guides/guide/new`);
   const handleCreateAssistant = () => navigate(`/teams/${teamId}/guides/assistant/new`);
   const handleEditGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}`);
+  const handleReportGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}/usage`);
   const handleEditAssistant = (assistantId: string) =>
     navigate(`/teams/${teamId}/guides/assistant/${assistantId}`);
+  const handleReportAssistant = (assistantId: string) =>
+    navigate(`/teams/${teamId}/guides/assistant/${assistantId}/usage`);
 
   const handleDeleteGuide = (guideId: string) => {
     const guide = guides.find((g) => g.id === guideId);
@@ -412,6 +415,7 @@ export default function TeamGuidesDashboard() {
                     onPublish={isOwner ? handlePublishGuide : undefined}
                     onManagePublish={undefined}
                     onExport={isOwner ? handleExportGuide : undefined}
+                    onReport={isOwner ? handleReportGuide : undefined}
                   />
                 ))}
               </div>
@@ -435,6 +439,7 @@ export default function TeamGuidesDashboard() {
                   onEdit={handleEditAssistant}
                   onDelete={handleDeleteAssistant}
                   onExport={isOwner ? handleExportAssistant : undefined}
+                  onReport={isOwner ? handleReportAssistant : undefined}
                 />
               ))}
             </div>

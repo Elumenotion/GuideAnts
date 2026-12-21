@@ -255,3 +255,22 @@ public record SkillPrerequisiteMappingDto(
     string MappedCapability,
     string Reason
 );
+
+/// <summary>
+/// Project guide-surface list entry: a guide/assistant of either owning
+/// scope (global or the project's team), tagged with its owner so the
+/// client routes edit/usage by owning scope. Project context (hidden-guide
+/// catalog filter, Reader gate) is applied by the caller, never by scope.
+/// </summary>
+public record ProjectGuideDto(
+    Guid Id,
+    string Name,
+    string Description,
+    string? AvatarUrl,
+    string? ModelId,
+    string? ModelName,
+    int ToolCount,
+    int CrewMemberCount,
+    DateTime Created,
+    DateTime? Updated,
+    Guid? OwnerTeamId);

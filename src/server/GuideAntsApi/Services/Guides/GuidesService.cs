@@ -185,6 +185,49 @@ public class GuidesService(
             .ToListAsync();
     }
 
+    public async Task<IEnumerable<ProjectGuideDto>> GetProjectGuidesAsync(Guid projectId, Guid? teamId)
+    {
+        var hiddenGuideIds = await _systemGuideCatalogFilter.GetHiddenGuideIdsForCatalogAsync(projectId);
+        return await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Guide && !hiddenGuideIds.Contains(a.Id)
+                && (a.OwnerTeamId == null || (teamId.HasValue && a.OwnerTeamId == teamId.Value)))
+            .OrderBy(a => a.Created)
+            .Select(a => new ProjectGuideDto(
+                a.Id,
+                a.Name,
+                a.Description ?? string.Empty,
+                a.AvatarImageBytes != null ? $"/api/guides/{a.Id}/avatar" : null,
+                a.ModelId,
+                a.Model != null ? a.Model.DisplayName : null,
+                a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+                a.CrewMembers.Select(ga => ga.AssistantId).Distinct().Count(),
+                a.Created,
+                a.Updated,
+                a.OwnerTeamId))
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<ProjectAssistantDto>> GetProjectAssistantsAsync(Guid projectId, Guid? teamId)
+    {
+        return await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Assistant
+                && (a.OwnerTeamId == null || (teamId.HasValue && a.OwnerTeamId == teamId.Value)))
+            .OrderBy(a => a.Name)
+            .Select(a => new ProjectAssistantDto(
+                a.Id,
+                a.Name,
+                a.Description ?? string.Empty,
+                a.AvatarImageBytes != null ? $"/api/assistants/{a.Id}/avatar" : null,
+                a.ModelId,
+                a.Model != null ? a.Model.DisplayName : null,
+                a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+                a.GuideMemberships.Select(ga => ga.Guide.Name).ToList(),
+                a.Created,
+                a.Updated,
+                a.OwnerTeamId))
+            .ToListAsync();
+    }
+
     public async Task<GuideDetailsDto?> GetGuideAsync(Guid? teamId, Guid guideId, Guid? projectId = null)
     {
         await EnsureGuideManageAccessAsync(teamId);

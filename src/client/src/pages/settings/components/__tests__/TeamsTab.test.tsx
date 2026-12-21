@@ -6,6 +6,10 @@ import { ToastProvider } from '../../../../components/common/Toast';
 import { TeamsTab } from '../TeamsTab';
 import { api } from '../../../../services/api';
 
+vi.mock('../../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ role: 'Admin' }),
+}));
+
 vi.mock('../../../../services/api', () => ({
   api: {
     adminTeams: {

@@ -75,6 +75,19 @@ public sealed record TeamReadDto(
     int MemberCount,
     int ProjectCount);
 
+/// <summary>
+/// Member-facing team detail for <c>GET /api/teams/{teamId}</c>. Carries the
+/// caller's own team role plus the full member and project lists so the
+/// non-admin sharing view renders without admin-only data. Built from the
+/// same loads as the admin detail, minus admin-only fields.
+/// </summary>
+public sealed record TeamSharingDto(
+    Guid TeamId,
+    string Name,
+    TeamRole? TeamRole,
+    IReadOnlyList<TeamMemberSummaryDto> Members,
+    IReadOnlyList<ProjectSummaryDto> Projects);
+
 public interface IAdminTeamService
 {
     Task<IReadOnlyList<TeamSummaryDto>> ListTeamsAsync(CancellationToken cancellationToken = default);
@@ -127,7 +140,7 @@ public interface IAdminTeamService
     /// Member-only team detail for the read surface. Non-members get
     /// <see cref="AdminTeamOperationError.NotFound"/> so existence is not leaked.
     /// </summary>
-    Task<AdminTeamOperationResult<TeamReadDto>> GetTeamForMemberAsync(
+    Task<AdminTeamOperationResult<TeamSharingDto>> GetTeamForMemberAsync(
         Guid callerUserId,
         Guid teamId,
         CancellationToken cancellationToken = default);
@@ -568,7 +581,7 @@ public sealed class AdminTeamService : IAdminTeamService
         return result;
     }
 
-    public async Task<AdminTeamOperationResult<TeamReadDto>> GetTeamForMemberAsync(
+    public async Task<AdminTeamOperationResult<TeamSharingDto>> GetTeamForMemberAsync(
         Guid callerUserId,
         Guid teamId,
         CancellationToken cancellationToken = default)
@@ -582,11 +595,65 @@ public sealed class AdminTeamService : IAdminTeamService
 
         if (membership is null)
         {
-            return AdminTeamOperationResult<TeamReadDto>.Fail(AdminTeamOperationError.NotFound, "Team not found.");
+            return AdminTeamOperationResult<TeamSharingDto>.Fail(AdminTeamOperationError.NotFound, "Team not found.");
         }
 
-        return AdminTeamOperationResult<TeamReadDto>.Success(
-            await BuildReadDtoAsync(teamId, membership.Name, membership.Role, cancellationToken).ConfigureAwait(false));
+        return AdminTeamOperationResult<TeamSharingDto>.Success(
+            await BuildSharingDtoAsync(teamId, membership.Name, membership.Role, cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<TeamSharingDto> BuildSharingDtoAsync(
+        Guid teamId,
+        string name,
+        TeamRole role,
+        CancellationToken cancellationToken)
+    {
+        var projects = await _db.Projects
+            .AsNoTracking()
+            .Where(project => project.TeamId == teamId)
+            .OrderBy(project => project.Title)
+            .Select(project => new ProjectSummaryDto(project.Id, project.Title, project.Deleted))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var memberships = await _db.TeamMemberships
+            .AsNoTracking()
+            .Where(membership => membership.TeamId == teamId)
+            .Select(membership => new
+            {
+                membership.UserId,
+                membership.Role,
+                Name = membership.User.Name,
+                Email = membership.User.Email,
+                GlobalRole = membership.User.UserRoles.Select(userRole => userRole.Role).FirstOrDefault(),
+                ApprovedAt = membership.User.ApprovedAt
+            })
+            .OrderBy(candidate => candidate.Name)
+            .ThenBy(candidate => candidate.Email)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var members = new List<TeamMemberSummaryDto>(memberships.Count);
+        foreach (var membership in memberships)
+        {
+            var projectRoles = await _db.ProjectUserRoles
+                .AsNoTracking()
+                .Where(role => role.UserId == membership.UserId && projects.Select(project => project.ProjectId).Contains(role.ProjectId))
+                .Select(role => new KeyValuePair<Guid, ProjectRole>(role.ProjectId, role.Role))
+                .ToDictionaryAsync(pair => pair.Key, pair => pair.Value, cancellationToken)
+                .ConfigureAwait(false);
+
+            members.Add(new TeamMemberSummaryDto(
+                membership.UserId,
+                membership.Name,
+                membership.Email,
+                membership.GlobalRole,
+                IsActive(membership.GlobalRole, membership.ApprovedAt),
+                membership.Role,
+                projectRoles));
+        }
+
+        return new TeamSharingDto(teamId, name, role, members, projects);
     }
 
     private async Task<TeamReadDto> BuildReadDtoAsync(

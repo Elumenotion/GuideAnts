@@ -8,6 +8,19 @@ import { FolderTreeDto, ProjectDetailsDto } from '../../../../types/project';
 
 const mockNavigate = vi.fn();
 
+vi.mock('../../../../hooks/useProjectOwnerGates', () => ({
+  useProjectOwnerGates: (project: { userRole?: string; teamId?: string | null }) => {
+    const isProjectOwner = project?.userRole === 'Owner';
+    return {
+      isProjectOwner,
+      isTeamOwner: false,
+      canManageProjectMembers: isProjectOwner,
+      canManageProjectSurfaces: isProjectOwner,
+      canAccessTeamGuides: false,
+    };
+  },
+}));
+
 vi.mock('../../../../hooks/useLongPress', () => ({
   useLongPress: ({
     onLongPress,
@@ -103,6 +116,7 @@ const sampleProject: ProjectDetailsDto = {
   title: 'Demo',
   description: '',
   created: '',
+  userRole: 'Owner',
   userRoles: [],
   notebooks: [
     { id: 'nb1', title: 'Design Notes', lastActivity: '2024-06-01T00:00:00Z' },
@@ -179,7 +193,6 @@ const setup = (overrides?: Partial<React.ComponentProps<typeof ProjectSidebar>>)
     onRenameFile: vi.fn().mockResolvedValue(undefined),
     onCreateNotebookFromFile: vi.fn().mockResolvedValue(undefined),
     onCreateNotebookFromFiles: vi.fn().mockResolvedValue(undefined),
-    isCurrentUserOwner: true,
     ...overrides,
   } as React.ComponentProps<typeof ProjectSidebar>;
 
@@ -263,13 +276,13 @@ describe('ProjectSidebar extended coverage', () => {
 
   it('navigates to guides for project owner', async () => {
     const user = userEvent.setup();
-    setup({ isCurrentUserOwner: true });
+    setup();
     await user.click(screen.getByText('Guides'));
     expect(mockNavigate).toHaveBeenCalledWith('/projects/p1/guides');
   });
 
   it('shows guide authorization section for owner with templates', async () => {
-    setup({ isCurrentUserOwner: true, expandedSections: new Set(['guideAuthorization', 'notebooks']) });
+    setup({ expandedSections: new Set(['guideAuthorization', 'notebooks']) });
     await waitFor(() => {
       expect(screen.getByText('Guide Authorization')).toBeInTheDocument();
       expect(screen.getByText('Auth Template')).toBeInTheDocument();
@@ -437,7 +450,7 @@ describe('ProjectSidebar extended coverage', () => {
   });
 
   it('hides guides link for non-owners', () => {
-    setup({ isCurrentUserOwner: false });
+    setup({ project: { ...sampleProject, userRole: 'Reader' } });
     expect(screen.queryByText('Guides')).not.toBeInTheDocument();
   });
 
@@ -575,7 +588,6 @@ describe('ProjectSidebar extended coverage', () => {
     const user = userEvent.setup();
     const onSectionToggle = vi.fn();
     setup({
-      isCurrentUserOwner: true,
       expandedSections: new Set(['guideAuthorization', 'notebooks']),
       onSectionToggle,
     });
@@ -752,7 +764,7 @@ describe('ProjectSidebar extended coverage', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const mocks = (globalThis as { __projectSidebarApiMocks: { notebookTemplates: { getAll: ReturnType<typeof vi.fn> } } }).__projectSidebarApiMocks;
       mocks.notebookTemplates.getAll.mockRejectedValueOnce(new Error('load fail'));
-      setup({ isCurrentUserOwner: true });
+      setup();
 
       await waitFor(() => {
         expect(screen.queryByText('Guide Authorization')).not.toBeInTheDocument();
@@ -761,7 +773,7 @@ describe('ProjectSidebar extended coverage', () => {
     });
 
     it('hides guide authorization for non-owners', () => {
-      setup({ isCurrentUserOwner: false });
+      setup({ project: { ...sampleProject, userRole: 'Reader' } });
       expect(screen.queryByText('Guide Authorization')).not.toBeInTheDocument();
     });
   });

@@ -72,6 +72,7 @@ interface ProjectDto {
     teamName?: string | null;
     userRole?: ProjectRole | null;
     userRoles?: Record<string, ProjectRole> | null;
+    members?: Record<string, import('../types/project').ProjectMemberDirectoryDto> | null;
 }
 
 const CONVERSATION_STOP_REQUEST_TIMEOUT_MS = 3_000;
@@ -85,8 +86,8 @@ export interface CopyNotebookDto {
 
 export type AdminUserStatusFilter = 'all' | 'pending' | 'active' | 'inactive';
 
-export type { TeamRole, ProjectRole, TeamSummaryDto, TeamMemberSummaryDto, TeamProjectSummaryDto, TeamDetailDto, TeamReadDto } from '../types/team';
-import type { ProjectRole, TeamRole, TeamSummaryDto, TeamDetailDto, TeamReadDto } from '../types/team';
+export type { TeamRole, ProjectRole, TeamSummaryDto, TeamMemberSummaryDto, TeamProjectSummaryDto, TeamDetailDto, TeamReadDto, TeamSharingDto } from '../types/team';
+import type { ProjectRole, TeamRole, TeamSummaryDto, TeamDetailDto, TeamReadDto, TeamSharingDto } from '../types/team';
 
 export interface AdminUserSummaryDto {
     userId: string;
@@ -571,7 +572,7 @@ export const api = {
     },
     teams: {
         me: () => callApi<TeamReadDto[]>('/teams/me'),
-        get: (teamId: string) => callApi<TeamReadDto>(`/teams/${encodeURIComponent(teamId)}`),
+        get: (teamId: string) => callApi<TeamSharingDto>(`/teams/${encodeURIComponent(teamId)}`),
     },
     projectRoles: {
         list: (projectId: string) =>
@@ -2144,6 +2145,12 @@ copyContentFile: async (projectId: string, fileId: string, destinationFolderId?:
         },
     },
     guides: {
+        projectGuides: {
+            list: (projectId: string, teamId?: string | null) =>
+                callApi<any[]>(`/projects/${encodeURIComponent(projectId)}/guides${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`),
+            listAssistants: (projectId: string, teamId?: string | null) =>
+                callApi<any[]>(`/projects/${encodeURIComponent(projectId)}/guides/assistants${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`),
+        },
         guides: {
             list: (projectId?: string) =>
                 callApi<any[]>(`/guides${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`),

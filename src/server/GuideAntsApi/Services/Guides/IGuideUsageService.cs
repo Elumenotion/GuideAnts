@@ -75,6 +75,27 @@ public interface IGuideUsageService
         DateTime from,
         DateTime to);
 
+    Task<GuideUsageCrewDto?> GetTeamGuideUsageCrewAsync(
+        Guid teamId,
+        Guid guideId,
+        DateTime from,
+        DateTime to);
+
+    Task<GuideUsageConversationsPageDto?> GetTeamGuideUsageConversationsAsync(
+        Guid teamId,
+        Guid guideId,
+        DateTime from,
+        DateTime to,
+        int page,
+        int pageSize);
+
+    Task<GuideApiUsageReportDto?> GetTeamGuideUsageApiReportAsync(
+        Guid teamId,
+        Guid guideId,
+        DateTime from,
+        DateTime to,
+        string? sourceFilter = null);
+
     /// <summary>
     /// Gets a single invocation with its full message history.
     /// Supports both AgentInvocation IDs and NotebookConversation IDs.

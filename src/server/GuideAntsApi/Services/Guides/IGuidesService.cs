@@ -13,6 +13,14 @@ public interface IGuidesService
 {
     // Guides (TeamAssistant where Kind=Guide)
     Task<IEnumerable<GuideDto>> GetGuidesAsync(Guid? teamId = null, Guid? projectId = null);
+    /// <summary>
+    /// Project guide surface (FR-11): global guides plus the guides of the
+    /// project's team, each tagged with OwnerTeamId. No management gate —
+    /// callers enforce project access; the hidden-guide catalog filter is
+    /// applied via projectId. projectId never implies global scope.
+    /// </summary>
+    Task<IEnumerable<ProjectGuideDto>> GetProjectGuidesAsync(Guid projectId, Guid? teamId);
+    Task<IEnumerable<ProjectAssistantDto>> GetProjectAssistantsAsync(Guid projectId, Guid? teamId);
     Task<GuideDetailsDto?> GetGuideAsync(Guid? teamId, Guid guideId, Guid? projectId = null);
     Task<GuideDto> CreateGuideAsync(Guid? teamId, CreateGuideDto dto);
     Task<GuideDto> UpdateGuideAsync(Guid? teamId, Guid guideId, UpdateGuideDto dto);

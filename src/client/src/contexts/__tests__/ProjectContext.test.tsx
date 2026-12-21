@@ -41,6 +41,7 @@ const projectFixture = {
   id: PROJECT_ID,
   name: 'GuideAnts Demo',
   description: 'A test project',
+  userRole: 'Owner' as const,
 };
 
 const folderTreeFixture = {
@@ -130,6 +131,8 @@ describe('ProjectContext', () => {
       refresh: vi.fn(),
       logout: vi.fn(),
     });
+
+    mockApi.projects.getProjectDetails.mockResolvedValueOnce({ ...projectFixture, userRole: 'Reader' });
 
     const { result } = renderHook(() => useProject(), { wrapper });
 
@@ -318,6 +321,19 @@ describe('ProjectContext', () => {
     });
 
     expect(result.current.canEdit()).toBe(true);
+    // P7: isOwner keys on the project's userRole, not the global role.
+    expect(result.current.isOwner()).toBe(true);
+  });
+
+  it('isOwner is false for a global Admin who is only a project Contributor', async () => {
+    mockApi.projects.getProjectDetails.mockResolvedValueOnce({ ...projectFixture, userRole: 'Contributor' });
+
+    const { result } = renderHook(() => useProject(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
     expect(result.current.isOwner()).toBe(false);
   });
 });

@@ -24,7 +24,8 @@ public record ProjectDto(
     Guid? TeamId = null,
     string? TeamName = null,
     ProjectRole? UserRole = null,
-    IReadOnlyDictionary<Guid, ProjectRole>? UserRoles = null
+    IReadOnlyDictionary<Guid, ProjectRole>? UserRoles = null,
+    IReadOnlyDictionary<Guid, ProjectMemberDirectoryDto>? Members = null
 );
 
 public record ProjectDetailsDto(
@@ -41,7 +42,20 @@ public record ProjectDetailsDto(
     Guid? TeamId = null,
     string? TeamName = null,
     ProjectRole? UserRole = null,
-    IReadOnlyDictionary<Guid, ProjectRole>? UserRoles = null
+    IReadOnlyDictionary<Guid, ProjectRole>? UserRoles = null,
+    IReadOnlyDictionary<Guid, ProjectMemberDirectoryDto>? Members = null
+);
+
+/// <summary>
+/// Read-only member directory entry for the project sidebar's Project
+/// Members section. Populated only for callers with project access.
+/// (Named distinctly from the staffing service's ProjectMemberDto.)
+/// </summary>
+public record ProjectMemberDirectoryDto(
+    Guid UserId,
+    string Name,
+    string Email,
+    ProjectRole Role
 );
 
 public record NotebookDto(

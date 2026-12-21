@@ -29,11 +29,12 @@ import {
 type RangePreset = '7d' | '30d' | '90d';
 
 export default function GuideUsagePage() {
-  const { projectId, guideId, assistantId } = useParams<{ projectId?: string; guideId?: string; assistantId?: string }>();
+  const { projectId, teamId, guideId, assistantId } = useParams<{ projectId?: string; teamId?: string; guideId?: string; assistantId?: string }>();
 
   // Global (all-projects) route: no projectId in the URL. guideUsageApi falls
   // back to the /api/guides/{id}/usage/* endpoints, which aggregate every project.
-  const isGlobal = !projectId;
+  // Team route: teamId present, no projectId; usage reads are team-scoped.
+  const isGlobal = !projectId && !teamId;
   const navigate = useNavigate();
   
   // Support both guide and assistant routes
@@ -162,8 +163,8 @@ export default function GuideUsagePage() {
       setConversationTotalCount(0);
       try {
         const summary = isAssistant
-          ? await guideUsageApi.getAssistantUsageSummary(entityId!, from, to, projectId)
-          : await guideUsageApi.getGuideUsageSummary(entityId!, from, to, projectId);
+          ? await guideUsageApi.getAssistantUsageSummary(entityId!, from, to, projectId, teamId)
+          : await guideUsageApi.getGuideUsageSummary(entityId!, from, to, projectId, teamId);
 
         if (!cancelled) {
           setReport(mapSummaryToReport(summary));
@@ -174,8 +175,8 @@ export default function GuideUsagePage() {
           setLoadingCharts(true);
           try {
             const buckets = isAssistant
-              ? await guideUsageApi.getAssistantUsageCharts(entityId!, from, to, projectId)
-              : await guideUsageApi.getGuideUsageCharts(entityId!, from, to, projectId);
+              ? await guideUsageApi.getAssistantUsageCharts(entityId!, from, to, projectId, teamId)
+              : await guideUsageApi.getGuideUsageCharts(entityId!, from, to, projectId, teamId);
             if (!cancelled) {
               setReport(prev => prev ? { ...prev, dailyBuckets: buckets } : prev);
             }
@@ -192,8 +193,8 @@ export default function GuideUsagePage() {
           setLoadingCrew(true);
           try {
             const crew = isAssistant
-              ? await guideUsageApi.getAssistantUsageCrew(entityId!, from, to, projectId)
-              : await guideUsageApi.getGuideUsageCrew(entityId!, from, to, projectId);
+              ? await guideUsageApi.getAssistantUsageCrew(entityId!, from, to, projectId, teamId)
+              : await guideUsageApi.getGuideUsageCrew(entityId!, from, to, projectId, teamId);
             if (!cancelled) {
               setReport(prev => prev ? { ...prev, crewMembers: crew.crewMembers, directToolCalls: crew.directToolCalls } : prev);
             }
@@ -210,8 +211,8 @@ export default function GuideUsagePage() {
           setLoadingConversations(true);
           try {
             const conversations = isAssistant
-              ? await guideUsageApi.getAssistantUsageConversations(entityId!, from, to, 1, conversationPageSize, projectId)
-              : await guideUsageApi.getGuideUsageConversations(entityId!, from, to, 1, conversationPageSize, projectId);
+              ? await guideUsageApi.getAssistantUsageConversations(entityId!, from, to, 1, conversationPageSize, projectId, teamId)
+              : await guideUsageApi.getGuideUsageConversations(entityId!, from, to, 1, conversationPageSize, projectId, teamId);
             if (!cancelled) {
               setReport(prev => prev ? { ...prev, conversations: conversations.items } : prev);
               setConversationTotalCount(conversations.totalCount);
@@ -237,7 +238,7 @@ export default function GuideUsagePage() {
     
     loadReport();
     return () => { cancelled = true; };
-  }, [projectId, entityId, isAssistant, from, to]);
+  }, [projectId, teamId, entityId, isAssistant, from, to]);
 
   useEffect(() => {
     if (!entityId) return;
@@ -251,8 +252,8 @@ export default function GuideUsagePage() {
       setApiUsageError(null);
       try {
         const next = isAssistant
-          ? await guideUsageApi.getAssistantApiUsage(currentEntityId, from, to, apiUsageSource, currentProjectId)
-          : await guideUsageApi.getGuideApiUsage(currentEntityId, from, to, apiUsageSource, currentProjectId);
+          ? await guideUsageApi.getAssistantApiUsage(currentEntityId, from, to, apiUsageSource, currentProjectId, teamId)
+          : await guideUsageApi.getGuideApiUsage(currentEntityId, from, to, apiUsageSource, currentProjectId, teamId);
         if (!cancelled) {
           setApiUsageReport(next);
         }
@@ -271,7 +272,7 @@ export default function GuideUsagePage() {
     return () => {
       cancelled = true;
     };
-  }, [projectId, entityId, isAssistant, from, to, apiUsageSource]);
+  }, [projectId, teamId, entityId, isAssistant, from, to, apiUsageSource]);
 
   function mapSummaryToReport(summary: GuideUsageSummaryDto): GuideUsageReportDto {
     return {
@@ -290,8 +291,8 @@ export default function GuideUsagePage() {
     setConversationsError(null);
     try {
       const response = isAssistant
-        ? await guideUsageApi.getAssistantUsageConversations(entityId, from, to, nextPage, conversationPageSize, projectId)
-        : await guideUsageApi.getGuideUsageConversations(entityId, from, to, nextPage, conversationPageSize, projectId);
+        ? await guideUsageApi.getAssistantUsageConversations(entityId, from, to, nextPage, conversationPageSize, projectId, teamId)
+        : await guideUsageApi.getGuideUsageConversations(entityId, from, to, nextPage, conversationPageSize, projectId, teamId);
       setReport(prev => prev ? { ...prev, conversations: [...prev.conversations, ...response.items] } : prev);
       setConversationPage(nextPage);
       setConversationTotalCount(response.totalCount);
@@ -303,6 +304,10 @@ export default function GuideUsagePage() {
   };
 
   const handleBack = () => {
+    if (teamId) {
+      navigate(`/teams/${teamId}/guides?tab=${isAssistant ? 'assistants' : 'guides'}`);
+      return;
+    }
     if (isGlobal) {
       navigate('/guides');
       return;

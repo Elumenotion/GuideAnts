@@ -6,6 +6,7 @@ import { ConfirmationDialog } from '../../../components/common/ConfirmationDialo
 import { getErrorMessage, formatDateTime } from '../utils';
 import { IconActionButton, TextActionButton } from './shared/ActionButtons';
 import type { AppRole } from '../../../types/user';
+import type { TeamRole, TeamSummaryDto } from '../../../types/team';
 
 const ASSIGNABLE_ROLES: AppRole[] = ['Reader', 'Contributor', 'Admin'];
 
@@ -24,6 +25,14 @@ export function UsersSubView() {
   const [selectedRoleByUser, setSelectedRoleByUser] = useState<Record<string, AppRole>>({});
   const [pendingAction, setPendingAction] = useState<ConfirmAction | null>(null);
   const [actionInFlightUserId, setActionInFlightUserId] = useState<string | null>(null);
+
+  const [assignUser, setAssignUser] = useState<AdminUserSummaryDto | null>(null);
+  const [assignTeams, setAssignTeams] = useState<TeamSummaryDto[]>([]);
+  const [assignRole, setAssignRole] = useState<AppRole>('Contributor');
+  const [assignTeamId, setAssignTeamId] = useState('');
+  const [assignTeamRole, setAssignTeamRole] = useState<TeamRole>('Member');
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
 
   const [passwordModalUser, setPasswordModalUser] = useState<AdminUserSummaryDto | null>(null);
   const [password, setPassword] = useState('');
@@ -75,6 +84,51 @@ export function UsersSubView() {
       });
     } finally {
       setActionInFlightUserId(null);
+    }
+  };
+
+  const openApproveAndAssign = async (user: AdminUserSummaryDto) => {
+    setAssignUser(user);
+    setAssignRole(selectedRoleByUser[user.userId] ?? 'Contributor');
+    setAssignTeamRole('Member');
+    setAssignTeamId('');
+    setAssignError(null);
+    try {
+      const teams = await api.adminTeams.list();
+      setAssignTeams(teams);
+      setAssignTeamId(teams[0]?.teamId ?? '');
+    } catch {
+      setAssignTeams([]);
+      setAssignError('Failed to load teams.');
+    }
+  };
+
+  const submitApproveAndAssign = async () => {
+    if (!assignUser || !assignTeamId) {
+      return;
+    }
+    setAssigning(true);
+    setAssignError(null);
+    try {
+      await api.adminUsers.approve(assignUser.userId, assignRole);
+      try {
+        await api.adminTeams.addMember(assignTeamId, assignUser.userId, assignTeamRole);
+        showToast({ type: 'success', title: `Approved ${assignUser.name} and assigned to team` });
+        setAssignUser(null);
+        await loadUsers();
+      } catch (addError) {
+        showToast({
+          type: 'error',
+          title: 'User approved but not added to a team',
+          message: `Assign from the team's member view. ${getErrorMessage(addError, 'Unable to add user to team.')}`,
+        });
+        setAssignUser(null);
+        await loadUsers();
+      }
+    } catch (approveError) {
+      setAssignError(getErrorMessage(approveError, 'Unable to approve user.'));
+    } finally {
+      setAssigning(false);
     }
   };
 
@@ -267,13 +321,22 @@ export function UsersSubView() {
                       <td className="px-3 py-2">
                         <div className="flex items-center justify-end gap-1">
                           {user.role === 'Pending' ? (
-                            <IconActionButton
-                              label="Approve user"
-                              tone="success"
-                              icon={isBusy ? <FaSpinner className="animate-spin" /> : <FaCheck />}
-                              disabled={isBusy}
-                              onClick={() => void handleApprove(user)}
-                            />
+                            <>
+                              <IconActionButton
+                                label="Approve user"
+                                tone="success"
+                                icon={isBusy ? <FaSpinner className="animate-spin" /> : <FaCheck />}
+                                disabled={isBusy}
+                                onClick={() => void handleApprove(user)}
+                              />
+                              <TextActionButton
+                                tone="primary"
+                                disabled={isBusy}
+                                onClick={() => void openApproveAndAssign(user)}
+                              >
+                                Approve &amp; assign to team
+                              </TextActionButton>
+                            </>
                           ) : (
                             <IconActionButton
                               label="Update role"
@@ -358,6 +421,65 @@ export function UsersSubView() {
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </label>
+          </div>
+        ) : null}
+      />
+
+      <ConfirmationDialog
+        isOpen={assignUser !== null}
+        onClose={() => setAssignUser(null)}
+        onConfirm={() => void submitApproveAndAssign()}
+        title="Approve & assign to team"
+        message={assignUser ? `${assignUser.name} (${assignUser.email})` : ''}
+        confirmText="Approve & assign"
+        confirmButtonClass="bg-blue-600 hover:bg-blue-700 text-white"
+        isLoading={assigning}
+        confirmDisabled={!assignTeamId}
+        body={assignUser ? (
+          <div className="space-y-4">
+            {assignError ? (
+              <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                {assignError}
+              </div>
+            ) : null}
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-gray-700">Global role</span>
+              <select
+                value={assignRole}
+                onChange={(event) => setAssignRole(event.target.value as AppRole)}
+                className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                {ASSIGNABLE_ROLES.map((role) => (
+                  <option key={role} value={role}>{role}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-gray-700">Team</span>
+              <select
+                value={assignTeamId}
+                onChange={(event) => setAssignTeamId(event.target.value)}
+                className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                {assignTeams.map((team) => (
+                  <option key={team.teamId} value={team.teamId}>{team.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-gray-700">Team role</span>
+              <select
+                value={assignTeamRole}
+                onChange={(event) => setAssignTeamRole(event.target.value as TeamRole)}
+                className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="Member">Member</option>
+                <option value="Owner">Owner</option>
+              </select>
+            </label>
+            {assignTeamRole === 'Owner' && (
+              <p className="text-sm text-amber-800">A team needs at least one active Owner. This makes the user an Owner of the team.</p>
+            )}
           </div>
         ) : null}
       />

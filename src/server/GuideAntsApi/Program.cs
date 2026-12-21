@@ -508,6 +508,7 @@ public class Program
         app.MapFileLineageEndpoints();
         app.MapUsageEndpoints();
         app.MapGuideUsageEndpoints();
+        app.MapTeamGuideUsageEndpoints();
         app.MapSettingsEndpoints();
         app.MapDocumentServerEndpoints();
 

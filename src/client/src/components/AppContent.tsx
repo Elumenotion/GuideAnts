@@ -109,12 +109,14 @@ const AppContent = () => {
       <Route path="teams/:teamId/guides/guide/:guideId" element={withProtection(<GuideEditor />)} />
       <Route path="teams/:teamId/guides/assistant/new" element={withProtection(<AssistantEditor />)} />
       <Route path="teams/:teamId/guides/assistant/:assistantId" element={withProtection(<AssistantEditor />)} />
+      <Route path="teams/:teamId/guides/guide/:guideId/usage" element={withProtection(<GuideUsagePage />)} />
+      <Route path="teams/:teamId/guides/assistant/:assistantId/usage" element={withProtection(<GuideUsagePage />)} />
 
-      <Route path="/projects/:projectId/guides" element={withAdminProtection(withProjectProvider(<GuidesDashboard />))} />
+      <Route path="/projects/:projectId/guides" element={withProtection(withProjectProvider(<GuidesDashboard />))} />
       <Route path="/projects/:projectId/guides/guide/new" element={withAdminProtection(withProjectProvider(<GuideEditor />))} />
       <Route path="/projects/:projectId/guides/guide/:guideId" element={withAdminProtection(withProjectProvider(<GuideEditor />))} />
-      <Route path="/projects/:projectId/guides/guide/:guideId/usage" element={withAdminProtection(withProjectProvider(<GuideUsagePage />))} />
-      <Route path="/projects/:projectId/guides/assistant/:assistantId/usage" element={withAdminProtection(withProjectProvider(<GuideUsagePage />))} />
+      <Route path="/projects/:projectId/guides/guide/:guideId/usage" element={withProtection(withProjectProvider(<GuideUsagePage />))} />
+      <Route path="/projects/:projectId/guides/assistant/:assistantId/usage" element={withProtection(withProjectProvider(<GuideUsagePage />))} />
       <Route path="/projects/:projectId/guides/assistant/new" element={withAdminProtection(withProjectProvider(<AssistantEditor />))} />
       <Route path="/projects/:projectId/guides/assistant/:assistantId" element={withAdminProtection(withProjectProvider(<AssistantEditor />))} />
       <Route path="*" element={<NotFoundPage />} />

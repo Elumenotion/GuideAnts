@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../../../contexts/AuthContext';
+import { TeamSharingView } from './TeamSharingView';
 import { FaPlus, FaRedo, FaSpinner, FaTrash, FaUserPlus, FaUsers } from 'react-icons/fa';
 import { api } from '../../../services/api';
 import type { AdminUserSummaryDto } from '../../../services/api';
@@ -23,6 +25,14 @@ function hasActiveOwner(detail: TeamDetailDto): boolean {
 }
 
 export function TeamsTab() {
+  const { role } = useAuth();
+  if (role !== 'Admin') {
+    return <TeamSharingView />;
+  }
+  return <AdminTeamsTab />;
+}
+
+function AdminTeamsTab() {
   const { showToast } = useToast();
   const [subView, setSubView] = useState<SubView>('teams');
   const [teams, setTeams] = useState<TeamSummaryDto[]>([]);

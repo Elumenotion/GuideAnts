@@ -275,6 +275,10 @@ public sealed class TeamGuidesEndpointsTests
             .SetProperty(m => m.LastEditedByUserId, (Guid?)null));
         await db.MessageEditHistories.ExecuteUpdateAsync(set => set.SetProperty(h => h.FirstEditedByUserId, (Guid?)null));
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
+        // Scheduled-job rows created by other test classes reference Users;
+        // clear them before the user wipe so the shared DB reset succeeds.
+        await db.ProjectScheduledJobRuns.ExecuteDeleteAsync();
+        await db.ProjectScheduledJobs.ExecuteDeleteAsync();
         await db.ProjectUserRoles.ExecuteDeleteAsync();
         await db.TeamMemberships.ExecuteDeleteAsync();
         await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(pr => pr.TeamId, (Guid?)null));

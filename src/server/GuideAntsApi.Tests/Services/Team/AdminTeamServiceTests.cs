@@ -277,6 +277,34 @@ public sealed class AdminTeamServiceTests
     }
 
     [TestMethod]
+    public async Task GetTeamForMemberAsync_returns_members_projects_and_caller_role_for_members()
+    {
+        await using var db = CreateDbContext();
+        var admin = await SeedUserAsync(db, "admin@guideants.local", Role.Admin);
+        var owner = await SeedUserAsync(db, "owner@guideants.local");
+        var member = await SeedUserAsync(db, "member@guideants.local");
+        var team = await SeedTeamAsync(db, admin.Id, "Sharing Team");
+        await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        var project = await SeedProjectAsync(db, team.Id, "sharing-project");
+        await SeedProjectRoleAsync(db, project.Id, member.Id, ProjectRole.Reader);
+        var service = CreateService(db);
+
+        var result = await service.GetTeamForMemberAsync(member.Id, team.Id);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TeamId.Should().Be(team.Id);
+        result.Value.Name.Should().Be("Sharing Team");
+        result.Value.TeamRole.Should().Be(TeamRole.Member);
+        result.Value.Members.Should().HaveCount(2);
+        result.Value.Members.Should().ContainSingle(m => m.UserId == owner.Id && m.TeamRole == TeamRole.Owner);
+        result.Value.Members.Should().ContainSingle(m =>
+            m.UserId == member.Id && m.TeamRole == TeamRole.Member && m.GlobalRole == Role.Contributor
+            && m.ProjectRoles.ContainsKey(project.Id) && m.ProjectRoles[project.Id] == ProjectRole.Reader);
+        result.Value.Projects.Should().ContainSingle(proj => proj.ProjectId == project.Id && proj.Title == "sharing-project");
+    }
+
+    [TestMethod]
     public async Task DeleteTeamAsync_deletes_projects_through_project_service_then_team_rows()
     {
         await using var db = CreateDbContext();

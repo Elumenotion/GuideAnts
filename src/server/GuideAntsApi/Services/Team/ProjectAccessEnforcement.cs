@@ -50,6 +50,18 @@ public static class ProjectAccessEnforcement
         CancellationToken cancellationToken = default)
         => EnsureAsync(teamAccessService, currentUserService, projectId, ProjectRole.Reader, cancellationToken);
 
+    /// <summary>
+    /// Owner-only gate for management routes (scheduled jobs, host mounts)
+    /// whose group policy no longer carries a global-Admin precondition;
+    /// the per-project Owner role is the authority.
+    /// </summary>
+    public static Task EnsureOwnerAsync(
+        ITeamAccessService teamAccessService,
+        ICurrentUserService currentUserService,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+        => EnsureAsync(teamAccessService, currentUserService, projectId, ProjectRole.Owner, cancellationToken);
+
     public static Task EnsureContributorAsync(
         ITeamAccessService teamAccessService,
         ICurrentUserService currentUserService,

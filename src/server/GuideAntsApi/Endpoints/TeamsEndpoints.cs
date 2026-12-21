@@ -59,7 +59,7 @@ public static class TeamsEndpoints
             return Results.Ok(result.Value);
         })
         .WithName("GetTeamById")
-        .Produces<TeamReadDto>(StatusCodes.Status200OK)
+        .Produces<TeamSharingDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
         .Produces(StatusCodes.Status404NotFound);

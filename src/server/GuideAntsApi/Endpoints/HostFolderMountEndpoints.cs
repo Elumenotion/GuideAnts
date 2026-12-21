@@ -14,7 +14,7 @@ public static class HostFolderMountEndpoints
     {
         var group = app.MapGroup("/api/projects/{projectId:guid}/host-folder-mounts")
             .WithTags("Host Folder Mounts")
-            .RequireAuthorization("RequireAdmin")
+            .RequireAuthorization("RequireApprovedUser")
             .WithSystemProjectAccessGuard();
 
         group.MapGet("/", async (
@@ -41,7 +41,7 @@ public static class HostFolderMountEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -139,7 +139,7 @@ public static class HostFolderMountEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await mountService.GetApplyCommandAsync(projectId, mountId, cancellationToken);
@@ -173,7 +173,7 @@ public static class HostFolderMountEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await mountService.BeginRemoveMountAsync(projectId, mountId, cancellationToken);
@@ -206,7 +206,7 @@ public static class HostFolderMountEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await mountService.ReconcileMountAsync(projectId, mountId, cancellationToken);
@@ -233,7 +233,7 @@ public static class HostFolderMountEndpoints
             CancellationToken cancellationToken,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             var deleted = await mountService.DeleteMountAsync(projectId, mountId, cancellationToken);
             return deleted ? Results.NoContent() : Results.NotFound();
         })
