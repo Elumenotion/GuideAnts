@@ -41,14 +41,15 @@ RUN git clone --recursive --depth 1 --shallow-submodules --branch ${SDCPP_REF} h
         -DSD_CUDA=ON \
         -DGGML_CUDA=ON \
         "-DCMAKE_CUDA_ARCHITECTURES=${SD_CUDA_ARCHITECTURES}" \
-    && cmake --build /src/stable-diffusion.cpp/build --config Release -j"$(nproc)" \
+    && SD_JOBS="$(awk -v n="$(nproc)" '/MemTotal/ { j = int($2 / 3145728); if (j < 1) j = 1; if (j > n) j = n; print j }' /proc/meminfo)" \
+    && cmake --build /src/stable-diffusion.cpp/build --config Release -j"$SD_JOBS" \
     && mkdir -p /out \
     && if [ -f /src/stable-diffusion.cpp/build/bin/sd-cli ]; then cp /src/stable-diffusion.cpp/build/bin/sd-cli /out/sd-cli; \
        elif [ -f /src/stable-diffusion.cpp/build/bin/sd ]; then cp /src/stable-diffusion.cpp/build/bin/sd /out/sd-cli; \
        else echo "sd-cli binary was not produced by stable-diffusion.cpp CUDA build" && exit 1; fi \
     && if [ -f /src/stable-diffusion.cpp/build/bin/sd-server ]; then cp /src/stable-diffusion.cpp/build/bin/sd-server /out/sd-server; \
        else echo "sd-server binary was not produced by stable-diffusion.cpp CUDA build" && exit 1; fi \
-    && strip /out/sd-cli /out/sd-server || true
+    && (strip /out/sd-cli /out/sd-server || true)
 
 FROM nvidia/cuda:13.0.0-devel-ubuntu24.04 AS audiocpp-cuda-builder
 ARG AUDIO_CUDA_ARCHITECTURES
@@ -239,6 +240,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && playwright install --with-deps chromium
 
 FROM ${GA_DEPS_CUDA13_IMAGE} AS final-cuda13
+
+# The script agent targets .NET 10. Fail here if the dependency image is stale.
+RUN dotnet --list-runtimes | grep -q '^Microsoft\.AspNetCore\.App 10\.' \
+    || { echo "Dependency image has no .NET 10 runtime; rebuild it with --rebuild-base." >&2; exit 1; }
 
 ENV SCRIPT_EXECUTION_ADMIN_API_ENABLED=true
 ENV SCRIPT_EXECUTION_ADMIN_STATE_DIR=/var/lib/guideants/script-agent-admin

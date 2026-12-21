@@ -121,12 +121,15 @@ function Find-ReusableDepsImage {
         [string[]]$CandidateTags = @()
     )
 
-    if (& $ImageExists $CanonicalTag) {
-        return $CanonicalTag
-    }
-
-    if (& $ImageExists $LegacyTag) {
-        return $LegacyTag
+    # Reuse a hashed tag unless its label says it was built from other inputs.
+    # Unlabeled images predate the label and are trusted by their tag.
+    foreach ($tag in @($CanonicalTag, $LegacyTag)) {
+        if (& $ImageExists $tag) {
+            $label = & $GetLabel $tag
+            if ([string]::IsNullOrWhiteSpace($label) -or $label -eq $CanonicalFullHash) {
+                return $tag
+            }
+        }
     }
 
     foreach ($tag in $CandidateTags) {
@@ -140,11 +143,6 @@ function Find-ReusableDepsImage {
         if ($label -eq $CanonicalFullHash) {
             return $tag
         }
-    }
-
-    $cacheTag = "guideants-ai-deps:${Backend}-cache"
-    if (& $ImageExists $cacheTag) {
-        return $cacheTag
     }
 
     return $null

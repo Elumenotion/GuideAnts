@@ -363,9 +363,6 @@ if [[ "$REBUILD_BASE" == "true" || "$DEPS_EXISTS" != "true" ]]; then
   promote_local_cache "$DEPS_CACHE_PATH" "$DEPS_CACHE_PATH_NEW"
 else
   echo "Reusing dependency image ${REUSABLE_DEPS_IMAGE} as $DEPS_TAG"
-  if [[ "$REUSABLE_DEPS_IMAGE" == "$DEPS_CACHE_TAG" ]]; then
-    echo "WARNING: Reused unlabeled $DEPS_CACHE_TAG. If Dockerfile or requirements changed, rerun with --rebuild-base." >&2
-  fi
   docker tag "$REUSABLE_DEPS_IMAGE" "$DEPS_TAG"
   docker tag "$REUSABLE_DEPS_IMAGE" "$DEPS_CACHE_TAG"
 fi

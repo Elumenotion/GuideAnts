@@ -77,6 +77,15 @@ get_legacy_absolute_combined_hash() {
   printf "%s" "$joined" | sha256sum | awk '{print $1}'
 }
 
+# True when the image exists and its label does not say it was built from other inputs.
+# Unlabeled images predate the label and are trusted by their hashed tag.
+deps_image_matches() {
+  local tag="$1" expected_hash="$2" label
+  docker_image_exists "$tag" || return 1
+  label="$(docker inspect --format "{{index .Config.Labels \"org.guideants.deps-input-hash\"}}" "$tag" 2>/dev/null || true)"
+  [[ -z "$label" || "$label" == "<no value>" || "$label" == "$expected_hash" ]]
+}
+
 find_reusable_deps_image() {
   local canonical_tag="$1"
   local legacy_tag="$2"
@@ -86,11 +95,11 @@ find_reusable_deps_image() {
   local -a candidates=("$@")
   local tag label
 
-  if docker_image_exists "$canonical_tag"; then
+  if deps_image_matches "$canonical_tag" "$canonical_full_hash"; then
     printf '%s' "$canonical_tag"
     return 0
   fi
-  if docker_image_exists "$legacy_tag"; then
+  if deps_image_matches "$legacy_tag" "$canonical_full_hash"; then
     printf '%s' "$legacy_tag"
     return 0
   fi
@@ -104,12 +113,6 @@ find_reusable_deps_image() {
       return 0
     fi
   done
-
-  local cache_tag="guideants-ai-deps:${backend}-cache"
-  if docker_image_exists "$cache_tag"; then
-    printf '%s' "$cache_tag"
-    return 0
-  fi
 
   return 1
 }
