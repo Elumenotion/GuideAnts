@@ -9,10 +9,12 @@ import { FileUsageInNotebookDto, ContentFileMarkdownShadowDto, MarkdownExtractio
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import MarkdownViewer from '../../common/MarkdownViewer';
 import { isMarkdownExtractionSupported } from '../../../utils/markdownUtils';
+import { getIndexingError } from '../../../features/notifications/indexingError';
 import FullScreenEditor from '../../notebook/conversations/FullScreenEditor';
 import PlainTextEditor from '../../common/PlainTextEditor';
 import { FaRegEdit, FaDownload } from 'react-icons/fa';
 import { getDocumentServerCapabilities, looksLikeDocumentServerFile } from '../../../services/documentServer';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
 import { isPlainTextFile } from '../../../utils/textFiles';
 
 interface ContentFileContentProps {
@@ -36,6 +38,7 @@ const convertToProjectContentFile = (dto: ContentFileDto): ProjectContentFile =>
 });
 
 function ContentFileContentComponent({ fileId, projectId, hideHeader = false, canEdit = false, onDelete, resolveProjectFilePath, mountedRelativePath }: ContentFileContentProps) {
+    const showLoadError = useLoadErrorToast();
     const isMounted = !!mountedRelativePath;
     const [file, setFile] = useState<ProjectContentFile | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -111,6 +114,7 @@ function ContentFileContentComponent({ fileId, projectId, hideHeader = false, ca
     }, [fileId]);
 
     // Check if file supports markdown extraction and fetch shadow info
+    const indexingError = getIndexingError(markdownShadow);
     const supportsMarkdownExtraction = file ? isMarkdownExtractionSupported(file.fileName, file.contentType) : false;
 
     useEffect(() => {
@@ -125,12 +129,13 @@ function ContentFileContentComponent({ fileId, projectId, hideHeader = false, ca
                 setMarkdownShadow(shadow);
             } catch (error) {
                 console.error('Failed to fetch markdown shadow:', error);
+                showLoadError('ContentFileContent:markdown', "Couldn't load markdown", error);
                 setMarkdownShadow(null);
             }
         };
 
         fetchMarkdownShadow();
-    }, [file, projectId, fileId, supportsMarkdownExtraction]);
+    }, [file, projectId, fileId, supportsMarkdownExtraction, showLoadError]);
 
     useEffect(() => {
         let isDisposed = false;
@@ -575,6 +580,12 @@ function ContentFileContentComponent({ fileId, projectId, hideHeader = false, ca
                                 )}
                             </button>
                         </div>
+
+                        {indexingError && (
+                            <div className="px-4 py-2 text-sm text-red-600 bg-red-50 border-b border-red-100">
+                                Not searchable: {indexingError}
+                            </div>
+                        )}
 
                         {/* Tab Content */}
                         <div className="flex-1 min-h-0 flex">

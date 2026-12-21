@@ -6,6 +6,7 @@ import { useLocation } from 'react-router';
 import { HomeButton } from '../../common/HomeButton';
 import { GuidesButton } from '../../common/GuidesButton';
 import { SettingsButton } from '../../common/SettingsButton';
+import { NotificationBell } from '../../../features/notifications/NotificationBell';
 
 interface EditorHeaderProps {
   isEditing: boolean;
@@ -94,6 +95,7 @@ export function EditorHeader({ isEditing, saving, showExport, entityType, entity
             <HomeButton />
             <GuidesButton />
             <SettingsButton />
+            <NotificationBell />
             <div data-tour-id="guide.header.help">
               <TourStartButton screenId={tourScreenId ?? 'guideBuilder'} inline />
             </div>

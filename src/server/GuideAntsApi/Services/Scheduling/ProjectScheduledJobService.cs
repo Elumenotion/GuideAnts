@@ -28,7 +28,7 @@ public interface IProjectScheduledJobService
 
     Task DeleteAsync(Guid projectId, Guid jobId, CancellationToken cancellationToken = default);
 
-    Task EnqueueManualRunAsync(Guid projectId, Guid jobId, CancellationToken cancellationToken = default);
+    Task EnqueueManualRunAsync(Guid projectId, Guid jobId, Guid? startedByUserId, CancellationToken cancellationToken = default);
 
     Task<PagedProjectScheduledJobRunsDto> ListRunsAsync(
         Guid projectId,
@@ -209,7 +209,7 @@ public sealed class ProjectScheduledJobService : IProjectScheduledJobService
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task EnqueueManualRunAsync(Guid projectId, Guid jobId, CancellationToken cancellationToken = default)
+    public async Task EnqueueManualRunAsync(Guid projectId, Guid jobId, Guid? startedByUserId, CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         var exists = await db.ProjectScheduledJobs.AsNoTracking()
@@ -235,7 +235,7 @@ public sealed class ProjectScheduledJobService : IProjectScheduledJobService
 
         await _jobQueueService.EnqueueAsync(
             jobType: ProjectScheduledJobExecutionJob.JobType,
-            payload: new ProjectScheduledJobExecutionJob(jobId, ProjectScheduledJobTrigger.Manual.ToString()),
+            payload: new ProjectScheduledJobExecutionJob(jobId, ProjectScheduledJobTrigger.Manual.ToString(), startedByUserId),
             ct: cancellationToken);
     }
 

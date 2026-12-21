@@ -29,6 +29,9 @@ public static class ServiceCollectionExtensions
         // Register core services
         services.AddSingleton<IActiveJobExecutionRegistry, ActiveJobExecutionRegistry>();
         services.AddScoped<IJobQueueService, JobQueueService>();
+        services.AddSingleton<GuideAntsApi.BackgroundJobs.Notifications.INotificationSubjectResolver, GuideAntsApi.BackgroundJobs.Notifications.NotificationSubjectResolver>();
+        services.AddSingleton<GuideAntsApi.BackgroundJobs.Notifications.INotificationRecorder, GuideAntsApi.BackgroundJobs.Notifications.NotificationRecorder>();
+        services.AddSingleton<GuideAntsApi.BackgroundJobs.IJobOutcomeObserver, GuideAntsApi.BackgroundJobs.JobOutcomeNotifier>();
         services.AddHostedService<BackgroundJobProcessor>();
         services.AddSingleton<DoclingConversionLimiter>();
         services.AddHttpClient<DoclingServeDocumentIntelligenceExtractor>(client =>

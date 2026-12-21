@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
 import { api } from '../../../services/api';
 import LoadingSpinner from '../../LoadingSpinner';
 import MarkdownViewer from '@/components/common/MarkdownViewer';
@@ -37,6 +38,7 @@ interface FileContentsProps {
 }
 
 function FileContentsComponent({ projectId, fileId, fileName, contentType, version, inlineMode = false, resolveProjectFilePath, onEditMarkdown, onEditPlainText, canEdit = false, mountedRelativePath }: FileContentsProps) {
+    const showLoadError = useLoadErrorToast();
     const [content, setContent] = useState<{ blob: Blob; contentType: string; fileName: string } | null>(null);
     const [textContent, setTextContent] = useState<string | null>(null);
     const [isDetectedTextContent, setIsDetectedTextContent] = useState(false);
@@ -342,6 +344,7 @@ function FileContentsComponent({ projectId, fileId, fileName, contentType, versi
                 });
 
                 console.error('Failed to inspect unknown file content:', error);
+                showLoadError('FileContents:content', "Couldn't load content", error);
                 setIsDetectedTextContent(false);
             }
         };
@@ -351,7 +354,7 @@ function FileContentsComponent({ projectId, fileId, fileName, contentType, versi
         return () => {
             isDisposed = true;
         };
-    }, [content, contentType, hasKnownTextHandler, shouldTrySniffingUnknownText, projectId, fileId, version]);
+    }, [content, contentType, hasKnownTextHandler, shouldTrySniffingUnknownText, projectId, fileId, version, showLoadError]);
 
     // Resolve HTML resources (images, stylesheets, scripts, etc.)
     useEffect(() => {
@@ -386,11 +389,12 @@ function FileContentsComponent({ projectId, fileId, fileName, contentType, versi
             setIsLoadingHtmlResources(false);
         }).catch((error) => {
             console.error('Failed to resolve HTML resources:', error);
+            showLoadError('FileContents:htmlResources', "Couldn't load HTML resources", error);
             // Fall back to original content
             setHtmlContent(textContent);
             setIsLoadingHtmlResources(false);
         });
-    }, [textContent, contentType, projectId, content?.fileName, resolveProjectFilePath]);
+    }, [textContent, contentType, projectId, content?.fileName, resolveProjectFilePath, showLoadError]);
 
     // Cleanup HTML resource blob URLs on unmount
     useEffect(() => {

@@ -8,6 +8,7 @@ import '@testing-library/jest-dom';
 // Local component under test & test-doubles
 // -----------------------------------------------------------------------------
 import { ContentFileContent } from '../ContentFileContent';
+import { resetLoadErrorKeysForTests } from '../../../../features/notifications/errorToasts';
 
 // Stub FileContents to avoid nested fetches/logic – we only verify it renders
 // a placeholder so ContentFileContent can mount without hitting the network.
@@ -117,6 +118,7 @@ function markdownBlob(text: string) {
 describe('ContentFileContent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
   });
 
   it('deletes the file after user confirmation', async () => {
@@ -313,6 +315,27 @@ describe('ContentFileContent', () => {
       expect(screen.getByText('Failed')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /extracted text/i })).toBeDisabled();
+  });
+
+  it('shows "Not searchable" for a completed but unindexed file', async () => {
+    const pdfDto = { ...baseFileDto, fileName: 'unindexed.pdf', contentType: 'application/pdf' };
+    getContentFile().mockResolvedValue(pdfDto);
+    getContentFileMarkdownShadow().mockResolvedValue({
+      id: 'shadow-unindexed',
+      status: 'Completed',
+      errorMessage: 'Embedding service down',
+      isIndexed: false,
+      originalContentFileVersionId: 'v1',
+      contentHash: 'hash',
+      fileSize: 10,
+      created: new Date().toISOString(),
+    });
+    getContentFileMarkdownContent().mockResolvedValue({ blob: markdownBlob('text') });
+
+    render(<ContentFileContent projectId={PROJECT_ID} fileId={FILE_ID} />);
+    await screen.findByText('unindexed.pdf');
+
+    expect(await screen.findByText(/Not searchable: Embedding service down/)).toBeInTheDocument();
   });
 
   it('opens markdown editor for markdown files', async () => {
@@ -547,5 +570,20 @@ describe('ContentFileContent', () => {
     expect(await screen.findByText(/failed to load markdown content/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByTestId('markdown-viewer')).toHaveTextContent('Recovered text');
+  });
+  it('shows a toast once when the markdown shadow fails to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const pdfDto = { ...baseFileDto, fileName: 'report.pdf', contentType: 'application/pdf' };
+    getContentFile().mockResolvedValue(pdfDto);
+    getContentFileMarkdownShadow().mockRejectedValue(new Error('shadow down'));
+
+    const { rerender } = render(<ContentFileContent projectId={PROJECT_ID} fileId={FILE_ID} canEdit />);
+    expect(await screen.findByText("Couldn't load markdown")).toBeInTheDocument();
+    expect(screen.getByText('shadow down')).toBeInTheDocument();
+
+    getContentFile().mockResolvedValue({ ...pdfDto, id: 'f2' });
+    rerender(<ContentFileContent projectId={PROJECT_ID} fileId="f2" canEdit />);
+    await waitFor(() => expect(getContentFileMarkdownShadow()).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText("Couldn't load markdown")).toHaveLength(1);
   });
 }); 

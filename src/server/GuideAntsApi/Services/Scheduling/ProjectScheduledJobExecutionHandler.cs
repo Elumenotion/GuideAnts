@@ -1,5 +1,6 @@
 using GuideAntsApi.BackgroundJobs;
 using GuideAntsApi.BackgroundJobs.Jobs;
+using GuideAntsApi.BackgroundJobs.Notifications;
 using GuideAntsApi.BackgroundJobs.Scheduling;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -11,14 +12,17 @@ public sealed class ProjectScheduledJobExecutionHandler : JobHandlerBase<Project
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly INotificationRecorder? _notifications;
 
     public ProjectScheduledJobExecutionHandler(
         ILogger<ProjectScheduledJobExecutionHandler> logger,
         IDbContextFactory<ApplicationDbContext> dbFactory,
-        IServiceScopeFactory scopeFactory) : base(logger)
+        IServiceScopeFactory scopeFactory,
+        INotificationRecorder? notifications = null) : base(logger)
     {
         _dbFactory = dbFactory;
         _scopeFactory = scopeFactory;
+        _notifications = notifications;
     }
 
     public override string JobType => ProjectScheduledJobExecutionJob.JobType;
@@ -82,8 +86,54 @@ public sealed class ProjectScheduledJobExecutionHandler : JobHandlerBase<Project
         ApplyRunResult(run, result);
         await db.SaveChangesAsync(cancellationToken);
 
+        await RecordNotificationsAsync(job, run, trigger, payload.StartedByUserId, cancellationToken);
+
         await PersistJobSummaryAsync(db, job, run, cronScheduleService, cancellationToken);
         return JobExecutionResult.Success();
+    }
+
+    private async Task RecordNotificationsAsync(
+        ProjectScheduledJob job,
+        ProjectScheduledJobRun run,
+        ProjectScheduledJobTrigger trigger,
+        Guid? startedByUserId,
+        CancellationToken cancellationToken)
+    {
+        if (_notifications is null)
+        {
+            return;
+        }
+
+        var subjectKey = NotificationSubjects.ScheduledJob(job.Id);
+        var link = new NotificationLink(NotificationLinkKinds.ScheduledJob, ProjectId: job.ProjectId, ScheduledJobId: job.Id);
+
+        if (run.Status == ProjectScheduledJobRunStatus.Succeeded)
+        {
+            await _notifications.MarkFixedAsync(subjectKey, [NotificationWorkKind.ScheduledJob], cancellationToken);
+            if (trigger == ProjectScheduledJobTrigger.Manual && startedByUserId is { } starter)
+            {
+                await _notifications.RecordCompletionAsync(
+                    new Completion(
+                        NotificationWorkKind.ScheduledJob,
+                        subjectKey,
+                        $"Scheduled job \"{job.Name}\" finished",
+                        starter,
+                        link),
+                    ct: cancellationToken);
+            }
+
+            return;
+        }
+
+        await _notifications.RecordSystemFailureAsync(
+            new SystemFailure(
+                NotificationWorkKind.ScheduledJob,
+                subjectKey,
+                $"Scheduled job \"{job.Name}\" failed",
+                run.ErrorMessage ?? "The run failed",
+                startedByUserId,
+                link),
+            ct: cancellationToken);
     }
 
     private static void ApplyRunResult(ProjectScheduledJobRun run, ProjectScheduledJobExecutionResult result)

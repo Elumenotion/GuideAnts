@@ -8,7 +8,7 @@ namespace GuideAntsApi.Settings;
 
 public interface IEmbeddingsRebuildService
 {
-    Task<(bool Enqueued, Guid JobId, string Status)> RequestRebuildAsync(CancellationToken cancellationToken = default);
+    Task<(bool Enqueued, Guid JobId, string Status)> RequestRebuildAsync(Guid? startedByUserId, CancellationToken cancellationToken = default);
 }
 
 public sealed class EmbeddingsRebuildService(
@@ -18,7 +18,7 @@ public sealed class EmbeddingsRebuildService(
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory = dbFactory;
     private readonly IJobQueueService _jobQueue = jobQueue;
 
-    public async Task<(bool Enqueued, Guid JobId, string Status)> RequestRebuildAsync(CancellationToken cancellationToken = default)
+    public async Task<(bool Enqueued, Guid JobId, string Status)> RequestRebuildAsync(Guid? startedByUserId, CancellationToken cancellationToken = default)
     {
         var rebuildJobType = nameof(RebuildEmbeddingsJob).Replace("Job", string.Empty);
 
@@ -37,7 +37,7 @@ public sealed class EmbeddingsRebuildService(
 
         var jobId = await _jobQueue.EnqueueAsync(
             jobType: rebuildJobType,
-            payload: new RebuildEmbeddingsJob(),
+            payload: new RebuildEmbeddingsJob(startedByUserId),
             ct: cancellationToken);
 
         return (true, jobId, "queued");

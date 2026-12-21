@@ -779,6 +779,67 @@ describe('NotebookSidebar extended coverage', () => {
     });
   });
 
+  describe('failed actions show a toast', () => {
+    let errorSpy: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      errorSpy.mockRestore();
+    });
+
+    it("shows a toast when renaming a conversation fails", async () => {
+      const user = userEvent.setup();
+      mockRenameConversation.mockRejectedValueOnce(new Error('rename fail'));
+      renderSidebar();
+
+      await user.pointer({ keys: '[MouseRight]', target: screen.getByText('First Chat') });
+      await user.click(await findPortalButton('Rename'));
+      const input = await screen.findByDisplayValue('First Chat');
+      await user.clear(input);
+      await user.type(input, 'Fail{enter}');
+
+      expect(await screen.findByText("Couldn't rename conversation")).toBeInTheDocument();
+    });
+
+    it("shows a toast when saving a conversation fails", async () => {
+      const user = userEvent.setup();
+      const { api } = await import('../../../../services/api');
+      vi.mocked(api.projects.notebooks.conversations.saveAs).mockRejectedValueOnce(new Error('save fail'));
+      renderSidebar();
+
+      await user.pointer({ keys: '[MouseRight]', target: screen.getByText('First Chat') });
+      await user.click(await findPortalButton('Save Conversation'));
+
+      expect(await screen.findByText("Couldn't save conversation")).toBeInTheDocument();
+    });
+
+    it("shows a toast when deleting a conversation fails", async () => {
+      const user = userEvent.setup();
+      mockDeleteConversation.mockRejectedValueOnce(new Error('delete fail'));
+      renderSidebar();
+
+      await user.pointer({ keys: '[MouseRight]', target: screen.getByText('First Chat') });
+      await user.click(await findPortalButton('Delete'));
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+      expect(await screen.findByText("Couldn't delete conversation")).toBeInTheDocument();
+    });
+
+    it("shows a toast when deleting several conversations fails", async () => {
+      const user = userEvent.setup();
+      mockDeleteConversations.mockRejectedValueOnce(new Error('bulk fail'));
+      renderSidebar({ onConversationsDeleted: vi.fn() });
+
+      await user.click(screen.getByText('First Chat'));
+      await user.click(screen.getByText('Alpha Chat'), { ctrlKey: true });
+      fireEvent.keyDown(window, { key: 'Delete' });
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+      expect(await screen.findByText("Couldn't delete conversations")).toBeInTheDocument();
+    });
+  });
+
   describe('batch conversation operations', () => {
     it('shows batch delete in context menu for multi-selection', async () => {
       const user = userEvent.setup();

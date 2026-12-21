@@ -4,6 +4,7 @@ import { useProject } from '../contexts/ProjectContext';
 import { api } from '../services/api';
 import type { GuideDto, AssistantDto, PublishedGuideDto, PublishGuideDto, UpdatePublishedGuideDto } from '../types/guides';
 import { useToast } from '../components/common/Toast';
+import { useLoadErrorToast } from '../features/notifications/errorToasts';
 import { ProjectLayout } from '../components/layouts/ProjectLayout';
 import { SidebarContainer } from '../components/layouts/SidebarContainer';
 import { ProjectSidebar } from '../components/project/sidebar/ProjectSidebar';
@@ -42,6 +43,7 @@ export default function GuidesDashboard() {
     renameFile
   } = useProject();
   const { showToast } = useToast();
+  const showLoadError = useLoadErrorToast();
 
   const activeTab = (searchParams.get('tab') || 'guides') as GuidesTab;
   const [guides, setGuides] = useState<GuideDto[]>([]);
@@ -120,6 +122,7 @@ export default function GuidesDashboard() {
             api.guides.guides.getPublishedInProject(guide.id, projectId)
               .catch(err => {
                 console.error('Failed to get publish status for guide', guide.id, err);
+                showLoadError('GuidesDashboard:publishStatus', "Couldn't load publish status", err);
                 return null;
               })
           )
@@ -135,12 +138,12 @@ export default function GuidesDashboard() {
         setPublishedGuides(newMap);
       } catch (error: any) {
         console.error('Failed to load published guides:', error);
-        // Don't show toast for this, it's not critical
+        showLoadError('GuidesDashboard:publishedGuides', "Couldn't load published guides", error);
       }
     };
 
     loadPublishedGuides();
-  }, [projectId, guides]);
+  }, [projectId, guides, showLoadError]);
 
   // Filter guides and assistants based on search term
   const filteredGuides = useMemo(() => {

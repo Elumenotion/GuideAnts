@@ -4,6 +4,7 @@ import { useToast } from '../../common/Toast';
 import { FileUploadDto, FileDto, MarkdownExtractionStatus, NotebookFilesSyncResultDto } from '../../../types/guides';
 import { api } from '../../../services/api';
 import { isMarkdownExtractionSupported, SUPPORTED_MARKDOWN_EXTRACTION_EXTENSIONS } from '../../../utils/fileTypeSupport';
+import { getIndexingError } from '../../../features/notifications/indexingError';
 import { isMaterializableSkillPayloadPath } from './executablePayload';
 
 interface FilesProps {
@@ -83,13 +84,26 @@ export function Files({ existingFiles, newFiles, onExistingFilesChange, onNewFil
             Processing
           </span>
         );
-      case MarkdownExtractionStatus.Completed:
+      case MarkdownExtractionStatus.Completed: {
+        const indexingError = getIndexingError(file.markdownShadow);
+        if (indexingError) {
+          return (
+            <span
+              className="text-xs text-red-600 bg-red-100 px-2 py-0.5 rounded flex items-center gap-1 cursor-help"
+              title={indexingError}
+            >
+              <FaExclamationTriangle className="w-3 h-3" />
+              Not indexed
+            </span>
+          );
+        }
         return (
           <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded flex items-center gap-1">
             <FaCheckCircle className="w-3 h-3" />
             Ready
           </span>
         );
+      }
       case MarkdownExtractionStatus.Failed:
         return (
           <span 

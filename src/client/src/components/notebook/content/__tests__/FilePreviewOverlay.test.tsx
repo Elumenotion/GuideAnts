@@ -7,6 +7,8 @@ import { notebookFilesApi } from '../../../../services/notebookFiles';
 import { getDocumentServerCapabilities, isDocumentServerSupportedByExtension, looksLikeDocumentServerFile } from '../../../../services/documentServer';
 import { MarkdownExtractionStatus } from '../../../../types/api';
 import { resolveHtmlResources } from '../../../../utils/htmlResourceResolver';
+import * as textSniff from '../../../../utils/textSniff';
+import { resetLoadErrorKeysForTests } from '../../../../features/notifications/errorToasts';
 
 // Mock the services
 vi.mock('../../../../services/notebookFiles', () => ({
@@ -224,6 +226,7 @@ describe('FilePreviewOverlay', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     mockCreateObjectURL.mockReturnValue('mock-object-url');
     (getDocumentServerCapabilities as Mock).mockResolvedValue({
       enabled: false,
@@ -826,6 +829,24 @@ describe('FilePreviewOverlay', () => {
       });
     });
 
+    it('shows "Not searchable" for a completed but unindexed file', async () => {
+      const pdfFile = { ...mockFile, fileName: 'unindexed.pdf' };
+      (notebookFilesApi.getNotebookFileContent as Mock).mockResolvedValue(mockPdfBlob);
+      (notebookFilesApi.getNotebookFileMarkdownShadow as Mock).mockResolvedValue({
+        status: MarkdownExtractionStatus.Completed,
+        contentHash: 'md-hash',
+        isIndexed: false,
+        errorMessage: 'Embedding service down',
+      });
+      (notebookFilesApi.getNotebookFileMarkdownContent as Mock).mockResolvedValue({
+        blob: createMockBlob('Extracted markdown body', 'text/markdown'),
+      });
+
+      render(<FilePreviewOverlay {...defaultProps} file={pdfFile} />);
+
+      expect(await screen.findByText(/Not searchable: Embedding service down/)).toBeInTheDocument();
+    });
+
     it('shows failed extraction status on the extracted text tab label', async () => {
       const pdfFile = { ...mockFile, fileName: 'broken.pdf' };
       (notebookFilesApi.getNotebookFileContent as Mock).mockResolvedValue(mockPdfBlob);
@@ -1261,6 +1282,79 @@ describe('FilePreviewOverlay', () => {
       fireEvent.click(screen.getByLabelText('Open in new window'));
       expect(openSpy).toHaveBeenCalled();
       openSpy.mockRestore();
+    });
+  });
+  describe('load error toasts', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    it('shows a toast once when the markdown shadow fails to load', async () => {
+      const pdfFile = { ...mockFile, fileName: 'doc.pdf', relativePath: 'doc.pdf' };
+      (notebookFilesApi.getNotebookFileContent as Mock).mockResolvedValue(mockPdfBlob);
+      (notebookFilesApi.getNotebookFileMarkdownShadow as Mock).mockRejectedValue(new Error('shadow down'));
+
+      const { rerender } = render(<FilePreviewOverlay {...defaultProps} file={pdfFile} />);
+      expect(await screen.findByText("Couldn't load markdown")).toBeInTheDocument();
+      expect(screen.getByText('shadow down')).toBeInTheDocument();
+
+      rerender(<FilePreviewOverlay {...defaultProps} file={{ ...pdfFile }} />);
+      await waitFor(() => expect(notebookFilesApi.getNotebookFileMarkdownShadow).toHaveBeenCalled());
+      expect(screen.getAllByText("Couldn't load markdown")).toHaveLength(1);
+    });
+
+    it('shows a toast once when HTML resources fail to resolve', async () => {
+      const htmlFile = { ...mockFile, fileName: 'index.html', relativePath: 'site/index.html' };
+      (notebookFilesApi.getNotebookFileContent as Mock).mockResolvedValue(
+        createMockBlob('<html><body>Hello</body></html>', 'text/html')
+      );
+      (resolveHtmlResources as Mock).mockRejectedValue(new Error('resources down'));
+
+      const { rerender } = render(<FilePreviewOverlay {...defaultProps} file={htmlFile} />);
+      expect(await screen.findByText("Couldn't load HTML resources")).toBeInTheDocument();
+
+      const callsBefore = (resolveHtmlResources as Mock).mock.calls.length;
+      rerender(<FilePreviewOverlay {...defaultProps} file={{ ...htmlFile, relativePath: 'site/other.html' }} />);
+      await waitFor(() => expect((resolveHtmlResources as Mock).mock.calls.length).toBeGreaterThan(callsBefore));
+      expect(screen.getAllByText("Couldn't load HTML resources")).toHaveLength(1);
+    });
+
+    it('shows a toast once when inspecting an unknown file type fails', async () => {
+      const unknownFile = { ...mockFile, fileName: 'data.zzzunknown', relativePath: 'data.zzzunknown' };
+      (notebookFilesApi.getNotebookFileContent as Mock).mockResolvedValue(
+        createMockBlob('???', 'application/octet-stream')
+      );
+      vi.spyOn(textSniff, 'sniffBlobAsText').mockRejectedValue(new Error('sniff down'));
+
+      const { rerender } = render(<FilePreviewOverlay {...defaultProps} file={unknownFile} />);
+      expect(await screen.findByText("Couldn't load content")).toBeInTheDocument();
+
+      rerender(<FilePreviewOverlay {...defaultProps} file={{ ...unknownFile }} />);
+      expect(screen.getAllByText("Couldn't load content")).toHaveLength(1);
+    });
+
+    it('shows a toast once when refreshing the original content fails', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const getContent = notebookFilesApi.getNotebookFileContent as Mock;
+        getContent.mockResolvedValueOnce(mockTextBlob);
+        getContent.mockRejectedValue(new Error('refresh down'));
+
+        render(<FilePreviewOverlay {...defaultProps} file={mockFile} />);
+        await waitFor(() => expect(screen.getByText('Hello World')).toBeInTheDocument());
+
+        await act(async () => {
+          vi.advanceTimersByTime(5000);
+        });
+        expect(await screen.findByText("Couldn't load refreshed content")).toBeInTheDocument();
+
+        await act(async () => {
+          vi.advanceTimersByTime(5000);
+        });
+        expect(screen.getAllByText("Couldn't load refreshed content")).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 }); 

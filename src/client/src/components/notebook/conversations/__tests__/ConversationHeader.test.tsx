@@ -1,7 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { render as rtlRender } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
 import path from 'path';
+
+// The header is imported after vi.resetModules(), so the provider has to come from the same fresh module graph.
+const render = async (ui: React.ReactElement, options?: RenderOptions) => {
+  const { ToastProvider } = await import('../../../common/Toast');
+  return rtlRender(ui, { wrapper: ToastProvider, ...options });
+};
 
 // Stub AssistantSelector (hoisted ok)
 vi.mock('../AssistantSelector', () => ({
@@ -41,7 +48,7 @@ describe('ConversationHeader', () => {
     }));
 
     const { default: ConversationHeader } = await import('../ConversationHeader');
-    const { getByTestId } = render(<ConversationHeader onUndo={() => {}} />);
+    const { getByTestId } = await render(<ConversationHeader onUndo={() => {}} />);
     expect(getByTestId('selector')).toHaveTextContent('Beta');
   });
 
@@ -59,7 +66,7 @@ describe('ConversationHeader', () => {
     }));
 
     const { default: ConversationHeader } = await import('../ConversationHeader');
-    const { getByTestId } = render(<ConversationHeader onUndo={() => {}} />);
+    const { getByTestId } = await render(<ConversationHeader onUndo={() => {}} />);
     expect(getByTestId('selector')).toHaveTextContent('Alpha');
   });
 }); 

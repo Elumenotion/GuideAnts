@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router';
 import { useToast } from '../../common/Toast';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
 import { api } from '../../../services/api';
 import { GuideDetailsDto, AssistantDetailsDto, CreateGuideDto, UpdateGuideDto, CreateAssistantDto, UpdateAssistantDto, ContextOptionDto, CustomToolDto, FileUploadDto, FileDto, AuthProviderDto, ModelDto, EnvironmentVariableDto, AssistantSkillDto, AssistantSkillSaveDto, ToolAssignmentDto, SandboxWireApiConfigDto } from '../../../types/guides';
 import LoadingSpinner from '../../LoadingSpinner';
@@ -181,6 +182,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();
+  const showLoadError = useLoadErrorToast();
   const isEditing = !!entityId;
   const isGuide = entityType === 'guide';
 
@@ -523,6 +525,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
         setCatalogModels(models);
       } catch (error) {
         console.error('Failed to load model catalog:', error);
+        showLoadError('BaseEntityEditor:modelCatalog', "Couldn't load model catalog", error);
       }
     };
 
@@ -871,6 +874,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
       }
     } catch (error: any) {
       console.error('Failed to validate runtime compatibility:', error);
+      showLoadError('BaseEntityEditor:runtimeCompatibility', "Couldn't load runtime compatibility", error);
       // Continue with save if validation call fails, backend will re-validate anyway
     }
 

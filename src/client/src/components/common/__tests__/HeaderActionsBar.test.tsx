@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { HeaderActionsBar } from '../HeaderActionsBar';
@@ -165,5 +165,98 @@ describe('HeaderActionsBar', () => {
     const menu = screen.getByRole('menu');
     expect(menu.querySelector('.toolbar-divider')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Overflow' })).toBeInTheDocument();
+  });
+
+  describe('pinned children', () => {
+    function Pinned() {
+      return <button type="button">Bell</button>;
+    }
+    (Pinned as unknown as { headerPinned: boolean }).headerPinned = true;
+
+    function mockLayout(clientWidth: number) {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const width = this.tagName === 'SPAN' ? 40 : 0;
+        return {
+          width,
+          height: 32,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 32,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.getAttribute('class')?.includes('gap-1') ? clientWidth : 0;
+      });
+    }
+
+    it('keeps a pinned child visible when trailing buttons collapse', async () => {
+      const user = userEvent.setup();
+      mockLayout(120);
+      render(
+        <HeaderActionsBar>
+          <ActionButton label="A" />
+          <ActionButton label="B" />
+          <Pinned />
+          <ActionButton label="C" />
+          <ActionButton label="D" />
+          <ActionButton label="E" />
+        </HeaderActionsBar>,
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'More actions' }));
+      const menu = screen.getByRole('menu');
+      expect(within(menu).queryByRole('button', { name: 'Bell' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Bell' })).toBeInTheDocument();
+      expect(within(menu).getByRole('button', { name: 'D' })).toBeInTheDocument();
+      expect(within(menu).getByRole('button', { name: 'E' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+    });
+
+    it('keeps a pinned child inline even when it is the last child', async () => {
+      const user = userEvent.setup();
+      mockLayout(160);
+      render(
+        <HeaderActionsBar>
+          <ActionButton label="A" />
+          <ActionButton label="B" />
+          <ActionButton label="C" />
+          <ActionButton label="D" />
+          <Pinned />
+        </HeaderActionsBar>,
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'More actions' }));
+      const menu = screen.getByRole('menu');
+      expect(within(menu).queryByRole('button', { name: 'Bell' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Bell' })).toBeInTheDocument();
+      expect(within(menu).getByRole('button', { name: 'D' })).toBeInTheDocument();
+    });
+
+    it('renders pinned children in their original order', async () => {
+      mockLayout(120);
+      render(
+        <HeaderActionsBar>
+          <ActionButton label="A" />
+          <ActionButton label="B" />
+          <Pinned />
+          <ActionButton label="C" />
+          <ActionButton label="D" />
+          <ActionButton label="E" />
+        </HeaderActionsBar>,
+      );
+
+      const more = await screen.findByRole('button', { name: 'More actions' });
+      const names = screen.getAllByRole('button').map((b) => b.textContent?.trim());
+      expect(more).toBeInTheDocument();
+      expect(names).toEqual(['A', 'Bell', 'More actions']);
+    });
   });
 });

@@ -97,6 +97,21 @@ public sealed class IndexContentMarkdownShadowHandler : JobHandlerBase<IndexCont
         catch (Exception ex)
         {
             _log.LogError(ex, "Hybrid indexing failed for ContentFileVersion {Id}", payload.ContentFileVersionId);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                // Still retried; meanwhile the file page can say why the file isn't searchable (success clears both).
+                // The column is unbounded (nvarchar(max) / text), like the extraction handlers' ex.Message writes.
+                shadow.IsIndexed = false;
+                shadow.ErrorMessage = ex.Message;
+                try
+                {
+                    await context.SaveChangesAsync(cancellationToken);
+                }
+                catch (Exception saveEx)
+                {
+                    _log.LogWarning(saveEx, "Could not record the indexing error for ContentFileVersion {Id}", payload.ContentFileVersionId);
+                }
+            }
             return JobExecutionResult.RetryableTransient(ex.Message);
         }
     }

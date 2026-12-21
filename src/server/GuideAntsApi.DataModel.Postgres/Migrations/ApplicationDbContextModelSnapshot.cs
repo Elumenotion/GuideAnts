@@ -1885,6 +1885,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -2458,6 +2461,190 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("NotebookTemplates");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("Audience")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte>("Category")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorText")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<int>("FixedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FixedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("FoundAtUpgrade")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("LastActivityUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LinkKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid?>("NotebookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ScheduledJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SettingsTab")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<byte>("WorkKind")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Audience", "LastActivityUtc");
+
+                    b.HasIndex("GroupKey", "LastActivityUtc");
+
+                    b.HasIndex("RecipientUserId", "LastActivityUtc");
+
+                    b.ToTable("Notifications");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<DateTime>("FailedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("FixedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("JobType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("LinkKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid?>("NotebookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RelativePath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<string>("SubjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("guideants_ci");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId", "SubjectKey")
+                        .IsUnique();
+
+                    b.HasIndex("SubjectKey", "FixedUtc");
+
+                    b.ToTable("NotificationItems");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationSystemState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("BackfillCompletedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("NotificationSystemStates");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationUserState", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClearedBeforeUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastOpenedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationUserStates");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.OAuthAuthorizationState", b =>
@@ -4601,6 +4788,17 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("SemiStructuredProjectData");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationItem", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Notification", "Notification")
+                        .WithMany("Items")
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.OAuthAuthorizationState", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.User", "User")
@@ -4984,6 +5182,11 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("EditHistory");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Notification", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Project", b =>

@@ -120,6 +120,24 @@ export function ProjectGuideAuthContent({ projectId, templateId, canEdit = false
         }
     }, [location.search, projectId, showToast]); // Remove providers dependency to prevent loops
 
+    // Handle OAuth failure from callback (OAuthCallback redirects with ?oauthError=...)
+    useEffect(() => {
+        const oauthError = new URLSearchParams(location.search).get('oauthError');
+        if (!oauthError) return;
+
+        showToast({
+            type: 'error',
+            title: "Couldn't complete sign-in",
+            message: oauthError === 'callback_failed'
+                ? 'The provider did not accept the sign-in. Please try connecting again.'
+                : `The provider reported: ${oauthError}`
+        });
+
+        const newUrl = new URL(window.location.href);
+        newUrl.searchParams.delete('oauthError');
+        window.history.replaceState({}, '', newUrl.toString());
+    }, [location.search, showToast]);
+
     const handleSaveKeys = async () => {
         setSaving(true);
         try {

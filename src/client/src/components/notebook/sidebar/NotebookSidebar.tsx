@@ -16,6 +16,7 @@ import { FolderTreeDto } from '../../../types/project';
 import { useNotebook } from '../../../contexts/NotebookContext';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import { useToast } from '../../common/Toast';
+import { useActionErrorToast } from '../../../features/notifications/errorToasts';
 import { useConversationListPolling } from '../../../hooks/useConversationListPolling';
 import { useNotebookFilesPolling } from '../../../hooks/useNotebookFilesPolling';
 import { useParams } from 'react-router';
@@ -296,6 +297,7 @@ function NotebookSidebarInner({
   } = useNotebook();
 
   const { showToast } = useToast();
+  const showActionError = useActionErrorToast();
 
   // Get IDs directly from URL params to avoid waiting for notebook context to load
   const { projectId, notebookId } = useParams<{ projectId: string; notebookId: string }>();
@@ -465,6 +467,7 @@ function NotebookSidebarInner({
         await onDeleteLink(linkToDelete);
       } catch (error) {
         console.error('Failed to delete link:', error);
+        showActionError("Couldn't delete link", error);
       }
     }
     setShowDeleteLinkConfirm(false);
@@ -545,6 +548,7 @@ function NotebookSidebarInner({
       setShowConversationContextMenu(false);
     } catch (error) {
       console.error('Failed to save conversation:', error);
+      showActionError("Couldn't save conversation", error);
       setShowConversationContextMenu(false);
     }
   };
@@ -576,6 +580,7 @@ function NotebookSidebarInner({
         refreshConversations();
       } catch (error) {
         console.error('Failed to delete conversation:', error);
+        showActionError("Couldn't delete conversation", error);
       }
     } else if (conversationSelect.selectedCount > 0) {
         const idsToDelete = Array.from(conversationSelect.selectedIds);
@@ -594,6 +599,7 @@ function NotebookSidebarInner({
             refreshConversations();
         } catch (error) {
             console.error('Failed to delete conversations:', error);
+            showActionError("Couldn't delete conversations", error);
         }
     }
     setShowDeleteConversationConfirm(false);
@@ -630,6 +636,7 @@ function NotebookSidebarInner({
       refreshConversations();
     } catch (error) {
       console.error('Failed to rename conversation:', error);
+      showActionError("Couldn't rename conversation", error);
     } finally {
       cancelRenameConversation();
     }

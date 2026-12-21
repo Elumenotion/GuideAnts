@@ -37,7 +37,8 @@ public static class NotebookFileMarkdownEndpoints
                 shadow.Status,
                 shadow.ErrorMessage,
                 shadow.Created,
-                shadow.ProcessedAt
+                shadow.ProcessedAt,
+                shadow.IsIndexed
             );
 
             return Results.Ok(dto);
@@ -93,7 +94,8 @@ public static class NotebookFileMarkdownEndpoints
                     shadow.Status,
                     shadow.ErrorMessage,
                     shadow.Created,
-                    shadow.ProcessedAt
+                    shadow.ProcessedAt,
+                    shadow.IsIndexed
                 );
 
                 return Results.Ok(dto);
@@ -133,7 +135,8 @@ public static class NotebookFileMarkdownEndpoints
                     shadow.Status,
                     shadow.ErrorMessage,
                     shadow.Created,
-                    shadow.ProcessedAt
+                    shadow.ProcessedAt,
+                    shadow.IsIndexed
                 );
 
                 return Results.Created($"/api/projects/{projectId}/notebooks/{notebookId}/files/{fileId}/markdown", dto);

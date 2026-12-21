@@ -11,6 +11,7 @@ import { getCachedMediaUrl, setCachedMediaUrl } from '@/utils/authenticatedMedia
 import { API_BASE_URL } from '@/config/apiConfig';
 import { encodeMarkdownLinkSpaces } from '@/utils/markdownLinkEncoding';
 import { safeDecodeURIComponent } from '@/utils/urlEncoding';
+import { useActionErrorToast } from '@/features/notifications/errorToasts';
 
 export interface MarkdownViewerProps {
     /** Markdown source text */
@@ -304,6 +305,7 @@ const AuthenticatedContent: React.FC<{
     };
 
     const url = normalizeUrl(resolveUrl(cleanedSource));
+    const showActionError = useActionErrorToast();
     const [objectUrl, setObjectUrl] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -447,6 +449,7 @@ const AuthenticatedContent: React.FC<{
             URL.revokeObjectURL(result.objectUrl);
         } catch (err) {
             console.error('Failed to download:', err);
+            showActionError("Couldn't download file", err);
         }
     };
     return (

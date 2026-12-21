@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ToolDto, ContextOptionDto, SandboxWireApiConfigDto } from '../../../types/guides';
 import { api } from '../../../services/api';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
 import { RUN_PYTHON_TOOL_ID } from './skills/skillToolsetMapping';
 import { SandboxWireApiPanel } from './SandboxWireApiPanel';
 import { classifySchemeFromServerUrl } from './toolSources/toolSourceClassification';
@@ -51,6 +52,7 @@ export function ToolsSelector({
 }: ToolsSelectorProps) {
   const [globalTools, setGlobalTools] = useState<ToolDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const showLoadError = useLoadErrorToast();
 
   // Check if there are any context options with empty values
   const hasEmptyContextOptions = contextOptions.some((opt: ContextOptionDto) => !opt.value || opt.value.trim() === '');
@@ -68,6 +70,7 @@ export function ToolsSelector({
       setGlobalTools(data.filter((t: ToolDto) => t.isActive));
     } catch (error) {
       console.error('Failed to load tools:', error);
+      showLoadError('ToolsSelector:tools', "Couldn't load tools", error);
     } finally {
       setLoading(false);
     }

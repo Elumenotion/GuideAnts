@@ -4,6 +4,7 @@ import {
   render as rtlRender,
   screen,
   cleanup,
+  waitFor,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { DndProvider } from 'react-dnd';
@@ -13,11 +14,12 @@ import ProjectDetails from '../ProjectDetails';
 import '@testing-library/jest-dom';
 
 // Custom render function without ProjectProvider since we're mocking the context
+let initialEntry = '/';
 function render(ui: React.ReactElement) {
   const Wrapper = ({ children }: { children: React.ReactNode }) => (
     <ToastProvider>
       <DndProvider backend={HTML5Backend}>
-        <MemoryRouter initialEntries={['/']} initialIndex={0}>
+        <MemoryRouter initialEntries={[initialEntry]} initialIndex={0}>
           {children}
         </MemoryRouter>
       </DndProvider>
@@ -168,6 +170,8 @@ vi.mock('../../components/project/content/AddLinkForm', () => ({
 // ---------------------------------------------------------------------------
 // Dynamic context mock – same pattern as other specs
 // ---------------------------------------------------------------------------
+vi.mock('../../tour/useRegisterTour', () => ({ useRegisterTour: vi.fn() }));
+
 let dynamicReturn: any;
 vi.mock('../../contexts/ProjectContext', () => ({
   useProject: () => dynamicReturn,
@@ -237,6 +241,7 @@ describe('ProjectDetails – handler/function coverage', () => {
     capturedUpdateLink = undefined;
     capturedDeleteLink = undefined;
     capturedFileDelete = undefined;
+    initialEntry = '/';
   });
 
   afterEach(() => {
@@ -246,4 +251,22 @@ describe('ProjectDetails – handler/function coverage', () => {
   it('handles updating a link', async () => {
     // ... existing code ...
   });
-}); 
+
+  it('section=contentFiles&item=f1 selects the file', async () => {
+    initialEntry = '/projects/p2?section=contentFiles&item=f1';
+    dynamicReturn = makeReturn({ isOwner: () => true, canEdit: () => true });
+    render(<ProjectDetails />);
+    await waitFor(() =>
+      expect(dynamicReturn.setSelectedItem).toHaveBeenCalledWith({ type: 'contentFiles', id: 'f1' }),
+    );
+  });
+
+  it('section=jobSchedule&item=s1 selects the scheduled job', async () => {
+    initialEntry = '/projects/p2?section=jobSchedule&item=s1';
+    dynamicReturn = makeReturn({ isOwner: () => true, canEdit: () => true });
+    render(<ProjectDetails />);
+    await waitFor(() =>
+      expect(dynamicReturn.setSelectedItem).toHaveBeenCalledWith({ type: 'jobSchedule', id: 's1' }),
+    );
+  });
+});

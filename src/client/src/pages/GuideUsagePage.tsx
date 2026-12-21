@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { guideUsageApi } from '../services/guideUsageApi';
 import { api } from '../services/api';
+import { useLoadErrorToast } from '../features/notifications/errorToasts';
 import type {
   GuideUsageReportDto,
   GuideUsageSummaryDto,
@@ -35,6 +36,7 @@ export default function GuideUsagePage() {
   // back to the /api/guides/{id}/usage/* endpoints, which aggregate every project.
   const isGlobal = !projectId;
   const navigate = useNavigate();
+  const showLoadError = useLoadErrorToast();
   
   // Support both guide and assistant routes
   const entityId = guideId || assistantId;
@@ -132,6 +134,7 @@ export default function GuideUsagePage() {
         }
       } catch (e) {
         console.error('Failed to load entity:', e);
+        showLoadError('GuideUsagePage:entity', "Couldn't load entity", e);
       }
     }
     
@@ -142,7 +145,7 @@ export default function GuideUsagePage() {
         URL.revokeObjectURL(loadedAvatarUrl);
       }
     };
-  }, [entityId, isAssistant]);
+  }, [entityId, isAssistant, showLoadError]);
 
   // Load usage report
   useEffect(() => {

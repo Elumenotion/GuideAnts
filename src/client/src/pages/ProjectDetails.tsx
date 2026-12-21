@@ -306,8 +306,8 @@ export default function ProjectDetails() {
         const section = searchParams.get('section');
         const item = searchParams.get('item');
         
-        if (section && item && section === 'guideAuthorization') {
-            setSelectedItem({ type: 'guideAuthorization', id: item });
+        if (section && item && (section === 'guideAuthorization' || section === 'contentFiles' || section === 'jobSchedule')) {
+            setSelectedItem({ type: section, id: item });
             // Clean up the navigation parameters (keep oauthSuccess for toast)
             searchParams.delete('section');
             searchParams.delete('item');

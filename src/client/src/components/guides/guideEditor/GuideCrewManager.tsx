@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AssistantDto, GlobalAssistantDto } from '../../../types/guides';
 import { api } from '../../../services/api';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
 import { getApiOrigin } from '../../../config/apiConfig';
 import { CrewMemberLimitsRow } from '../editor/crew/CrewMemberLimitsRow';
 import { CrewMemberLimitOverrideField } from '../editor/crew/CrewMemberLimitOverrideField';
@@ -110,6 +111,7 @@ export function GuideCrewManager({
   const [globalAssistants, setGlobalAssistants] = useState<GlobalAssistantDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const showLoadError = useLoadErrorToast();
 
   useEffect(() => {
     loadAssistants();
@@ -125,6 +127,7 @@ export function GuideCrewManager({
       setGlobalAssistants(globalData.filter((a: GlobalAssistantDto) => a.isActive));
     } catch (error) {
       console.error('Failed to load assistants:', error);
+      showLoadError('GuideCrewManager:assistants', "Couldn't load assistants", error);
     } finally {
       setLoading(false);
     }

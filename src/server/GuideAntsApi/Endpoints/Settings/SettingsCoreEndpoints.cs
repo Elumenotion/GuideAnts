@@ -1,3 +1,7 @@
+using GuideAntsApi.BackgroundJobs.Jobs;
+using GuideAntsApi.DataModel;
+using GuideAntsApi.Services.Auth;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Models.Settings;
 using GuideAntsApi.Services.Bootstrap;
@@ -187,9 +191,11 @@ public static class SettingsCoreEndpoints
 
         group.MapPost("/embeddings/rebuild", async (
             IEmbeddingsRebuildService rebuildService,
+            ICurrentUserService currentUser,
             CancellationToken cancellationToken) =>
         {
-            var result = await rebuildService.RequestRebuildAsync(cancellationToken);
+            var starter = (await currentUser.GetCurrentUserAsync(cancellationToken))?.UserId;
+            var result = await rebuildService.RequestRebuildAsync(starter, cancellationToken);
             if (!result.Enqueued)
             {
                 return Results.Conflict(new EmbeddingsRebuildConflictResponse(
@@ -205,6 +211,31 @@ public static class SettingsCoreEndpoints
         .WithName("RebuildEmbeddings")
         .Produces<EmbeddingsRebuildResponse>(StatusCodes.Status202Accepted)
         .Produces<EmbeddingsRebuildConflictResponse>(StatusCodes.Status409Conflict);
+
+        group.MapGet("/embeddings/rebuild/{jobId:guid}", async (
+            Guid jobId,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            CancellationToken cancellationToken) =>
+        {
+            var rebuildJobType = nameof(RebuildEmbeddingsJob).Replace("Job", string.Empty);
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var job = await db.JobQueue
+                .AsNoTracking()
+                .Where(j => j.Id == jobId && j.JobType == rebuildJobType)
+                .Select(j => new { j.Id, j.Status, j.ErrorMessage, j.UpdatedUtc })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return job is null
+                ? Results.NotFound()
+                : Results.Ok(new EmbeddingsRebuildStatusResponse(
+                    job.Id,
+                    job.Status.ToString().ToLowerInvariant(),
+                    job.ErrorMessage,
+                    job.UpdatedUtc));
+        })
+        .WithName("GetEmbeddingsRebuildStatus")
+        .Produces<EmbeddingsRebuildStatusResponse>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status404NotFound);
     }
 
     // The two chat-defaults fields that decide the llama runtime's desired loaded

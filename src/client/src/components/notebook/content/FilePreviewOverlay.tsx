@@ -3,6 +3,8 @@ import { NotebookFileDto } from '../../../types/notebook';
 import { notebookFilesApi } from '../../../services/notebookFiles';
 import { NotebookFileMarkdownShadowDto, MarkdownExtractionStatus } from '../../../types/api';
 import { isMarkdownExtractionSupported } from '../../../utils/markdownUtils';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
+import { getIndexingError } from '../../../features/notifications/indexingError';
 import { isPlainTextFile } from '../../../utils/textFiles';
 import { resolveHtmlResources, cleanupBlobUrls } from '../../../utils/htmlResourceResolver';
 import { useHref } from 'react-router';
@@ -85,6 +87,7 @@ const getContentTypeFromFileName = (fileName: string): string => {
 };
 
 export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, projectId, notebookId, onClose, isStandalone, isEmbedded, onNavigate, fileExists, canEdit = false }) => {
+  const showLoadError = useLoadErrorToast();
   const [content, setContent] = useState<Blob | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
   const [isDetectedTextContent, setIsDetectedTextContent] = useState(false);
@@ -174,10 +177,11 @@ export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, pr
       }
     } catch (error) {
       console.error('Failed to fetch markdown shadow:', error);
+      showLoadError('FilePreviewOverlay:markdown', "Couldn't load markdown", error);
       markdownShadowRef.current = null;
       setMarkdownShadow(null);
     }
-  }, [file.id, projectId, notebookId, supportsMarkdownExtraction]);
+  }, [file.id, projectId, notebookId, supportsMarkdownExtraction, showLoadError]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -512,6 +516,7 @@ export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, pr
       } catch (error) {
         if (isDisposed) return;
         console.error('Failed to inspect unknown file content:', error);
+        showLoadError('FilePreviewOverlay:content', "Couldn't load content", error);
         setIsDetectedTextContent(false);
       } finally {
         if (!isDisposed) {
@@ -524,7 +529,7 @@ export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, pr
     return () => {
       isDisposed = true;
     };
-  }, [content, hasKnownTextHandler, shouldTrySniffingUnknownText, showOriginalPreviewError]);
+  }, [content, hasKnownTextHandler, shouldTrySniffingUnknownText, showOriginalPreviewError, showLoadError]);
 
   // Check if content is text-based and should use append mode
   const isTextBasedContent = shouldRenderAsText || isMarkdown;
@@ -721,8 +726,9 @@ export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, pr
       }
     } catch (err: any) {
       console.error('Failed to refresh original content:', err);
+      showLoadError('FilePreviewOverlay:refresh', "Couldn't load refreshed content", err);
     }
-  }, [documentServerActive, projectId, notebookId, file.relativePath, file.fileHash, content, isTextBasedContent, supportsMarkdownExtraction, refreshMarkdownShadow]);
+  }, [documentServerActive, projectId, notebookId, file.relativePath, file.fileHash, content, isTextBasedContent, supportsMarkdownExtraction, refreshMarkdownShadow, showLoadError]);
 
   // When file.fileHash changes (original file was modified), re-fetch markdown shadow
   // This triggers new extraction if needed - no separate polling required
@@ -881,11 +887,12 @@ export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, pr
       setIsLoadingHtmlResources(false);
     }).catch((error) => {
       console.error('Failed to resolve HTML resources:', error);
+      showLoadError('FilePreviewOverlay:htmlResources', "Couldn't load HTML resources", error);
       // Fall back to original content
       setHtmlContent(textContent);
       setIsLoadingHtmlResources(false);
     });
-  }, [textContent, contentType, file.relativePath, projectId, notebookId, fileExists]);
+  }, [textContent, contentType, file.relativePath, projectId, notebookId, fileExists, showLoadError]);
   
   useEffect(() => {
     return () => {
@@ -1346,6 +1353,11 @@ export const FilePreviewOverlay: React.FC<FilePreviewOverlayProps> = ({ file, pr
                   </span>
                 )}
               </button>
+            </div>
+          )}
+          {getIndexingError(markdownShadow) && (
+            <div className="px-4 py-2 text-sm text-red-600 bg-red-50 border-b border-red-100">
+              Not searchable: {getIndexingError(markdownShadow)}
             </div>
           )}
         </header>
