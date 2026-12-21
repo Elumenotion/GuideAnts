@@ -85,6 +85,9 @@ jobs:
           destination.write_text("\n".join(filtered) + "\n", encoding="utf-8")
           PY
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -115,8 +118,14 @@ jobs:
         with:
           context: ./docker/build/guideants-ai
           file: ./docker/build/guideants-ai/Dockerfile.cpu
+          # Must match docker/build/lib/llama-cpp-images.ini (single source of truth).
+          build-args: |
+            GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-v1.2.0
           target: final-cpu
-          platforms: linux/amd64
+          # Multi-arch: amd64 + arm64 (Apple Silicon / DGX Spark class hosts).
+          # The Dockerfiles are arch-aware (pwsh tarball via TARGETPLATFORM);
+          # rocm stays amd64-only because its upstream sources are amd64-only.
+          platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
           sbom: false
@@ -185,6 +194,9 @@ jobs:
           destination.write_text("\n".join(filtered) + "\n", encoding="utf-8")
           PY
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -215,8 +227,14 @@ jobs:
         with:
           context: ./docker/build/guideants-ai
           file: ./docker/build/guideants-ai/Dockerfile.cuda
+          # Must match docker/build/lib/llama-cpp-images.ini (single source of truth).
+          build-args: |
+            GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda13-b13499
           target: final-cuda13
-          platforms: linux/amd64
+          # Multi-arch: amd64 + arm64 (Apple Silicon / DGX Spark class hosts).
+          # The Dockerfiles are arch-aware (pwsh tarball via TARGETPLATFORM);
+          # rocm stays amd64-only because its upstream sources are amd64-only.
+          platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
           sbom: false
@@ -285,6 +303,9 @@ jobs:
           destination.write_text("\n".join(filtered) + "\n", encoding="utf-8")
           PY
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -315,6 +336,9 @@ jobs:
         with:
           context: ./docker/build/guideants-ai
           file: ./docker/build/guideants-ai/Dockerfile.rocm
+          # Must match docker/build/lib/llama-cpp-images.ini (single source of truth).
+          build-args: |
+            GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0
           target: final-rocm
           platforms: linux/amd64
           push: true
@@ -385,6 +409,9 @@ jobs:
           destination.write_text("\n".join(filtered) + "\n", encoding="utf-8")
           PY
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -415,8 +442,14 @@ jobs:
         with:
           context: ./docker/build/guideants-ai
           file: ./docker/build/guideants-ai/Dockerfile.slim
+          # Must match docker/build/lib/llama-cpp-images.ini (single source of truth).
+          build-args: |
+            GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-v1.2.0
           target: final-slim
-          platforms: linux/amd64
+          # Multi-arch: amd64 + arm64 (Apple Silicon / DGX Spark class hosts).
+          # The Dockerfiles are arch-aware (pwsh tarball via TARGETPLATFORM);
+          # rocm stays amd64-only because its upstream sources are amd64-only.
+          platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
           sbom: false
@@ -485,6 +518,9 @@ jobs:
           destination.write_text("\n".join(filtered) + "\n", encoding="utf-8")
           PY
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -515,8 +551,14 @@ jobs:
         with:
           context: ./docker/build/guideants-ai
           file: ./docker/build/guideants-ai/Dockerfile.vulkan
+          # Must match docker/build/lib/llama-cpp-images.ini (single source of truth).
+          build-args: |
+            GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-vulkan-v1.2.0
           target: final-vulkan
-          platforms: linux/amd64
+          # Multi-arch: amd64 + arm64 (Apple Silicon / DGX Spark class hosts).
+          # The Dockerfiles are arch-aware (pwsh tarball via TARGETPLATFORM);
+          # rocm stays amd64-only because its upstream sources are amd64-only.
+          platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
           sbom: false

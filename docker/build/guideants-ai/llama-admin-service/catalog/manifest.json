@@ -1,8 +1,1115 @@
 {
   "schemaVersion": 1,
   "task": "llama",
-  "version": "2026-12-04",
+  "version": "2026-12-19",
   "models": [
+    {
+      "id": "deepseek-r1-14b",
+      "display": {
+        "name": "DeepSeek R1 Distill Qwen 14B",
+        "description": "Distilled reasoning model with redacted_thinking blocks.",
+        "labels": [
+          "Reasoning",
+          "Math"
+        ],
+        "license": "MIT",
+        "documentationUrl": "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-14B-GGUF",
+        "recommendedQuantLabels": [
+          "Q4_K_M"
+        ]
+      },
+      "source": {
+        "repository": "unsloth/DeepSeek-R1-Distill-Qwen-14B-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "deepseek-r1-14b-local",
+        "routerModelId": "DeepSeek-R1-Distill-Qwen-14B-GGUF",
+        "targetDirectory": "DeepSeek-R1-Distill-Qwen-14B-GGUF",
+        "mmproj": null,
+        "routerPreset": {
+          "ctx-size": "131072"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.6,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Token candidate limit",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 20,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "min_p": {
+              "key": "min_p",
+              "label": "Min P",
+              "description": "Minimum probability threshold",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.01,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "enabled",
+            "choiceActions": {
+              "none": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": false
+                }
+              ],
+              "enabled": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.enable_thinking",
+                  "value": true
+                }
+              ]
+            }
+          },
+          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "Q4_K_M",
+          "UD-Q4_K_XL",
+          "Q5_K_M"
+        ],
+        "guidance": {
+          "Q4_K_M": {
+            "summary": "Curator default for R1 distill."
+          },
+          "UD-Q4_K_XL": {
+            "summary": "Unsloth Dynamic quant when available."
+          },
+          "Q5_K_M": {
+            "summary": "Higher quality when memory allows."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Dense 14B reasoning model. Typical install: 12GB+ VRAM at Q4_K_M.",
+        "contextClass": "large"
+      }
+    },
+    {
+      "id": "gemma4-31b",
+      "display": {
+        "name": "Gemma 4 31B IT QAT",
+        "description": "Primary Google multimodal recommendation for local Gemma 4.",
+        "labels": [
+          "Text",
+          "Vision",
+          "Reasoning",
+          "Tool use"
+        ],
+        "license": "Gemma",
+        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ],
+        "primaryRecommendation": true
+      },
+      "source": {
+        "repository": "unsloth/gemma-4-31B-it-qat-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "gemma4-31b-local",
+        "routerModelId": "gemma-4-31B-it-qat-GGUF",
+        "targetDirectory": "gemma-4-31B-it-qat-GGUF",
+        "mmproj": {
+          "path": "mmproj-F16.gguf"
+        },
+        "routerPreset": {
+          "ctx-size": "131072",
+          "image-min-tokens": "280",
+          "image-max-tokens": "280"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 64,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (disabled by default, use only if you see looping)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "enabled",
+            "choiceActions": {
+              "none": [
+                {
+                  "target": "RequestField",
+                  "key": "reasoning_format",
+                  "value": "none"
+                }
+              ],
+              "enabled": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "<|think|>\n"
+                }
+              ]
+            }
+          },
+          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "UD-Q5_K_XL"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default for Gemma 4 31B QAT."
+          },
+          "UD-Q5_K_XL": {
+            "summary": "Higher quality when memory allows."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Large dense Gemma 4 with QAT. Typical install: 32GB+ unified memory or VRAM.",
+        "contextClass": "large"
+      }
+    },
+    {
+      "id": "gemma4-12b",
+      "display": {
+        "name": "Gemma 4 12B IT",
+        "description": "Mid-size Gemma 4 multimodal model.",
+        "labels": [
+          "Text",
+          "Vision",
+          "Reasoning",
+          "Tool use"
+        ],
+        "license": "Gemma",
+        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ]
+      },
+      "source": {
+        "repository": "unsloth/gemma-4-12b-it-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "gemma4-12b-local",
+        "routerModelId": "gemma-4-12b-it-GGUF",
+        "targetDirectory": "gemma-4-12b-it-GGUF",
+        "mmproj": {
+          "path": "mmproj-F16.gguf"
+        },
+        "routerPreset": {
+          "ctx-size": "131072",
+          "image-min-tokens": "280",
+          "image-max-tokens": "280"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 64,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (disabled by default, use only if you see looping)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "enabled",
+            "choiceActions": {
+              "none": [
+                {
+                  "target": "RequestField",
+                  "key": "reasoning_format",
+                  "value": "none"
+                }
+              ],
+              "enabled": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "<|think|>\n"
+                }
+              ]
+            }
+          },
+          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "Q4_K_M"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default for 12B Gemma 4."
+          },
+          "Q4_K_M": {
+            "summary": "Lower memory footprint."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Dense 12B vision model. Typical install: 16GB+ VRAM.",
+        "contextClass": "large"
+      }
+    },
+    {
+      "id": "gemma4-26b-a4b",
+      "display": {
+        "name": "Gemma 4 26B A4B IT",
+        "description": "MoE sweet spot for Gemma 4 multimodal workloads.",
+        "labels": [
+          "Text",
+          "Vision",
+          "Reasoning",
+          "Tool use"
+        ],
+        "license": "Gemma",
+        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ]
+      },
+      "source": {
+        "repository": "unsloth/gemma-4-26B-A4B-it-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "gemma4-26b-a4b-local",
+        "routerModelId": "gemma-4-26B-A4B-it-GGUF",
+        "targetDirectory": "gemma-4-26B-A4B-it-GGUF",
+        "mmproj": {
+          "path": "mmproj-F16.gguf"
+        },
+        "routerPreset": {
+          "ctx-size": "131072",
+          "image-min-tokens": "280",
+          "image-max-tokens": "280"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 64,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (disabled by default, use only if you see looping)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "enabled",
+            "choiceActions": {
+              "none": [
+                {
+                  "target": "RequestField",
+                  "key": "reasoning_format",
+                  "value": "none"
+                }
+              ],
+              "enabled": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "<|think|>\n"
+                }
+              ]
+            }
+          },
+          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "UD-Q5_K_XL"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default for Gemma 4 MoE."
+          },
+          "UD-Q5_K_XL": {
+            "summary": "Higher quality when memory allows."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Gemma 4 MoE with ~4B active parameters. Typical install: 24GB+ VRAM.",
+        "contextClass": "large"
+      }
+    },
+    {
+      "id": "gemma4-e4b",
+      "display": {
+        "name": "Gemma 4 E4B IT",
+        "description": "Compact Gemma 4 multimodal model. Audio label is display-only in v1.",
+        "labels": [
+          "Text",
+          "Vision",
+          "Reasoning",
+          "Tool use",
+          "Audio"
+        ],
+        "license": "Gemma",
+        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ]
+      },
+      "source": {
+        "repository": "unsloth/gemma-4-E4B-it-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "gemma4-e4b-local",
+        "routerModelId": "gemma-4-E4B-it-GGUF",
+        "targetDirectory": "gemma-4-E4B-it-GGUF",
+        "mmproj": {
+          "path": "mmproj-F16.gguf"
+        },
+        "routerPreset": {
+          "ctx-size": "65536",
+          "image-min-tokens": "280",
+          "image-max-tokens": "280"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 64,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (disabled by default, use only if you see looping)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "enabled",
+            "choiceActions": {
+              "none": [
+                {
+                  "target": "RequestField",
+                  "key": "reasoning_format",
+                  "value": "none"
+                }
+              ],
+              "enabled": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "<|think|>\n"
+                }
+              ]
+            }
+          },
+          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "Q4_K_M"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default for compact Gemma 4."
+          },
+          "Q4_K_M": {
+            "summary": "Lowest practical memory."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Compact Gemma 4 MoE. Typical install: 12GB+ VRAM.",
+        "contextClass": "compact"
+      }
+    },
+    {
+      "id": "gpt-oss-20b",
+      "display": {
+        "name": "gpt-oss 20B",
+        "description": "OpenAI gpt-oss reasoning model via official llama.cpp GGUF conversion.",
+        "labels": [
+          "Reasoning",
+          "Tool use"
+        ],
+        "license": "Apache-2.0",
+        "documentationUrl": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF",
+        "recommendedQuantLabels": [
+          "Q4_K_M"
+        ]
+      },
+      "source": {
+        "repository": "ggml-org/gpt-oss-20b-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "gpt-oss-20b-local",
+        "routerModelId": "gpt-oss-20b-GGUF",
+        "targetDirectory": "gpt-oss-20b-GGUF",
+        "mmproj": null,
+        "routerPreset": {
+          "ctx-size": "131072"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": false,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 1.0,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "medium",
+            "choiceActions": {
+              "low": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "low"
+                }
+              ],
+              "medium": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "medium"
+                }
+              ],
+              "high": [
+                {
+                  "target": "NestedRequestField",
+                  "key": "chat_template_kwargs.reasoning_effort",
+                  "value": "high"
+                }
+              ]
+            }
+          },
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "Q4_K_M",
+          "Q5_K_M",
+          "Q8_0"
+        ],
+        "guidance": {
+          "Q4_K_M": {
+            "summary": "Curator default for gpt-oss 20B."
+          },
+          "Q5_K_M": {
+            "summary": "Higher quality when memory allows."
+          },
+          "Q8_0": {
+            "summary": "Near-full quality; largest practical install."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Dense 20B reasoning model. Typical install: 16GB+ VRAM at Q4_K_M.",
+        "contextClass": "large"
+      }
+    },
+    {
+      "id": "inkling-2-mini",
+      "display": {
+        "name": "Inkling 2 Mini",
+        "description": "Thinking Machines' 26.2B MoE looped-transformer vision model (5.4B effective active per token; middle 12 layers loop 3x). 1M-token context, DSpark speculative decoding. Mainline llama.cpp (b12611+) reads the inkling2_loop layout; UD-Q4_K_XL is the recommended quant (near-lossless vs UD-Q8_K_XL).",
+        "labels": [
+          "Text",
+          "Vision",
+          "Tool use",
+          "DSpark",
+          "MoE"
+        ],
+        "license": "Apache-2.0",
+        "documentationUrl": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ],
+        "primaryRecommendation": true
+      },
+      "source": {
+        "repository": "unsloth/Inkling-2-Mini-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "inkling2-mini-local",
+        "routerModelId": "Inkling-2-Mini-GGUF",
+        "targetDirectory": "Inkling-2-Mini-GGUF",
+        "mmproj": {
+          "path": "mmproj-F16.gguf"
+        },
+        "companionArtifacts": [
+          {
+            "path": "Mainline_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file"
+          }
+        ],
+        "routerPreset": {
+          "ctx-size": "1048576",
+          "image-min-tokens": "1024",
+          "spec-type": "draft-dspark",
+          "spec-draft-n-max": "5",
+          "spec-draft-model": "/models-local/llama/Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf",
+          "n-gpu-layers-draft": "99"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative (1.0 recommended; no truncation per Inkling guidance)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection (1.0 = no truncation, per Inkling guidance)",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 1.0,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered (0 = off, per Inkling guidance)",
+              "min": 0,
+              "max": 100,
+              "step": 1,
+              "default": 0,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "min_p": {
+              "key": "min_p",
+              "label": "Min P",
+              "description": "Minimum probability threshold for token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.01,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (0 = off)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": true
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0 = disabled)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 5,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "none",
+            "choiceActions": {
+              "none": []
+            }
+          },
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "UD-Q8_K_XL",
+          "UD-Q4_K_M"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default. 17.63GB, nearly lossless vs UD-Q8_K_XL (98.0% same top token). Needs ~18GB RAM/VRAM + DSpark drafter (0.50GB)."
+          },
+          "UD-Q8_K_XL": {
+            "summary": "Full precision (22.87GB). Reference quant; needs ~24GB RAM/VRAM."
+          },
+          "UD-Q4_K_M": {
+            "summary": "16.61GB, 97.9% same top token. Slightly smaller than UD-Q4_K_XL with similar quality."
+          },
+          "UD-IQ1_S": {
+            "summary": "Smallest (7.76GB) but 89.4% same top token vs UD-Q8_K_XL."
+          },
+          "UD-IQ2_XXS": {
+            "summary": "8.49GB, 90.6% same top token vs UD-Q8_K_XL."
+          },
+          "UD-Q2_K_XL": {
+            "summary": "9.14GB, 91.6% same top token vs UD-Q8_K_XL."
+          },
+          "UD-IQ3_XXS": {
+            "summary": "11.66GB, 94.7% same top token vs UD-Q8_K_XL."
+          },
+          "UD-Q3_K_XL": {
+            "summary": "13.63GB, 96.3% same top token vs UD-Q8_K_XL."
+          },
+          "UD-IQ4_XS": {
+            "summary": "15.73GB, 97.7% same top token vs UD-Q8_K_XL."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "26.2B MoE (5.4B effective active per token) looped transformer, 1M context, vision via mmproj. Typical install: 18GB+ RAM/VRAM at UD-Q4_K_XL (17.63GB) plus 0.50GB DSpark drafter; ~24GB at UD-Q8_K_XL. Requires llama.cpp b12611+ (inkling2_loop + per-expert NVFP4 scales); DSpark needs the mainline drafter from Mainline_Support.",
+        "contextClass": "large"
+      }
+    },
+    {
+      "id": "muse-glimmer-1.5-30b",
+      "display": {
+        "name": "Muse Glimmer 1.5 30B",
+        "description": "Meta\u2019s 30B dense vision model for coding and running AI agents locally. 1M+ token context, video + image input (no audio), and DFlash speculative decoding. 4-bit (UD-Q4_K_XL) is converted directly from Meta\u2019s INT4 QAT checkpoint.",
+        "labels": [
+          "Text",
+          "Vision",
+          "Video",
+          "Reasoning",
+          "Tool use"
+        ],
+        "license": "Apache-2.0",
+        "documentationUrl": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF",
+        "recommendedQuantLabels": [
+          "UD-Q4_K_XL"
+        ]
+      },
+      "source": {
+        "repository": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+        "revision": "main"
+      },
+      "defaults": {
+        "catalogModelId": "muse-glimmer-1.5-30b-local",
+        "routerModelId": "Muse-Glimmer-1.5-30B-GGUF",
+        "targetDirectory": "Muse-Glimmer-1.5-30B-GGUF",
+        "mmproj": {
+          "path": "mmproj-Muse-Glimmer-1.5-30B-BF16.gguf"
+        },
+        "companionArtifacts": [
+          {
+            "path": "dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+          }
+        ],
+        "routerPreset": {
+          "ctx-size": "1048576",
+          "image-min-tokens": "1024",
+          "image-max-tokens": "4096"
+        },
+        "chatBehavior": {
+          "combineSystemAndDeveloperMessages": true,
+          "samplingParametersJson": {
+            "temperature": {
+              "key": "temperature",
+              "label": "Temperature",
+              "description": "Controls randomness: lower is focused, higher is creative (1.0 recommended per Unsloth/Meta guidance)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 0,
+              "exposedInGuideBuilder": true
+            },
+            "top_p": {
+              "key": "top_p",
+              "label": "Top P",
+              "description": "Nucleus sampling: controls diversity of token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "default": 0.95,
+              "displayOrder": 1,
+              "exposedInGuideBuilder": true
+            },
+            "top_k": {
+              "key": "top_k",
+              "label": "Top K",
+              "description": "Limits number of token candidates considered",
+              "min": 1,
+              "max": 100,
+              "step": 1,
+              "default": 64,
+              "displayOrder": 2,
+              "exposedInGuideBuilder": true
+            },
+            "min_p": {
+              "key": "min_p",
+              "label": "Min P",
+              "description": "Minimum probability threshold for token selection",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.01,
+              "default": 0.0,
+              "displayOrder": 3,
+              "exposedInGuideBuilder": false
+            },
+            "presence_penalty": {
+              "key": "presence_penalty",
+              "label": "Presence Penalty",
+              "description": "Reduces repetition (disabled by default, use only if you see looping)",
+              "min": 0.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 0.0,
+              "displayOrder": 4,
+              "exposedInGuideBuilder": false
+            },
+            "repetition_penalty": {
+              "key": "repetition_penalty",
+              "label": "Repetition Penalty",
+              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1,
+              "default": 1.0,
+              "displayOrder": 5,
+              "exposedInGuideBuilder": false
+            }
+          },
+          "thinkingControlJson": {
+            "defaultChoice": "xhigh",
+            "choiceActions": {
+              "low": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "Reasoning strength: low\n"
+                }
+              ],
+              "medium": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "Reasoning strength: medium\n"
+                }
+              ],
+              "high": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "Reasoning strength: high\n"
+                }
+              ],
+              "xhigh": [
+                {
+                  "target": "SystemMessagePrefix",
+                  "key": "",
+                  "value": "Reasoning strength: xhigh\n"
+                }
+              ]
+            }
+          },
+          "requestFieldsWhenToolsPresent": {
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "quantMetadata": {
+        "recommendedLabels": [
+          "UD-Q4_K_XL",
+          "UD-Q6_K_XL"
+        ],
+        "guidance": {
+          "UD-Q4_K_XL": {
+            "summary": "Curator default. 15.69GB, converted directly from Meta\u2019s INT4 QAT checkpoint (99.90% of weights match the trained values); 17GB+ RAM/VRAM."
+          },
+          "UD-Q6_K_XL": {
+            "summary": "Higher quality when memory allows (26.25GB, within 0.3 points of Q8_0 top-1); 28GB+ RAM/VRAM."
+          }
+        }
+      },
+      "hardwareNotes": {
+        "summary": "Dense ~30B vision model with video input. Typical install: 17GB+ RAM/VRAM at UD-Q4_K_XL. Full 1M context adds ~13GiB KV cache (FP16, full-attention layers).",
+        "contextClass": "large"
+      }
+    },
     {
       "id": "qwen4-35b-a3b",
       "display": {
@@ -246,775 +1353,6 @@
       }
     },
     {
-      "id": "qwen3.6-35b-a3b",
-      "display": {
-        "name": "Qwen 3.6 35B A3B",
-        "description": "Primary curated local model. Vision, reasoning, and tool use.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ],
-        "primaryRecommendation": true
-      },
-      "source": {
-        "repository": "unsloth/Qwen3.6-35B-A3B-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "qwen3.6-35b-a3b-local",
-        "routerModelId": "Qwen3.6-35B-A3B-GGUF",
-        "targetDirectory": "Qwen3.6-35B-A3B-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "1024"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.7,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.8,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold for token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (0=off, 1.5 recommended for general use, may reduce quality at higher values)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.5,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": true
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 5,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "medium",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                },
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 1024
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 8192
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL",
-          "Q4_K_M"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default. Best quality/size balance on Unsloth Dynamic 2.0."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when memory allows."
-          },
-          "Q4_K_M": {
-            "summary": "Lower memory footprint with acceptable quality."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "MoE with ~3B active parameters per token. Typical install: 24GB+ VRAM or large unified memory.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "qwen3.6-27b",
-      "display": {
-        "name": "Qwen 3.6 27B",
-        "description": "Dense Qwen 3.6 model for single-GPU installs with vision support.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.6-27B-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/Qwen3.6-27B-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "qwen3.6-27b-local",
-        "routerModelId": "Qwen3.6-27B-GGUF",
-        "targetDirectory": "Qwen3.6-27B-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "1024"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.7,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.8,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold for token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (0=off, 1.5 recommended for general use, may reduce quality at higher values)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.5,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": true
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 5,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "medium",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                },
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 1024
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 8192
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL",
-          "Q4_K_M"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for dense 27B installs."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when VRAM allows."
-          },
-          "Q4_K_M": {
-            "summary": "Practical minimum for 24GB class GPUs."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Dense 27B vision model. Typical install: 24GB+ VRAM at UD-Q4_K_XL.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "qwen3.6-35b-a3b-mtp",
-      "display": {
-        "name": "Qwen 3.6 35B A3B (MTP)",
-        "description": "Faster inference with llama.cpp draft-mtp and vision support.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use",
-          "MTP"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF"
-      },
-      "source": {
-        "repository": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "qwen3.6-35b-a3b-mtp-local",
-        "routerModelId": "Qwen3.6-35B-A3B-MTP-GGUF",
-        "targetDirectory": "Qwen3.6-35B-A3B-MTP-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "1024",
-          "spec-type": "draft-mtp",
-          "spec-draft-n-max": "2"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.7,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.8,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold for token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (0=off, 1.5 recommended for general use, may reduce quality at higher values)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.5,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": true
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 5,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "medium",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                },
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 1024
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 8192
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Unsloth-recommended Dynamic quant for MTP repos."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Requires recent llama.cpp draft-mtp support. Vision via mmproj-F16.gguf.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "qwen3.6-27b-mtp",
-      "display": {
-        "name": "Qwen 3.6 27B (MTP)",
-        "description": "Dense Qwen 3.6 MTP variant with draft-mtp and vision support.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use",
-          "MTP"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.6-27B-MTP-GGUF"
-      },
-      "source": {
-        "repository": "unsloth/Qwen3.6-27B-MTP-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "qwen3.6-27b-mtp-local",
-        "routerModelId": "Qwen3.6-27B-MTP-GGUF",
-        "targetDirectory": "Qwen3.6-27B-MTP-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "1024",
-          "spec-type": "draft-mtp",
-          "spec-draft-n-max": "2"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.7,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.8,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold for token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (0=off, 1.5 recommended for general use, may reduce quality at higher values)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.5,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": true
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 5,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "medium",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                },
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 1024
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 8192
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Recommended Dynamic quant for 27B MTP."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Dense MTP model with vision via mmproj-F16.gguf; requires llama.cpp draft-mtp support.",
-        "contextClass": "large"
-      }
-    },
-    {
       "id": "qwen3.8-27b",
       "display": {
         "name": "Qwen 3.8 27B",
@@ -1223,747 +1561,36 @@
       }
     },
     {
-      "id": "muse-glimmer-30b",
+      "id": "qwen3.6-35b-a3b-mtp",
       "display": {
-        "name": "Muse Glimmer 30B",
-        "description": "Meta Superintelligence Labs dense 30B vision model for local agentic and coding workflows.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/Muse-Glimmer-30B-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "muse-glimmer-30b-local",
-        "routerModelId": "Muse-Glimmer-30B-GGUF",
-        "targetDirectory": "Muse-Glimmer-30B-GGUF",
-        "mmproj": {
-          "path": "mmproj-Muse-Glimmer-30B-BF16.gguf"
-        },
-        "companionArtifacts": [
-          {
-            "path": "dflash-kquant.gguf"
-          }
-        ],
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "1024",
-          "image-max-tokens": "4096"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.95,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 64,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold for token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (disabled by default, use only if you see looping)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.0,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": false
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 5,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "high",
-            "choiceActions": {
-              "low": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "Reasoning strength: low\n"
-                }
-              ],
-              "medium": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "Reasoning strength: medium\n"
-                }
-              ],
-              "high": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "Reasoning strength: high\n"
-                }
-              ],
-              "xhigh": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "Reasoning strength: xhigh\n"
-                }
-              ]
-            }
-          },
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default. Best quality/size balance on Unsloth Dynamic 2.0."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when memory allows."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Dense ~30B vision model with a perception encoder. Typical install: 18GB+ RAM/VRAM at UD-Q4_K_XL.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "gemma4-31b",
-      "display": {
-        "name": "Gemma 4 31B IT QAT",
-        "description": "Primary Google multimodal recommendation for local Gemma 4.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Gemma",
-        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ],
-        "primaryRecommendation": true
-      },
-      "source": {
-        "repository": "unsloth/gemma-4-31B-it-qat-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "gemma4-31b-local",
-        "routerModelId": "gemma-4-31B-it-qat-GGUF",
-        "targetDirectory": "gemma-4-31B-it-qat-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "280",
-          "image-max-tokens": "280"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.95,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 64,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (disabled by default, use only if you see looping)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "enabled",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "<|think|>\n"
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for Gemma 4 31B QAT."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when memory allows."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Large dense Gemma 4 with QAT. Typical install: 32GB+ unified memory or VRAM.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "gemma4-26b-a4b",
-      "display": {
-        "name": "Gemma 4 26B A4B IT",
-        "description": "MoE sweet spot for Gemma 4 multimodal workloads.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Gemma",
-        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/gemma-4-26B-A4B-it-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "gemma4-26b-a4b-local",
-        "routerModelId": "gemma-4-26B-A4B-it-GGUF",
-        "targetDirectory": "gemma-4-26B-A4B-it-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "280",
-          "image-max-tokens": "280"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.95,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 64,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (disabled by default, use only if you see looping)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "enabled",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "<|think|>\n"
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for Gemma 4 MoE."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when memory allows."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Gemma 4 MoE with ~4B active parameters. Typical install: 24GB+ VRAM.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "gemma4-12b",
-      "display": {
-        "name": "Gemma 4 12B IT",
-        "description": "Mid-size Gemma 4 multimodal model.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Gemma",
-        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/gemma-4-12b-it-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "gemma4-12b-local",
-        "routerModelId": "gemma-4-12b-it-GGUF",
-        "targetDirectory": "gemma-4-12b-it-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "131072",
-          "image-min-tokens": "280",
-          "image-max-tokens": "280"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.95,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 64,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (disabled by default, use only if you see looping)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "enabled",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "<|think|>\n"
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "Q4_K_M"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for 12B Gemma 4."
-          },
-          "Q4_K_M": {
-            "summary": "Lower memory footprint."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Dense 12B vision model. Typical install: 16GB+ VRAM.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "gemma4-e4b",
-      "display": {
-        "name": "Gemma 4 E4B IT",
-        "description": "Compact Gemma 4 multimodal model. Audio label is display-only in v1.",
+        "name": "Qwen 3.6 35B A3B (MTP)",
+        "description": "Faster inference with llama.cpp draft-mtp and vision support.",
         "labels": [
           "Text",
           "Vision",
           "Reasoning",
           "Tool use",
-          "Audio"
-        ],
-        "license": "Gemma",
-        "documentationUrl": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/gemma-4-E4B-it-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "gemma4-e4b-local",
-        "routerModelId": "gemma-4-E4B-it-GGUF",
-        "targetDirectory": "gemma-4-E4B-it-GGUF",
-        "mmproj": {
-          "path": "mmproj-F16.gguf"
-        },
-        "routerPreset": {
-          "ctx-size": "65536",
-          "image-min-tokens": "280",
-          "image-max-tokens": "280"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.95,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Limits number of token candidates considered",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 64,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "presence_penalty": {
-              "key": "presence_penalty",
-              "label": "Presence Penalty",
-              "description": "Reduces repetition (disabled by default, use only if you see looping)",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens (1.0=disabled, use only if you see looping)",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 4,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "enabled",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "SystemMessagePrefix",
-                  "key": "",
-                  "value": "<|think|>\n"
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<\\|channel>thought[\\s\\S]*?<channel\\|>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "Q4_K_M"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for compact Gemma 4."
-          },
-          "Q4_K_M": {
-            "summary": "Lowest practical memory."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Compact Gemma 4 MoE. Typical install: 12GB+ VRAM.",
-        "contextClass": "compact"
-      }
-    },
-    {
-      "id": "qwen3.5-27b",
-      "display": {
-        "name": "Qwen 3.5 27B",
-        "description": "Dense Qwen 3.5 model with vision support.",
-        "labels": [
-          "Text",
-          "Vision",
-          "Reasoning",
-          "Tool use"
+          "MTP"
         ],
         "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
+        "documentationUrl": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF"
       },
       "source": {
-        "repository": "unsloth/Qwen3.5-27B-GGUF",
+        "repository": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF",
         "revision": "main"
       },
       "defaults": {
-        "catalogModelId": "qwen3.5-27b-local",
-        "routerModelId": "Qwen3.5-27B-GGUF",
-        "targetDirectory": "Qwen3.5-27B-GGUF",
+        "catalogModelId": "qwen3.6-35b-a3b-mtp-local",
+        "routerModelId": "Qwen3.6-35B-A3B-MTP-GGUF",
+        "targetDirectory": "Qwen3.6-35B-A3B-MTP-GGUF",
         "mmproj": {
           "path": "mmproj-F16.gguf"
         },
         "routerPreset": {
           "ctx-size": "131072",
-          "image-min-tokens": "1024"
+          "image-min-tokens": "1024",
+          "spec-type": "draft-mtp",
+          "spec-draft-n-max": "2"
         },
         "chatBehavior": {
           "combineSystemAndDeveloperMessages": true,
@@ -2108,24 +1735,16 @@
       },
       "quantMetadata": {
         "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL",
-          "Q4_K_M"
+          "UD-Q4_K_XL"
         ],
         "guidance": {
           "UD-Q4_K_XL": {
-            "summary": "Curator default for dense 27B."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when VRAM allows."
-          },
-          "Q4_K_M": {
-            "summary": "Practical minimum for 24GB class GPUs."
+            "summary": "Unsloth-recommended Dynamic quant for MTP repos."
           }
         }
       },
       "hardwareNotes": {
-        "summary": "Dense 27B vision model. Typical install: 24GB+ VRAM at UD-Q4_K_XL.",
+        "summary": "Requires recent llama.cpp draft-mtp support. Vision via mmproj-F16.gguf.",
         "contextClass": "large"
       }
     },
@@ -2319,406 +1938,6 @@
       "hardwareNotes": {
         "summary": "Compact vision model for dev and CI smoke tests. Typical install: 12GB+ VRAM.",
         "contextClass": "compact"
-      }
-    },
-    {
-      "id": "gpt-oss-20b",
-      "display": {
-        "name": "gpt-oss 20B",
-        "description": "OpenAI gpt-oss reasoning model via official llama.cpp GGUF conversion.",
-        "labels": [
-          "Reasoning",
-          "Tool use"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF",
-        "recommendedQuantLabels": [
-          "Q4_K_M"
-        ]
-      },
-      "source": {
-        "repository": "ggml-org/gpt-oss-20b-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "gpt-oss-20b-local",
-        "routerModelId": "gpt-oss-20b-GGUF",
-        "targetDirectory": "gpt-oss-20b-GGUF",
-        "mmproj": null,
-        "routerPreset": {
-          "ctx-size": "131072"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": false,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness: lower is focused, higher is creative",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 1.0,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling: controls diversity of token selection",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 1.0,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "medium",
-            "choiceActions": {
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.reasoning_effort",
-                  "value": "low"
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.reasoning_effort",
-                  "value": "medium"
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.reasoning_effort",
-                  "value": "high"
-                }
-              ]
-            }
-          },
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "Q4_K_M",
-          "Q5_K_M",
-          "Q8_0"
-        ],
-        "guidance": {
-          "Q4_K_M": {
-            "summary": "Curator default for gpt-oss 20B."
-          },
-          "Q5_K_M": {
-            "summary": "Higher quality when memory allows."
-          },
-          "Q8_0": {
-            "summary": "Near-full quality; largest practical install."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Dense 20B reasoning model. Typical install: 16GB+ VRAM at Q4_K_M.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "deepseek-r1-14b",
-      "display": {
-        "name": "DeepSeek R1 Distill Qwen 14B",
-        "description": "Distilled reasoning model with redacted_thinking blocks.",
-        "labels": [
-          "Reasoning",
-          "Math"
-        ],
-        "license": "MIT",
-        "documentationUrl": "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-14B-GGUF",
-        "recommendedQuantLabels": [
-          "Q4_K_M"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/DeepSeek-R1-Distill-Qwen-14B-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "deepseek-r1-14b-local",
-        "routerModelId": "DeepSeek-R1-Distill-Qwen-14B-GGUF",
-        "targetDirectory": "DeepSeek-R1-Distill-Qwen-14B-GGUF",
-        "mmproj": null,
-        "routerPreset": {
-          "ctx-size": "131072"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.6,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.95,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Token candidate limit",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "min_p": {
-              "key": "min_p",
-              "label": "Min P",
-              "description": "Minimum probability threshold",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01,
-              "default": 0.0,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "enabled",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "Q4_K_M",
-          "UD-Q4_K_XL",
-          "Q5_K_M"
-        ],
-        "guidance": {
-          "Q4_K_M": {
-            "summary": "Curator default for R1 distill."
-          },
-          "UD-Q4_K_XL": {
-            "summary": "Unsloth Dynamic quant when available."
-          },
-          "Q5_K_M": {
-            "summary": "Higher quality when memory allows."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "Dense 14B reasoning model. Typical install: 12GB+ VRAM at Q4_K_M.",
-        "contextClass": "large"
-      }
-    },
-    {
-      "id": "qwen3-coder-30b",
-      "display": {
-        "name": "Qwen3 Coder 30B A3B Instruct",
-        "description": "Agentic coding model with XML-style tool calling.",
-        "labels": [
-          "Coding",
-          "Tool use",
-          "Agentic"
-        ],
-        "license": "Apache-2.0",
-        "documentationUrl": "https://huggingface.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
-        "recommendedQuantLabels": [
-          "UD-Q4_K_XL"
-        ]
-      },
-      "source": {
-        "repository": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
-        "revision": "main"
-      },
-      "defaults": {
-        "catalogModelId": "qwen3-coder-30b-local",
-        "routerModelId": "Qwen3-Coder-30B-A3B-Instruct-GGUF",
-        "targetDirectory": "Qwen3-Coder-30B-A3B-Instruct-GGUF",
-        "mmproj": null,
-        "routerPreset": {
-          "ctx-size": "131072"
-        },
-        "chatBehavior": {
-          "combineSystemAndDeveloperMessages": true,
-          "samplingParametersJson": {
-            "temperature": {
-              "key": "temperature",
-              "label": "Temperature",
-              "description": "Controls randomness",
-              "min": 0.0,
-              "max": 2.0,
-              "step": 0.1,
-              "default": 0.7,
-              "displayOrder": 0,
-              "exposedInGuideBuilder": true
-            },
-            "top_p": {
-              "key": "top_p",
-              "label": "Top P",
-              "description": "Nucleus sampling",
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.05,
-              "default": 0.8,
-              "displayOrder": 1,
-              "exposedInGuideBuilder": true
-            },
-            "top_k": {
-              "key": "top_k",
-              "label": "Top K",
-              "description": "Token candidate limit",
-              "min": 1,
-              "max": 100,
-              "step": 1,
-              "default": 20,
-              "displayOrder": 2,
-              "exposedInGuideBuilder": true
-            },
-            "repetition_penalty": {
-              "key": "repetition_penalty",
-              "label": "Repetition Penalty",
-              "description": "Penalizes repeated tokens",
-              "min": 1.0,
-              "max": 2.0,
-              "step": 0.05,
-              "default": 1.05,
-              "displayOrder": 3,
-              "exposedInGuideBuilder": false
-            }
-          },
-          "thinkingControlJson": {
-            "defaultChoice": "none",
-            "choiceActions": {
-              "none": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": false
-                },
-                {
-                  "target": "RequestField",
-                  "key": "reasoning_format",
-                  "value": "none"
-                }
-              ],
-              "enabled": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "low": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 1024
-                }
-              ],
-              "medium": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 4096
-                }
-              ],
-              "high": [
-                {
-                  "target": "NestedRequestField",
-                  "key": "chat_template_kwargs.enable_thinking",
-                  "value": true
-                },
-                {
-                  "target": "RequestField",
-                  "key": "thinking_budget_tokens",
-                  "value": 8192
-                }
-              ]
-            }
-          },
-          "thoughtBlockPattern": "<think>[\\s\\S]*?</think>",
-          "requestFieldsWhenToolsPresent": {
-            "parallel_tool_calls": false
-          }
-        }
-      },
-      "quantMetadata": {
-        "recommendedLabels": [
-          "UD-Q4_K_XL",
-          "UD-Q5_K_XL",
-          "Q4_K_M"
-        ],
-        "guidance": {
-          "UD-Q4_K_XL": {
-            "summary": "Curator default for Qwen3 Coder MoE."
-          },
-          "UD-Q5_K_XL": {
-            "summary": "Higher quality when memory allows."
-          },
-          "Q4_K_M": {
-            "summary": "Lower memory footprint."
-          }
-        }
-      },
-      "hardwareNotes": {
-        "summary": "MoE coding model with ~3B active parameters. Typical install: 24GB+ VRAM.",
-        "contextClass": "large"
       }
     }
   ]

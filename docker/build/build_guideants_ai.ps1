@@ -42,6 +42,7 @@ function Write-DepsDockerfileSlice {
     }
 }
 
+
 function Test-DockerImageExists {
     param(
         [Parameter(Mandatory = $true)]
@@ -276,16 +277,11 @@ switch ($Backend) {
 # x86 hosts via buildx + QEMU; native arm64 builds (on the Spark) also work.
 $buildPlatform = if ($Backend -eq 'spark') { 'linux/arm64' } else { $null }
 
-# Upstream llama.cpp server images copied into each backend's deps image.
-$llamaCppImageByBackend = @{
-    # llama.cpp b12407 = newest published server build (server-*-v0.7.0 does not exist on ghcr; v1.0.0 = b12359)
-    cpu    = 'ghcr.io/ggml-org/llama.cpp:server-v1.2.0'
-    cuda13 = 'ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0'
-    rocm   = 'ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0'
-    slim   = 'ghcr.io/ggml-org/llama.cpp:server-v1.2.0'
-    vulkan = 'ghcr.io/ggml-org/llama.cpp:server-vulkan-v1.2.0'
-    spark  = 'ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0'
-}
+# Upstream llama.cpp server images: single source of truth is
+# lib\llama-cpp-images.ini + lib\llama-cpp-images.ps1 (shared with
+# push-ghcr-guideants-ai.ps1 and the GHCR publish workflow).
+. (Join-Path $PSScriptRoot 'lib\llama-cpp-images.ps1')
+$llamaCppImage = Get-LlamaCppImage -Backend $Backend -IniPath (Join-Path $PSScriptRoot 'lib\llama-cpp-images.ini')
 
 # Build a unique tag per build, and also maintain a stable backend-specific latest tag.
 $julianDay = "$(Get-Date -Format 'yy')$((Get-Date).DayOfYear.ToString('000'))"
@@ -426,7 +422,6 @@ try {
     if ($RebuildBase -or -not $depsExists) {
         if ($RebuildBase) {
             Write-Host "Rebuilding dependency image with --no-cache (base re-pulled, engine sources re-cloned)..." -ForegroundColor Yellow
-            $llamaCppImage = $llamaCppImageByBackend[$Backend]
             Write-Host "RebuildBase: pulling latest upstream llama.cpp image ($llamaCppImage)..." -ForegroundColor Yellow
             docker pull $llamaCppImage
             if ($LASTEXITCODE -ne 0) {
@@ -448,6 +443,7 @@ try {
             $depsBuildArgs += @('--pull', '--no-cache')
         }
         $depsBuildArgs += @(
+            '--build-arg', "GA_LLAMA_CPP_IMAGE=$llamaCppImage",
             '--label', "${depsInputHashLabel}=$depsCanonicalFullHash",
             '--target', $depsTarget,
             '-t', $depsTag,
@@ -488,6 +484,7 @@ try {
     if ($buildPlatform) { $dockerArgs += @('--platform', $buildPlatform) }
     $dockerArgs += @(Get-LocalBuildxCacheFromArgs -CachePaths @($depsCachePath, $finalCachePath))
     $dockerArgs += @(
+        '--build-arg', "GA_LLAMA_CPP_IMAGE=$llamaCppImage",
         '--build-arg', "$depsImageArg=$depsTag",
         '--target', $fullTarget,
         '-t', $imageTag,

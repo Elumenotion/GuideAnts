@@ -15,6 +15,9 @@ GEMMA_IMAGE_MAX_TOKENS = "280"
 # Qwen-VL grounding accuracy needs a higher floor than Gemma supports.
 QWEN_IMAGE_MIN_TOKENS = "1024"
 
+GLIMMER_IMAGE_MIN_TOKENS = "1024"
+GLIMMER_IMAGE_MAX_TOKENS = "4096"
+
 
 def strip_vision_token_extras(extras: dict[str, str]) -> None:
     for key in list(extras.keys()):
@@ -23,20 +26,42 @@ def strip_vision_token_extras(extras: dict[str, str]) -> None:
 
 
 def apply_alias_vision_token_preset(alias: str, preset: dict[str, str]) -> dict[str, str]:
-    """Strip vision token keys and re-apply family-specific values for *alias*."""
+    """Preserve user-supplied vision token keys; apply family defaults only as a fill.
+
+    Vision token settings are operator-owned: a value the caller explicitly sent
+    (editor preset, manifest default, curated install) is never discarded. Family
+    defaults below only fill a key that was not supplied, so new model families
+    work without a code change and known families get a sane baseline.
+
+    Gemma 4 mmproj caps image_max_pixels at 645120; 645120 / 2304 = 280 tokens.
+    Qwen-VL grounding accuracy needs a higher floor than Gemma supports.
+    Muse Glimmer 1.5 caps visual tokens at 4096 per image (model card);
+    1024 is the standard floor used by the other vision families.
+    """
     normalized = {
         key: value
         for key, value in preset.items()
         if key.strip().lower() not in VISION_TOKEN_PRESET_KEYS
     }
+    # Re-add the caller-supplied vision token keys verbatim (key case preserved).
+    for key, value in preset.items():
+        if key.strip().lower() in VISION_TOKEN_PRESET_KEYS:
+            normalized[key.strip()] = value
     if preset_disables_mmproj(normalized):
-        return normalized
+        return {
+            key: value
+            for key, value in normalized.items()
+            if key.strip().lower() not in VISION_TOKEN_PRESET_KEYS
+        }
     alias_lower = alias.strip().lower()
     if re.search(r"qwen", alias_lower):
-        normalized["image-min-tokens"] = QWEN_IMAGE_MIN_TOKENS
+        normalized.setdefault("image-min-tokens", QWEN_IMAGE_MIN_TOKENS)
     elif re.search(r"gemma", alias_lower):
-        normalized["image-min-tokens"] = GEMMA_IMAGE_MIN_TOKENS
-        normalized["image-max-tokens"] = GEMMA_IMAGE_MAX_TOKENS
+        normalized.setdefault("image-min-tokens", GEMMA_IMAGE_MIN_TOKENS)
+        normalized.setdefault("image-max-tokens", GEMMA_IMAGE_MAX_TOKENS)
+    elif re.search(r"glimmer", alias_lower):
+        normalized.setdefault("image-min-tokens", GLIMMER_IMAGE_MIN_TOKENS)
+        normalized.setdefault("image-max-tokens", GLIMMER_IMAGE_MAX_TOKENS)
     return normalized
 
 

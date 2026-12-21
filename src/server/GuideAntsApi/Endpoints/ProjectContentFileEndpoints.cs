@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Models;
 using GuideAntsApi.Services.Components;
 using Microsoft.EntityFrameworkCore;
@@ -166,6 +166,88 @@ public static class ProjectContentFileEndpoints
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status402PaymentRequired);
+
+        // Cut/copy paste inside the project tree: duplicate a content file into
+        // another folder of the same project (path-free; folder-id-keyed like move).
+        group.MapPost("/{fileId}/copy", async (
+            Guid projectId,
+            Guid fileId,
+            [FromBody] CopyContentFileDto dto,
+            IContentFileService contentFileService) =>
+        {
+            try
+            {
+                var result = await contentFileService.CopyFileAsync(projectId, fileId, dto.DestinationFolderId);
+                return Results.Created($"/api/projects/{projectId}/files/{result.Id}", result);
+            }
+            catch (FileNotFoundException)
+            {
+                return Results.NotFound(new { message = "The source file content is not available." });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Forbid();
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithName("CopyProjectContentFile")
+        .RequireAuthorization("RequireContributor")
+        .Produces<ContentFileDetailsDto>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        // Clipboard copy/move for ALL domains (standing ruling: no exclusions).
+        // The server owns every byte operation: db, shared working folder, and
+        // host-mount sources/destinations are all handled server-side.
+        group.MapPost("/clipboard/copy", async (
+            Guid projectId,
+            [FromBody] ClipboardFileDto dto,
+            IContentFileService contentFileService) =>
+        {
+            try
+            {
+                var result = await contentFileService.ClipboardCopyAsync(projectId, dto.SourcePath, dto.Domain, dto.TargetPath, dto.DestinationIsShared);
+                return Results.Created($"/api/projects/{projectId}/files/{result.Id}", result);
+            }
+            catch (FileNotFoundException) { return Results.NotFound(new { message = "The source file was not found." }); }
+            catch (UnauthorizedAccessException) { return Results.Forbid(); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        })
+        .WithName("ClipboardCopyProjectFile")
+        .RequireAuthorization("RequireContributor")
+        .Produces<ContentFileDetailsDto>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status403Forbidden);
+
+        group.MapPost("/clipboard/move", async (
+            Guid projectId,
+            [FromBody] ClipboardFileDto dto,
+            IContentFileService contentFileService) =>
+        {
+            try
+            {
+                await contentFileService.ClipboardMoveAsync(projectId, dto.SourcePath, dto.Domain, dto.TargetPath, dto.DestinationIsShared);
+                return Results.NoContent();
+            }
+            catch (FileNotFoundException) { return Results.NotFound(new { message = "The source file was not found." }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Results.Forbid(); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        })
+        .WithName("ClipboardMoveProjectFile")
+        .RequireAuthorization("RequireContributor")
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
 
         // Update a content file
         group.MapPatch("/{fileId}", async (

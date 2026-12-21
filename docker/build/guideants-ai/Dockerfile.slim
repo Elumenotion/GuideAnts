@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7-labs
+﻿# syntax=docker/dockerfile:1.7-labs
 
 # =============================================================================
 # Slim backend (no stable-diffusion, ASR, TTS, EMB, or Playwright)
@@ -7,6 +7,7 @@ ARG GA_DEPS_SLIM_IMAGE=deps-slim
 ARG GA_UBUNTU_MIRROR_URL=http://archive.ubuntu.com/ubuntu
 ARG PYTHON311_VERSION=3.11.11
 
+ARG GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-v1.2.0
 FROM python:${PYTHON311_VERSION}-slim-bookworm AS python311-runtime
 ARG PYTHON311_VERSION
 
@@ -30,7 +31,7 @@ RUN gcc -O2 -Wall -Wextra -o /usr/local/bin/ga-script-exec /tmp/ga-script-exec.c
 # =============================================================================
 # llama.cpp base image: b12407 (newest published server build; v1.0.0 = b12359). Upstream publishes under the build tag.
 # (commit 620d222 "bump version to 0.7.0"); server-*-v0.7.0 tags do not exist on ghcr.
-FROM ghcr.io/ggml-org/llama.cpp:server-v1.2.0 AS runtime-cpu-base
+FROM ${GA_LLAMA_CPP_IMAGE} AS runtime-cpu-base
 ARG GA_UBUNTU_MIRROR_URL
 ENV DEBIAN_FRONTEND=noninteractive
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
@@ -51,7 +52,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl ripgrep \
         libbz2-1.0 libffi8 libgdbm6 liblzma5 libncursesw6 \
-        libreadline8 libsqlite3-0 libssl3 zlib1g libuuid1 tk \
+        libreadline8 libsqlite3-0 libssl3 zlib1g libuuid1 tk libicu78 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=python311-runtime /usr/local/bin/python3.11 /usr/local/bin/python3.11
 COPY --from=python311-runtime /usr/local/bin/pip3.11 /usr/local/bin/pip3.11
@@ -71,7 +72,14 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
 ENV DOTNET_ROOT=/usr/share/dotnet
 
 ARG PWSH_VERSION=7.4.7
-RUN curl -sSL "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-linux-x64.tar.gz" \
+# Pick the PowerShell tarball for the build platform so the image is not
+# x64-only by accident (mirrors Dockerfile.cuda-spark, which pins arm64).
+ARG TARGETPLATFORM
+RUN case "${TARGETPLATFORM:-linux/amd64}" in \
+        *arm64*) PWSH_ARCH=linux-arm64 ;; \
+        *) PWSH_ARCH=linux-x64 ;; \
+    esac \
+    && curl -sSL "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-${PWSH_ARCH}.tar.gz" \
         -o /tmp/pwsh.tar.gz \
     && mkdir -p /opt/microsoft/powershell/${PWSH_VERSION} \
     && tar zxf /tmp/pwsh.tar.gz -C /opt/microsoft/powershell/${PWSH_VERSION} \
@@ -136,6 +144,12 @@ COPY start-media.sh /app/start-media.sh
 RUN chmod +x /entrypoint.sh /opt/guideants/script-agent-admin/reconcile.sh /opt/guideants/script-agent-admin/migrate-mfsymlinks-scoped-venvs.sh /app/start-media.sh
 
 COPY media-service/ /app/media-service/
+
+# Shared python libs (guideants_http etc.): media_service.py imports guideants_http.
+# Mirrors Dockerfile.cuda / Dockerfile.cpu.
+ENV PYTHONPATH=/app/lib
+
+COPY lib/ /app/lib/
 
 EXPOSE 80
 

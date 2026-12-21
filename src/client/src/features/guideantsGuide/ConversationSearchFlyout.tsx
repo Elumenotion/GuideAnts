@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { FiSearch, FiX } from 'react-icons/fi';
 import { api } from '../../services/api';
 import { formatRelative } from '../../lib/dateTime';
@@ -9,11 +8,21 @@ import type {
 } from '../../types/conversation';
 
 interface ConversationSearchFlyoutProps {
-  scope: ConversationSearchScope;
+  /** Scope declared by the page hosting the search button; the initial selection. */
+  initialScope: ConversationSearchScope;
+  /** Route ids the selector may override into (both are usually present). */
   projectId?: string;
   notebookId?: string;
   onClose: () => void;
 }
+
+const SCOPE_LABELS: Record<ConversationSearchScope, string> = {
+  notebook: 'This notebook',
+  project: 'This project',
+  global: 'All conversations',
+};
+
+const SCOPE_ORDER: ConversationSearchScope[] = ['notebook', 'project', 'global'];
 
 /**
  * Search flyout opened from the header search button. Searches conversation
@@ -21,8 +30,10 @@ interface ConversationSearchFlyoutProps {
  * button's declared scope. Results list conversation titles (navigable) with
  * their last activity, newest first.
  */
-export function ConversationSearchFlyout({ scope, projectId, notebookId, onClose }: ConversationSearchFlyoutProps) {
-  const navigate = useNavigate();
+export function ConversationSearchFlyout({ initialScope, projectId, notebookId, onClose }: ConversationSearchFlyoutProps) {
+  // Effective scope: starts at the declared scope and can be overridden to a
+  // broader level (notebook -> project/global, project -> global).
+  const [scope, setScope] = useState<ConversationSearchScope>(initialScope);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<ConversationSearchResultDto[] | null>(null);
@@ -59,12 +70,10 @@ export function ConversationSearchFlyout({ scope, projectId, notebookId, onClose
       .search({ search: term, scope, projectId, notebookId })
       .then((items) => {
         if (requestSeq.current !== seq) return;
-        // The API orders by LastActivity desc, then weight; re-assert the
-        // activity ordering defensively so the list always reads newest first.
-        const sorted = [...items].sort(
-          (a, b) => new Date(b.lastActivity).getTime() - new Date(a.lastActivity).getTime()
-        );
-        setResults(sorted);
+        // Trust the API ordering: LastActivity desc, then weight desc.
+        // Re-sorting by date alone here would discard the weight tiebreak
+        // the server applies.
+        setResults(items);
       })
       .catch((err: unknown) => {
         if (requestSeq.current !== seq) return;
@@ -80,17 +89,20 @@ export function ConversationSearchFlyout({ scope, projectId, notebookId, onClose
 
   const handleResultClick = useCallback(
     (result: ConversationSearchResultDto) => {
-      // The API url carries the conversation id as a query param; the
-      // notebook page reads the id from router state (see NotebookDetails).
+      // The API url is /projects/{p}/notebooks/{n}?conversation={c}. The
+      // notebook page reads the conversation id from the '?c=' query param
+      // only at mount (useState initializer, NotebookDetails.tsx), so any
+      // client-side navigation is unreliable: same-route navigations do not
+      // remount, and router state is consumed once per mount. Always do a
+      // full page load to the param URL - the one path guaranteed to apply.
       const match = result.url.match(/\/projects\/([^/]+)\/notebooks\/([^/?]+)/);
-      if (match) {
-        navigate(`/projects/${match[1]}/notebooks/${match[2]}`, {
-          state: { conversationId: result.conversationId },
-        });
-        onClose();
-      }
+      if (!match) return;
+      onClose();
+      window.location.assign(
+        `/projects/${match[1]}/notebooks/${match[2]}?c=${encodeURIComponent(result.conversationId)}`
+      );
     },
-    [navigate, onClose]
+    [onClose]
   );
 
   return (
@@ -114,8 +126,33 @@ export function ConversationSearchFlyout({ scope, projectId, notebookId, onClose
           </button>
         </div>
 
-        {/* Search bar: same styling as the notebook sidebar's file/link search. */}
-        <div className="border-b p-3">
+        {/* Scope override + search bar. The selector offers the declared scope
+            and any broader level the route ids allow (notebook -> project ->
+            global). */}
+        <div className="border-b p-3 space-y-2">
+          <div className="flex items-center gap-2" role="group" aria-label="Search scope">
+            <span className="text-xs text-gray-500">Search in:</span>
+            {SCOPE_ORDER.filter(
+              (s) =>
+                SCOPE_ORDER.indexOf(s) >= SCOPE_ORDER.indexOf(initialScope) &&
+                (s === 'global' || (s === 'project' && projectId) || (s === 'notebook' && notebookId))
+            ).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setScope(s)}
+                aria-pressed={scope === s}
+                data-search-scope-option={s}
+                className={`px-2 py-0.5 text-xs rounded-full border transition-colors ${
+                  scope === s
+                    ? 'border-blue-400 bg-blue-50 text-blue-700'
+                    : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                {SCOPE_LABELS[s]}
+              </button>
+            ))}
+          </div>
           <div className="relative flex-1">
             <input
               ref={inputRef}

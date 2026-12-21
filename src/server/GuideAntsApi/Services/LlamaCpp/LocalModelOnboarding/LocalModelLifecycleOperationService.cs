@@ -563,8 +563,22 @@ public sealed class LocalModelLifecycleOperationService : ILocalModelLifecycleOp
 
         if (!await IsDownloadOutcomePresentOnRouterAsync(operation, cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException(
-                $"Router alias '{input.RouterModelId}' does not point at the API-selected quant file '{modelFile}'.");
+            // A concurrent router-entry writer (e.g. a catalog-editor Save) may have moved
+            // the alias between our registration and this verification. Provenance was
+            // committed before this point, so re-assert our selection once and verify
+            // again before declaring the operation failed.
+            _logger.LogWarning(
+                "Router alias '{Alias}' did not point at quant file '{ModelFile}' after change-quant registration; re-asserting from committed provenance.",
+                input.RouterModelId, modelFile);
+            await _adminClient
+                .AddOrUpdateRouterEntryAsync(input.RouterModelId, modelPath, mmprojPath, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!await IsDownloadOutcomePresentOnRouterAsync(operation, cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException(
+                    $"Router alias '{input.RouterModelId}' does not point at the API-selected quant file '{modelFile}'.");
+            }
         }
     }
 

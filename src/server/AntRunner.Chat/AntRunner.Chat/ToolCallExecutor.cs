@@ -31,11 +31,13 @@ internal sealed class ToolCallExecutor
 
     private readonly ToolCallScope _scope;
     private readonly IToolBridgeResolver _bridges;
+    private readonly bool _includeSubAgentTool;
 
-    internal ToolCallExecutor(ToolCallScope scope, IToolBridgeResolver bridges)
+    internal ToolCallExecutor(ToolCallScope scope, IToolBridgeResolver bridges, bool includeSubAgentTool = true)
     {
         _scope = scope;
         _bridges = bridges;
+        _includeSubAgentTool = includeSubAgentTool;
     }
 
     /// <summary>
@@ -52,7 +54,7 @@ internal sealed class ToolCallExecutor
         var ctx = scope.Context;
 
         // The facade has already ensured the cache for this assistant before constructing us.
-        if (!ThreadRun.RequestBuilders.TryGet(assistantName, out var builders))
+        if (!ThreadRun.RequestBuilders.TryGet(assistantName, out var builders, _includeSubAgentTool))
             throw new Exception($"No request builders found for {assistantName}");
 
         var toolCallTasks = new List<Task<ToolOutput>>();
@@ -323,17 +325,18 @@ internal sealed class ToolCallExecutor
 
         var ctx = _scope.Context;
 
-        // Inject notebook/project context for known context tools OR for local crew-bridge operations
-        var requiresContext = RequiresNotebookContext(builder.Path)
-            || (builder.ActionType == ActionType.LocalFunction
-                && string.Equals(builder.Path, "AntRunner.Chat.Agent.Invoke", StringComparison.Ordinal));
+        // Inject notebook/project context for known context tools OR for local operations on the
+        // AntRunner.Chat.Agent declaring type (Agent.Invoke and Agent.InvokeSubAgent, D-7).
+        var isAgentMethod = builder.ActionType == ActionType.LocalFunction
+            && builder.Path.StartsWith("AntRunner.Chat.Agent.", StringComparison.Ordinal);
+        var requiresContext = RequiresNotebookContext(builder.Path) || isAgentMethod;
         if (requiresContext && ctx != null)
         {
             builder.Params ??= [];
 
-            // For Agent.Invoke, inject the InvocationContext with TriggeringToolCallId set
-            if (builder.ActionType == ActionType.LocalFunction
-                && string.Equals(builder.Path, "AntRunner.Chat.Agent.Invoke", StringComparison.Ordinal))
+            // For AntRunner.Chat.Agent methods, inject the InvocationContext with
+            // TriggeringToolCallId set so the child's AgentInvocation records it (FR-4, D-7).
+            if (isAgentMethod)
             {
                 // Create a new context with the triggering tool call ID for invocation tracking
                 var nestedCtx = ctx with { TriggeringToolCallId = toolCallId, RunId = null };

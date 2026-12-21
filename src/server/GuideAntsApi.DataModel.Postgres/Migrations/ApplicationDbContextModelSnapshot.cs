@@ -3798,6 +3798,17 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                             DisplayOrder = 1,
                             IsActive = true,
                             ToolType = "set_user_context_options"
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0000-000000000010"),
+                            Category = "Agents",
+                            Created = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Spawns a one-level subagent of this guide. The subagent runs with this guide's definition and tools (except the subagent tool itself) and returns its last message.",
+                            DisplayName = "Invoke Subagent",
+                            DisplayOrder = 0,
+                            IsActive = true,
+                            ToolType = "InvokeSubAgent"
                         });
                 });
 

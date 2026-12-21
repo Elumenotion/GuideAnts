@@ -55,7 +55,7 @@ Publish workflow behavior:
 - `publish-guideants-ai-images.yml` and `publish-plantuml-image.yml` trigger by manual dispatch
 - `publish-mssql-fts-image.yml`, `publish-slim-image.yml`, and `publish-mssql-image.yml` also trigger on `main`/tag pushes when relevant files change
 - all emit branch, tag, `sha-*`, and `latest` (for `main`) tags
-- target `linux/amd64`
+- AI images target `linux/amd64,linux/arm64` (multi-arch manifests); `rocm` stays `linux/amd64` (its upstream ROCm sources are amd64-only)
 - push to GHCR with the repository `GITHUB_TOKEN`
 
 ## 2) GuideAnts AI Build (`build_guideants_ai.ps1`)

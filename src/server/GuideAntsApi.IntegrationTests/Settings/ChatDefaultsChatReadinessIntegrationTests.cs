@@ -23,6 +23,12 @@ public sealed class ChatDefaultsChatReadinessIntegrationTests : BaseEndpointTest
     [ClassCleanup]
     public static Task ClassCleanup() => DisposeSharedFactoryAsync();
 
+    // This test PUTs chat-defaults with DefaultModelId "gpt-4.1" and
+    // OverrideAllChatModels: true, which fires GlobalDefaultLlamaReconciler's unload
+    // sweep against LlamaCpp:BaseUrl (http://localhost:8110/llama-cpp) - the live AI
+    // instance. Evidence: TestResults TRX 2026-12-02 19:14:05, "Unloading alias
+    // Qwen3.8-27B-GGUF on 127.0.0.1:8110" under RequestPath:/api/settings/chat-defaults.
+    [Ignore("Unloads the active model on the production AI instance at localhost:8110 via GlobalDefaultLlamaReconciler")]
     [TestMethod]
     public async Task PutChatDefaults_ImmediatelyReflectsInNotebookChatReadiness()
     {

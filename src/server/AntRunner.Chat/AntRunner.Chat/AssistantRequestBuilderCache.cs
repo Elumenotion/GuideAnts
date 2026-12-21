@@ -23,19 +23,19 @@ public sealed class AssistantRequestBuilderCache
     private readonly ConcurrentDictionary<string, Dictionary<string, ToolCaller>> _builders = new();
     private readonly ConcurrentDictionary<string, long> _generations = new();
 
-    internal async Task<Dictionary<string, ToolCaller>> GetOrCreateAsync(string assistantName)
+    internal async Task<Dictionary<string, ToolCaller>> GetOrCreateAsync(string assistantName, bool includeSubAgentTool = true)
     {
-        var cacheKey = CacheKey(assistantName);
+        var cacheKey = CacheKey(assistantName, includeSubAgentTool);
         if (_builders.TryGetValue(cacheKey, out var existing))
         {
             return existing;
         }
 
-        return await BuildAsync(assistantName);
+        return await BuildAsync(assistantName, includeSubAgentTool);
     }
 
-    internal bool TryGet(string assistantName, out Dictionary<string, ToolCaller> builders) =>
-        _builders.TryGetValue(CacheKey(assistantName), out builders!);
+    internal bool TryGet(string assistantName, out Dictionary<string, ToolCaller> builders, bool includeSubAgentTool = true) =>
+        _builders.TryGetValue(CacheKey(assistantName, includeSubAgentTool), out builders!);
 
     /// <summary>
     /// Clears the cache for a specific assistant.
@@ -43,9 +43,14 @@ public sealed class AssistantRequestBuilderCache
     /// </summary>
     public void Clear(string assistantName)
     {
-        var cacheKey = CacheKey(assistantName);
-        _builders.TryRemove(cacheKey, out _);
-        _generations.AddOrUpdate(cacheKey, 1, static (_, generation) => generation + 1);
+        // Both definition variants are cleared together (NFR-2): the variant changes which
+        // builders exist, so a stale entry in either one is a correctness bug.
+        foreach (var includeSubAgentTool in new[] { true, false })
+        {
+            var cacheKey = CacheKey(assistantName, includeSubAgentTool);
+            _builders.TryRemove(cacheKey, out _);
+            _generations.AddOrUpdate(cacheKey, 1, static (_, generation) => generation + 1);
+        }
     }
 
     /// <summary>
@@ -65,7 +70,8 @@ public sealed class AssistantRequestBuilderCache
     /// Generates a cache key for the cache.
     /// RULE: Internally, we use string names for resolution always.
     /// </summary>
-    internal static string CacheKey(string assistantName) => assistantName;
+    internal static string CacheKey(string assistantName, bool includeSubAgentTool = true) =>
+        includeSubAgentTool ? assistantName : assistantName + "\u0000no-subagent";
 
     /// <summary>
     /// Generation guard: commits the built dictionary only if the generation captured at
@@ -84,9 +90,9 @@ public sealed class AssistantRequestBuilderCache
 
     internal long GetGeneration(string cacheKey) => _generations.GetOrAdd(cacheKey, 0);
 
-    private async Task<Dictionary<string, ToolCaller>> BuildAsync(string assistantName)
+    private async Task<Dictionary<string, ToolCaller>> BuildAsync(string assistantName, bool includeSubAgentTool)
     {
-        var cacheKey = CacheKey(assistantName);
+        var cacheKey = CacheKey(assistantName, includeSubAgentTool);
         if (_builders.ContainsKey(cacheKey))
         {
             return _builders[cacheKey];
@@ -128,7 +134,7 @@ public sealed class AssistantRequestBuilderCache
 
         // Inject annotated tool builders dynamically based on assistant's tool list
         // This replaces all the hardcoded if blocks with a unified annotation-driven approach
-        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName);
+        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, includeSubAgentTool);
         if (assistantDef?.Tools != null)
         {
             var allToolOperations = ToolContractRegistry.GetAllToolOperations();
@@ -192,7 +198,8 @@ public sealed class AssistantRequestBuilderCache
                 var crewAssistants = new List<AssistantDefinition>();
                 foreach (var crewName in crewNames)
                 {
-                    var crewAssistant = await AssistantUtility.GetAssistantCreateRequest(crewName);
+                    // Crew members are never guides, so load the top-level variant explicitly (R-1).
+                    var crewAssistant = await AssistantUtility.GetAssistantCreateRequest(crewName, includeSubAgentTool: true);
                     if (crewAssistant != null)
                     {
                         crewAssistants.Add(crewAssistant);

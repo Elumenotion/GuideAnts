@@ -1,5 +1,6 @@
 using FluentAssertions;
 using GuideAntsApi.DataModel;
+using Microsoft.EntityFrameworkCore;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Tests.BackgroundJobs;
@@ -576,6 +577,53 @@ public sealed class GuidesServiceDeepTests
     // conversation starters, crew members, files) uses ExecuteDeleteAsync, which the
     // EF Core InMemory provider does not support. Those relational-only paths are
     // intentionally not covered here (see task report).
+
+    // ----- InvokeSubAgent tool assignment (subagent-tool-plan FR-1) -----
+    // Create path only: the update path replaces AssistantTool rows via ExecuteDeleteAsync,
+    // which the InMemory provider does not support (see the note above).
+
+    [TestMethod]
+    public async Task CreateGuideAsync_WithInvokeSubAgentToolId_PersistsAssistantToolRow()
+    {
+        await using var context = NewContext("subagent-tool-create");
+        var toolId = await SeedCatalogToolAsync(context, "InvokeSubAgent", "Invoke Subagent");
+        var service = GuidesServiceTestHelper.CreateGuidesService(context);
+
+        var dto = MinimalCreateGuideDto("Subagent Guide") with { ToolIds = [toolId] };
+        var result = await service.CreateGuideAsync(dto);
+
+        var assignment = await context.AssistantTools
+            .SingleAsync(at => at.AssistantId == result.Id && at.ToolId == toolId);
+        assignment.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public async Task CreateGuideAsync_WithoutInvokeSubAgentToolId_PersistsNoAssistantToolRow()
+    {
+        await using var context = NewContext("subagent-tool-none");
+        var toolId = await SeedCatalogToolAsync(context, "InvokeSubAgent", "Invoke Subagent");
+        var service = GuidesServiceTestHelper.CreateGuidesService(context);
+
+        var dto = MinimalCreateGuideDto("Plain Guide") with { ToolIds = [] };
+        var result = await service.CreateGuideAsync(dto);
+
+        var assignments = await context.AssistantTools
+            .Where(at => at.AssistantId == result.Id)
+            .ToListAsync();
+        assignments.Should().BeEmpty("the tool is opt-in (FR-1, D-4)");
+        assignments.Should().NotContain(at => at.ToolId == toolId);
+    }
+
+    private static async Task<Guid> SeedCatalogToolAsync(ApplicationDbContext context, string toolType, string displayName)
+    {
+        var existing = await context.Tools.FirstOrDefaultAsync(t => t.ToolType == toolType);
+        if (existing != null) return existing.Id;
+
+        var tool = new Tool { ToolType = toolType, DisplayName = displayName, IsActive = true, Created = DateTime.UtcNow };
+        context.Tools.Add(tool);
+        await context.SaveChangesAsync();
+        return tool.Id;
+    }
 
     // ----- helpers -----
 

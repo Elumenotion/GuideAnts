@@ -33,6 +33,48 @@ public sealed class AssistantRequestBuilderCacheTests
     }
 
     [TestMethod]
+    public void CacheKey_TopLevelAndInvocationVariants_AreDistinct()
+    {
+        AssistantRequestBuilderCache.CacheKey("Guide A", true)
+            .Should().NotBe(AssistantRequestBuilderCache.CacheKey("Guide A", false));
+        AssistantRequestBuilderCache.CacheKey("Guide A", true).Should().Be("Guide A");
+    }
+
+    [TestMethod]
+    public void Clear_RemovesOnlyTheNamedAssistant_BothVariants()
+    {
+        var cache = new AssistantRequestBuilderCache();
+        var name = "variant-clear-" + Guid.NewGuid();
+        var other = "variant-keep-" + Guid.NewGuid();
+        cache.TryCommit(AssistantRequestBuilderCache.CacheKey(name, true), cache.GetGeneration(AssistantRequestBuilderCache.CacheKey(name, true)), new Dictionary<string, ToolCaller> { ["t"] = Caller() }).Should().BeTrue();
+        cache.TryCommit(AssistantRequestBuilderCache.CacheKey(name, false), cache.GetGeneration(AssistantRequestBuilderCache.CacheKey(name, false)), new Dictionary<string, ToolCaller> { ["t"] = Caller() }).Should().BeTrue();
+        cache.TryCommit(AssistantRequestBuilderCache.CacheKey(other, true), cache.GetGeneration(AssistantRequestBuilderCache.CacheKey(other, true)), new Dictionary<string, ToolCaller> { ["t"] = Caller() }).Should().BeTrue();
+
+        cache.Clear(name);
+
+        cache.TryGet(name, out _, includeSubAgentTool: true).Should().BeFalse();
+        cache.TryGet(name, out _, includeSubAgentTool: false).Should().BeFalse("Clear removes both variants of the assistant (NFR-2)");
+        cache.TryGet(other, out _, includeSubAgentTool: true).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void ClearAll_RemovesBothVariantsOfEveryAssistant()
+    {
+        var cache = new AssistantRequestBuilderCache();
+        var name = "variant-all-" + Guid.NewGuid();
+        foreach (var variant in new[] { true, false })
+        {
+            var key = AssistantRequestBuilderCache.CacheKey(name, variant);
+            cache.TryCommit(key, cache.GetGeneration(key), new Dictionary<string, ToolCaller> { ["t"] = Caller() }).Should().BeTrue();
+        }
+
+        cache.ClearAll();
+
+        cache.TryGet(name, out _, includeSubAgentTool: true).Should().BeFalse();
+        cache.TryGet(name, out _, includeSubAgentTool: false).Should().BeFalse();
+    }
+
+    [TestMethod]
     public void TryCommit_CurrentGeneration_Commits()
     {
         var cache = new AssistantRequestBuilderCache();

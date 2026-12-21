@@ -3,8 +3,6 @@ param(
     [string]$Registry = 'ghcr.io',
     [string]$ComposeTag = 'main',
     [string]$ReleaseTag = '',
-    [ValidateSet('cpu', 'cuda13', 'rocm', 'slim', 'vulkan', 'spark')]
-    [string[]]$Variant = @(),
     [string]$Username = $env:GHCR_USERNAME,
     [string]$Token = $(if ($env:CR_PAT) { $env:CR_PAT } elseif ($env:GHCR_PAT) { $env:GHCR_PAT } elseif ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { $null }),
     [switch]$SkipLogin,
@@ -24,7 +22,7 @@ function Invoke-DockerCommand {
         return
     }
 
-    $maxAttempts = if ($Arguments.Count -gt 0 -and $Arguments[0] -ieq 'push') { 3 } else { 1 }
+    $maxAttempts = if ($Arguments.Count -gt 0 -and $Arguments[0] -in @('push', 'buildx')) { 3 } else { 1 }
     for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
         & docker @Arguments
         if ($LASTEXITCODE -eq 0) {
@@ -255,6 +253,38 @@ function Get-LocalImageRef {
     throw $MissingMessage
 }
 
+# Checkpoint: returns true when the tag already resolves in the registry with a
+# manifest for every expected platform. A variant whose build tag already exists
+# with all platforms is skipped on re-run, so a late failure never rebuilds it.
+function Test-RemoteManifestExists {
+    param(
+        [Parameter(Mandatory = $true)][string]$ImageRef,
+        [Parameter(Mandatory = $true)][string[]]$ExpectedPlatforms
+    )
+
+    if ($DryRun) { return $false }
+    $out = docker buildx imagetools inspect --format '{{json .Manifests}}' $ImageRef 2>$null
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($out)) {
+        return $false
+    }
+    try {
+        $manifests = $out | ConvertFrom-Json
+    }
+    catch {
+        return $false
+    }
+    $found = @()
+    foreach ($m in $manifests) {
+        if ($null -ne $m.platform -and $null -ne $m.platform.os -and $null -ne $m.platform.architecture) {
+            $found += "$($m.platform.os)/$($m.platform.architecture)"
+        }
+    }
+    foreach ($platform in $ExpectedPlatforms) {
+        if ($platform -notin $found) { return $false }
+    }
+    return $true
+}
+
 if ([string]::IsNullOrWhiteSpace($Owner)) {
     throw "Unable to determine GHCR owner. Pass -Owner (for example: -Owner elumenotion)."
 }
@@ -298,68 +328,246 @@ if (-not $SkipLogin) {
     }
 }
 
-$pushSupportImages = $Variant.Count -eq 0
-$variantFilter = if ($Variant.Count -gt 0) { $Variant } else { @('cpu', 'cuda13', 'rocm', 'slim', 'vulkan', 'spark') }
-
+# Runbook alignment: this script always pushes every AI backend plus the support
+# images. There is no filter. A missing local image is recorded as a failure for
+# that backend and the run continues; the summary at the end names what failed.
+$allBackends = @('cpu', 'cuda13', 'rocm', 'slim', 'vulkan', 'spark')
 $targets = @()
-foreach ($variantName in $variantFilter) {
-    $required = $Variant.Count -gt 0 -or $variantName -in @('cpu', 'cuda13')
-    $target = New-VariantTarget -Variant $variantName -Required:($required)
-    if ($null -ne $target) {
+$failedBackends = @()
+foreach ($backendName in $allBackends) {
+    $target = New-VariantTarget -Variant $backendName -Required:$false
+    if ($null -eq $target) {
+        $failedBackends += $backendName
+    }
+    else {
         $targets += $target
     }
 }
 
-if ($targets.Count -eq 0) {
-    throw 'No GuideAnts AI images matched the requested variant filter.'
-}
-
 $cpuImage = $targets | Where-Object { $_.Variant -eq 'cpu' } | Select-Object -First 1
-if ($pushSupportImages -and $null -eq $cpuImage) {
-    $cpuImage = Get-LatestVariantImage -Variant 'cpu'
+
+# Multi-arch variant policy: the cpu/cuda13/slim/vulkan Dockerfiles are arch-aware
+# (pwsh tarball via TARGETPLATFORM) and publish multi-arch manifests, matching
+# publish-guideants-ai-images.yml. rocm stays amd64-only (upstream ROCm sources are
+# amd64-only) and spark is arm64-only (DGX Spark / GB10). Retagging a local
+# single-arch image onto the shared tags would clobber the multi-arch index, so
+# these variants are BUILT multi-arch here (buildx --push, same as CI) instead of
+# retagged from the local image.
+$multiArchVariants = @('cpu', 'cuda13', 'slim', 'vulkan')
+$variantPlatforms = @{
+    cpu    = 'linux/amd64,linux/arm64'
+    cuda13 = 'linux/amd64,linux/arm64'
+    slim   = 'linux/amd64,linux/arm64'
+    vulkan = 'linux/amd64,linux/arm64'
+    rocm   = 'linux/amd64'
+    spark  = 'linux/arm64'
+}
+$variantDockerfiles = @{
+    cpu    = 'Dockerfile.cpu'
+    cuda13 = 'Dockerfile.cuda'
+    slim   = 'Dockerfile.slim'
+    vulkan = 'Dockerfile.vulkan'
+    rocm   = 'Dockerfile.rocm'
+    spark  = 'Dockerfile.cuda-spark'
+}
+$variantTargets = @{
+    cpu    = 'final-cpu'
+    cuda13 = 'final-cuda13'
+    slim   = 'final-slim'
+    vulkan = 'final-vulkan'
+    rocm   = 'final-rocm'
+    spark  = 'final-cuda-spark'
+}
+$variantDepsTargets = @{
+    cpu    = 'deps-cpu'
+    cuda13 = 'deps-cuda13'
+    slim   = 'deps-slim'
+    vulkan = 'deps-vulkan'
+    rocm   = 'deps-rocm'
+    spark  = 'deps-cuda-spark'
+}
+$variantDepsImageArgs = @{
+    cpu    = 'GA_DEPS_CPU_IMAGE'
+    cuda13 = 'GA_DEPS_CUDA13_IMAGE'
+    slim   = 'GA_DEPS_SLIM_IMAGE'
+    vulkan = 'GA_DEPS_VULKAN_IMAGE'
+    rocm   = 'GA_DEPS_ROCM_IMAGE'
+    spark  = 'GA_DEPS_CUDA_SPARK_IMAGE'
+}
+$variantRequirements = @{
+    cpu    = 'Sandboxes\python311TorchCPU\requirements.txt'
+    cuda13 = 'Sandboxes\python311TorchCUDA\requirements.txt'
+    slim   = 'Sandboxes\python311Slim\requirements.txt'
+    vulkan = 'Sandboxes\python311TorchVulkan\requirements.txt'
+    rocm   = 'Sandboxes\python311TorchROCM\requirements.txt'
+    spark  = 'Sandboxes\python311TorchCUDA\requirements.spark.txt'
 }
 
-foreach ($target in $targets) {
-    $buildRef = "$Registry/$Owner/$($target.PackageName):$($target.BuildTag)"
-    $latestRef = "$Registry/$Owner/$($target.PackageName):latest"
-    $composeRef = "$Registry/$Owner/$($target.PackageName):$ComposeTag"
-    $releaseRef = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
-        "$Registry/$Owner/$($target.PackageName):$ReleaseTag"
-    } else {
-        $null
-    }
-
-    Write-Host ""
-    Write-Host "Pushing $($target.Variant) image" -ForegroundColor Cyan
-    Write-Host "  Source:      $($target.SourceRef)"
-    Write-Host "  Build tag:   $buildRef"
-    Write-Host "  Compose tag: $composeRef"
-    if ($null -ne $releaseRef) {
-        Write-Host "  Release tag: $releaseRef"
-    }
-    Write-Host "  Latest tag:  $latestRef"
-
-    Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $buildRef)
-    Invoke-DockerCommand -Arguments @('push', $buildRef)
-
-    Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $composeRef)
-    Invoke-DockerCommand -Arguments @('push', $composeRef)
-
-    if ($null -ne $releaseRef) {
-        Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $releaseRef)
-        Invoke-DockerCommand -Arguments @('push', $releaseRef)
-    }
-
-    Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $latestRef)
-    Invoke-DockerCommand -Arguments @('push', $latestRef)
+# Stage the build context the same way build_guideants_ai.ps1 does: host-published
+# ScriptExecutionAgent (IL, arch-neutral) + the variant's sandbox requirements.txt
+# copied in as requirements.txt.
+$repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$guideantsAiContext = Join-Path $PSScriptRoot 'guideants-ai'
+$scriptAgentProject = Join-Path $repoRoot 'src\server\ScriptExecutionAgent'
+if (-not (Test-Path $scriptAgentProject)) {
+    throw "ScriptExecutionAgent directory not found at $scriptAgentProject"
 }
 
-if ($pushSupportImages) {
+Write-Host "Publishing ScriptExecutionAgent (host publish, IL is arch-neutral)..." -ForegroundColor Cyan
+$publishOutput = Join-Path $repoRoot 'docker\.build-state\scriptexecutionagent-push-ghcr-publish'
+if (Test-Path $publishOutput) {
+    Remove-Item -Path $publishOutput -Recurse -Force
+}
+Push-Location $scriptAgentProject
+try {
+    dotnet restore
+    if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed with exit code $LASTEXITCODE" }
+    dotnet publish -c Release -o $publishOutput
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+}
+finally {
+    Pop-Location
+}
+
+$agentDest = Join-Path $guideantsAiContext 'ScriptExecutionAgent'
+if (Test-Path $agentDest) {
+    Remove-Item -Path $agentDest -Recurse -Force
+}
+Copy-Item -Path $publishOutput -Destination $agentDest -Recurse -Force
+
+# Upstream llama.cpp server images: single source of truth is
+# build/lib/llama-cpp-images.ini + build/lib/llama-cpp-images.ps1
+# (shared with build_guideants_ai.ps1 and the GHCR publish workflow).
+. (Join-Path $PSScriptRoot 'build\lib\llama-cpp-images.ps1')
+$llamaCppImagesIni = Join-Path $PSScriptRoot 'build\lib\llama-cpp-images.ini'
+
+function Invoke-VariantMultiArchBuild {
+    param(
+        [Parameter(Mandatory = $true)][string]$Variant,
+        [Parameter(Mandatory = $true)][string[]]$Tags
+    )
+
+    $platforms = $variantPlatforms[$Variant]
+    $dockerfilePath = Join-Path $guideantsAiContext $variantDockerfiles[$Variant]
+    if (-not (Test-Path $dockerfilePath)) {
+        throw "Dockerfile not found at $dockerfilePath"
+    }
+
+    $requirementsSrc = Join-Path $PSScriptRoot $variantRequirements[$Variant]
+    if (-not (Test-Path $requirementsSrc)) {
+        throw "Requirements file not found at $requirementsSrc"
+    }
+    $reqDest = Join-Path $guideantsAiContext 'requirements.txt'
+    Copy-Item -Path $requirementsSrc -Destination $reqDest -Force
+
+    $cacheDir = Join-Path (Join-Path $repoRoot 'docker\.build-state') "push-buildx-cache-$Variant"
+    if (-not (Test-Path $cacheDir)) {
+        New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+    }
+
+    $depsTag = "guideants-ai-deps:$($variantDepsTargets[$Variant])-push"
+    $depsBuildArgs = @('buildx', 'build', '--platform', $platforms, '--push',
+        '--cache-from', "type=local,src=$cacheDir",
+        '--cache-to', "type=local,dest=$cacheDir,mode=max",
+        '--build-arg', "GA_LLAMA_CPP_IMAGE=$(Get-LlamaCppImage -Backend $Variant -IniPath $llamaCppImagesIni)",
+        '--target', $variantDepsTargets[$Variant],
+        '-t', $depsTag,
+        '-f', $dockerfilePath,
+        $guideantsAiContext)
+    Invoke-DockerCommand -Arguments $depsBuildArgs
+
+    $finalBuildArgs = @('buildx', 'build', '--platform', $platforms, '--push',
+        '--cache-from', "type=local,src=$cacheDir",
+        '--cache-to', "type=local,dest=$cacheDir,mode=max",
+        '--build-arg', "GA_LLAMA_CPP_IMAGE=$(Get-LlamaCppImage -Backend $Variant -IniPath $llamaCppImagesIni)",
+        '--build-arg', "$($variantDepsImageArgs[$Variant])=$depsTag",
+        '--target', $variantTargets[$Variant])
+    foreach ($tag in $Tags) {
+        $finalBuildArgs += @('-t', $tag)
+    }
+    $finalBuildArgs += @('-f', $dockerfilePath, $guideantsAiContext)
+    Invoke-DockerCommand -Arguments $finalBuildArgs
+}
+
+try {
+    foreach ($target in $targets) {
+        $buildRef = "$Registry/$Owner/$($target.PackageName):$($target.BuildTag)"
+        $latestRef = "$Registry/$Owner/$($target.PackageName):latest"
+        $composeRef = "$Registry/$Owner/$($target.PackageName):$ComposeTag"
+        $releaseRef = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
+            "$Registry/$Owner/$($target.PackageName):$ReleaseTag"
+        } else {
+            $null
+        }
+
+        Write-Host ""
+        Write-Host "Pushing $($target.Variant) image" -ForegroundColor Cyan
+        Write-Host "  Source:      $($target.SourceRef)"
+        Write-Host "  Build tag:   $buildRef"
+        Write-Host "  Compose tag: $composeRef"
+        if ($null -ne $releaseRef) {
+            Write-Host "  Release tag: $releaseRef"
+        }
+        Write-Host "  Latest tag:  $latestRef"
+
+        # Checkpoint: if the build tag already exists with every expected
+        # platform, the variant was already pushed - skip it instead of
+        # rebuilding. Retagging local images for this check is never used:
+        # a single-arch local image would report only its own platform.
+        $expectedPlatforms = $variantPlatforms[$target.Variant] -split ','
+        if (Test-RemoteManifestExists -ImageRef $buildRef -ExpectedPlatforms $expectedPlatforms) {
+            Write-Host "  Already pushed with all platforms ($($expectedPlatforms -join ', ')); skipping $($target.Variant)." -ForegroundColor Green
+            continue
+        }
+
+        try {
+            if ($target.Variant -in $multiArchVariants) {
+                # Build multi-arch directly (buildx --push); retagging a local
+                # single-arch image here would clobber the multi-arch index.
+                $tags = @($buildRef, $composeRef, $latestRef)
+                if ($null -ne $releaseRef) { $tags += $releaseRef }
+                Invoke-VariantMultiArchBuild -Variant $target.Variant -Tags $tags
+            }
+            else {
+                Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $buildRef)
+                Invoke-DockerCommand -Arguments @('push', $buildRef)
+
+                Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $composeRef)
+                Invoke-DockerCommand -Arguments @('push', $composeRef)
+
+                if ($null -ne $releaseRef) {
+                    Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $releaseRef)
+                    Invoke-DockerCommand -Arguments @('push', $releaseRef)
+                }
+
+                Invoke-DockerCommand -Arguments @('tag', $target.SourceRef, $latestRef)
+                Invoke-DockerCommand -Arguments @('push', $latestRef)
+            }
+        }
+        catch {
+            Write-Warning "Failed to push $($target.Variant): $($_.Exception.Message). Continuing with remaining backends."
+            $failedBackends += $target.Variant
+        }
+    }
+}
+finally {
+    if (Test-Path $agentDest) {
+        Remove-Item -Path $agentDest -Recurse -Force
+    }
+    $reqDestPush = Join-Path $guideantsAiContext 'requirements.txt'
+    if (Test-Path $reqDestPush) {
+        Remove-Item -Path $reqDestPush -Force
+    }
+}
+
+# Support images always run (runbook: the push script pushes AI + support images).
+{
     # --- Architecture-aware support-image push -----------------------------------
-    # Shared mutable tags (ComposeTag / latest) must stay amd64: the amd64 stacks
-    # consume them with pull_policy: always. arm64 (spark) builds get arch-suffixed
-    # tags only, so neither stack can clobber the other's tags. The arch check is a
-    # hard guard: it refuses to push an image under tags owned by the other arch.
+    # Support images are still single-arch builds, so shared mutable tags must
+    # stay arch-consistent: amd64 stacks consume them with pull_policy: always,
+    # and arm64 (spark) builds get arch-suffixed tags only, so neither stack can
+    # clobber the other's tags. The arch check is a hard guard: it refuses to push
+    # an image under tags owned by the other arch.
     function Push-SupportImage {
         param(
             [Parameter(Mandatory = $true)][string]$Name,
@@ -409,27 +617,25 @@ if ($pushSupportImages) {
         $searxngArm64Tags  = @($searxngArm64Tags + "$ReleaseTag-arm64" | Select-Object -Unique)
     }
 
-    Push-SupportImage -Name 'plantuml' -LocalRepository 'plantuml-1.2025.2' -PackageName 'guideants-plantuml' `
-        -Amd64Tags $plantUmlAmd64Tags `
-        -Arm64Tags $plantUmlArm64Tags `
-        -MissingMessage "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.ps1."
-
-    Push-SupportImage -Name 'mssql' -LocalRepository 'mssql2025-express-fts' -PackageName 'mssql2025-express-fts' `
-        -Amd64Tags $mssqlAmd64Tags -Arm64Tags @() `
-        -MissingMessage "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.ps1."
-
-    Push-SupportImage -Name 'searxng' -LocalRepository 'guideants-searxng' -PackageName 'guideants-searxng' `
-        -Amd64Tags $searxngAmd64Tags `
-        -Arm64Tags $searxngArm64Tags `
-        -MissingMessage "No local guideants-searxng image found. Build it first with docker/build/build_support_images.ps1."
+    foreach ($supportCall in @(
+        @{ Name = 'plantuml'; Repo = 'plantuml-1.2025.2'; Package = 'guideants-plantuml'; Amd64 = $plantUmlAmd64Tags; Arm64 = $plantUmlArm64Tags; Missing = "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.ps1." },
+        @{ Name = 'mssql'; Repo = 'mssql2025-express-fts'; Package = 'mssql2025-express-fts'; Amd64 = $mssqlAmd64Tags; Arm64 = @(); Missing = "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.ps1." },
+        @{ Name = 'searxng'; Repo = 'guideants-searxng'; Package = 'guideants-searxng'; Amd64 = $searxngAmd64Tags; Arm64 = $searxngArm64Tags; Missing = "No local guideants-searxng image found. Build it first with docker/build/build_support_images.ps1." }
+    )) {
+        try {
+            Push-SupportImage -Name $supportCall.Name -LocalRepository $supportCall.Repo -PackageName $supportCall.Package `
+                -Amd64Tags $supportCall.Amd64 -Arm64Tags $supportCall.Arm64 -MissingMessage $supportCall.Missing
+        }
+        catch {
+            Write-Warning "Failed to push support image $($supportCall.Name): $($_.Exception.Message). Continuing."
+            $failedBackends += "support:$($supportCall.Name)"
+        }
+    }
 }
 
 Write-Host ""
-$aiVariants = ($targets | ForEach-Object { $_.Variant }) -join ', '
-$doneMessage = if ($pushSupportImages) {
-    "Done. Pushed local GuideAnts AI images ($aiVariants) plus PlantUML, MSSQL FTS, and SearXNG images to GHCR owner '$Owner'."
+if ($failedBackends.Count -gt 0) {
+    Write-Warning "Push completed with failures: $($failedBackends -join ', '). Re-running only retries the failed ones (already-pushed build tags are skipped)."
+    exit 1
 }
-else {
-    "Done. Pushed local GuideAnts AI images ($aiVariants) to GHCR owner '$Owner'."
-}
-Write-Host $doneMessage -ForegroundColor Green
+Write-Host "Done. Pushed AI images ($allBackends -join ', ') plus PlantUML, MSSQL FTS, and SearXNG images to GHCR owner '$Owner'." -ForegroundColor Green

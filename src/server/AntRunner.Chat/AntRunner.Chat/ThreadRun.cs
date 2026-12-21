@@ -103,7 +103,10 @@ namespace AntRunner.Chat
             // Retrieve the assistant ID using the assistant name from the configuration
             ArgumentNullException.ThrowIfNull(ctx);
 
-            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(options.AssistantName) ?? throw new Exception($"Can't find assistant definition for '{options.AssistantName}'");
+            // Invocation runs load the definition variant without the InvokeSubAgent tool,
+            // which is what keeps subagent invocations exactly one level deep (FR-5, D-5).
+            var includeSubAgentTool = !isAgentInvocation;
+            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(options.AssistantName, includeSubAgentTool) ?? throw new Exception($"Can't find assistant definition for '{options.AssistantName}'");
 
             if (ctx.ToolLimitState == null)
             {
@@ -204,7 +207,7 @@ namespace AntRunner.Chat
 
             var state = new RoundState { ContinueChat = true };
 
-            return await RunLoopAsync(inputs, state, scope, advertiser, clientHandledToolNames, token);
+            return await RunLoopAsync(inputs, state, scope, advertiser, clientHandledToolNames, includeSubAgentTool, token);
         }
 
         /// <summary>
@@ -218,6 +221,7 @@ namespace AntRunner.Chat
             ToolCallScope scope,
             ChatRunToolAdvertiser advertiser,
             HashSet<string> clientHandledToolNames,
+            bool includeSubAgentTool,
             CancellationToken token)
         {
             var options = inputs.Options;
@@ -321,8 +325,8 @@ namespace AntRunner.Chat
                         case "tool_calls":
                             {
                                 // Partition tool calls into client-handled vs server-handled based on ActionType
-                                await RequestBuilders.GetOrCreateAsync(assistantDef.Name!);
-                                if (!RequestBuilders.TryGet(assistantDef.Name!, out var buildersPartition))
+                                await RequestBuilders.GetOrCreateAsync(assistantDef.Name!, includeSubAgentTool);
+                                if (!RequestBuilders.TryGet(assistantDef.Name!, out var buildersPartition, includeSubAgentTool))
                                 {
                                     buildersPartition = new Dictionary<string, ToolCaller>(StringComparer.OrdinalIgnoreCase);
                                 }
@@ -425,8 +429,8 @@ namespace AntRunner.Chat
                                 else
                                 {
                                     // No client tools → execute all tools as usual
-                                    await RequestBuilders.GetOrCreateAsync(assistantDef.Name!);
-                                    var executor = new ToolCallExecutor(scope, StaticToolBridgeResolver.Instance);
+                                    await RequestBuilders.GetOrCreateAsync(assistantDef.Name!, includeSubAgentTool);
+                                    var executor = new ToolCallExecutor(scope, StaticToolBridgeResolver.Instance, includeSubAgentTool);
                                     var (newFiles, modifiedFiles) = await executor.ExecuteAsync(serverHandled, token);
                                     foreach (var f in newFiles) state.AccumulatedNewFiles.Add(f);
                                     foreach (var f in modifiedFiles) state.AccumulatedModifiedFiles.Add(f);
@@ -603,8 +607,11 @@ namespace AntRunner.Chat
 
             if (ctx == null) throw new ArgumentNullException(nameof(ctx), "InvocationContext is required for tool calls");
 
-            await RequestBuilders.GetOrCreateAsync(assistantName);
-            if (!RequestBuilders.TryGet(assistantName, out _)) throw new Exception($"No request builders found for {assistantName}");
+            // A resumed deferred-server-tool turn is a top-level run, so it uses the
+            // top-level definition variant (R-2, section 4.4).
+            await RequestBuilders.GetOrCreateAsync(assistantName, includeSubAgentTool: true);
+            if (!RequestBuilders.TryGet(assistantName, out _, includeSubAgentTool: true)) throw new Exception($"No request builders found for {assistantName}");
+            // The executor's builder lookup uses the same top-level variant.
 
             var scope = new ToolCallScope(
                 assistantDef,
@@ -615,7 +622,7 @@ namespace AntRunner.Chat
                 oAuthUserAccessToken,
                 httpClient);
 
-            var executor = new ToolCallExecutor(scope, StaticToolBridgeResolver.Instance);
+            var executor = new ToolCallExecutor(scope, StaticToolBridgeResolver.Instance, includeSubAgentTool: true);
             return await executor.ExecuteAsync(toolCalls, cancellationToken);
         }
     }

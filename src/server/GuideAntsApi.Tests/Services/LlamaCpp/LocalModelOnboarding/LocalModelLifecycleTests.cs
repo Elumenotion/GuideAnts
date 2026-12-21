@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -168,6 +169,53 @@ public sealed class LocalModelLifecycleTests
     }
 
     [TestMethod]
+    public async Task DeleteRouterEntry_AliasMissingFromLlamaAdmin_RemovesCatalogRows()
+    {
+        await using var db = CreateDbContext();
+        SeedInstallation(db, managementMode: "operatorManaged");
+
+        var inventory = new[]
+        {
+            new LlamaRuntimeInventoryItemDto(
+                RouterModelId: "qwen-local",
+                RuntimeState: "unloaded",
+                ModelPath: null,
+                MmprojPath: null,
+                HasModelFile: false,
+                HasMmprojFile: false,
+                CatalogModelIds: ["qwen-local"],
+                NotebookReferenceCount: 0),
+        };
+
+        var inventoryService = new Mock<ILlamaRuntimeInventoryService>();
+        inventoryService.Setup(x => x.GetInventoryAsync(It.IsAny<CancellationToken>())).ReturnsAsync(inventory);
+
+        // llama-admin no longer knows the alias: DELETE returns 404 -> false.
+        var adminClient = new Mock<ILlamaRuntimeAdminClient>();
+        adminClient
+            .Setup(x => x.DeleteRouterEntryAsync("qwen-local", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var coordinator = new Mock<ILlamaRuntimeCoordinator>();
+        coordinator.Setup(x => x.TryAcquireAliasLock("qwen-local")).Returns(new Mock<IAsyncDisposable>().Object);
+
+        var service = CreateServiceWithDb(db);
+        var result = await SettingsLlamaRouterDeleteHandler.DeleteLlamaRouterEntryAsync(
+            "qwen-local",
+            inventoryService.Object,
+            new Mock<ILlamaServerRuntimeClient>().Object,
+            coordinator.Object,
+            adminClient.Object,
+            service,
+            CancellationToken.None);
+
+        result.Should().NotBeNull();
+        (result is IStatusCodeHttpResult statusResult && statusResult.StatusCode == 204).Should().BeTrue();
+        (await db.Models.AnyAsync(m => m.ModelId == "qwen-local")).Should().BeFalse();
+        (await db.LocalModelInstallations.AnyAsync(i => i.ModelId == "qwen-local")).Should().BeFalse();
+    }
+
+    [TestMethod]
     public void LlamaRouteGroup_RequiresAdminAuthorization()
     {
         var builder = WebApplication.CreateBuilder();
@@ -181,6 +229,38 @@ public sealed class LocalModelLifecycleTests
             .Single(e => (e.RoutePattern.RawText ?? string.Empty).Contains("/installations/", StringComparison.Ordinal));
 
         endpoint.Metadata.GetMetadata<IAuthorizeData>()?.Policy.Should().Be("RequireAdmin");
+    }
+
+    private static GuideAntsApi.Settings.ApplicationSettingsService CreateServiceWithDb(ApplicationDbContext db)
+    {
+        var environment = new Mock<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>();
+        environment.SetupGet(value => value.ContentRootPath).Returns(AppContext.BaseDirectory);
+
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SettingsSecrets:ActiveKeyId"] = "tests",
+                ["SettingsSecrets:Keys:tests"] = "MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY=",
+                ["Ui:RootPath"] = "./ui",
+            })
+            .Build();
+
+        var settingsSecrets = new Mock<Microsoft.Extensions.Options.IOptionsMonitor<GuideAntsApi.Settings.SettingsSecretsOptions>>();
+        settingsSecrets.SetupGet(value => value.CurrentValue).Returns(new GuideAntsApi.Settings.SettingsSecretsOptions
+        {
+            ActiveKeyId = "tests",
+            Keys = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["tests"] = "MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY="
+            }
+        });
+
+        return new GuideAntsApi.Settings.ApplicationSettingsService(
+            db,
+            new GuideAntsApi.Settings.SettingsSectionRegistry(),
+            environment.Object,
+            configuration,
+            settingsSecrets.Object);
     }
 
     private static LocalModelInstallationService CreateInstallationService(ApplicationDbContext db)

@@ -25,11 +25,35 @@ public sealed class AssistantUtilityCacheTests
     [TestMethod]
     public void ClearCache_RemovesEntrySoNextLoadWouldMissCache()
     {
-        SeedCache("Creative Guide", new AssistantDefinition { Name = "Creative Guide", Model = "gpt-4o" });
+        SeedCache("Creative Guide", new AssistantDefinition { Name = "Creative Guide", Model = "gpt-4o" }, includeSubAgentTool: true);
 
         AssistantUtility.ClearCache("Creative Guide");
 
         GetCacheDictionary().Contains("Creative Guide").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void ClearCache_RemovesBothVariants()
+    {
+        SeedCache("Variant Guide", new AssistantDefinition { Name = "Variant Guide" }, includeSubAgentTool: true);
+        SeedCache("Variant Guide", new AssistantDefinition { Name = "Variant Guide" }, includeSubAgentTool: false);
+
+        AssistantUtility.ClearCache("Variant Guide");
+
+        GetCacheDictionary().Cast<DictionaryEntry>()
+            .Should().NotContain(e => (string)e.Key == "Variant Guide" || ((string)e.Key).StartsWith("Variant Guide"));
+    }
+
+    [TestMethod]
+    public void GenerateCacheKey_VariantsAreDistinct()
+    {
+        var method = typeof(AssistantUtility).GetMethod("GenerateCacheKey", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var topLevel = (string)method.Invoke(null, ["Guide A", true])!;
+        var invocation = (string)method.Invoke(null, ["Guide A", false])!;
+
+        topLevel.Should().NotBe(invocation);
+        topLevel.Should().Be("Guide A");
     }
 
     [TestMethod]
@@ -51,12 +75,14 @@ public sealed class AssistantUtilityCacheTests
         cacheType.GetProperties().Select(p => p.Name).Should().NotContain("Updated");
     }
 
-    private static void SeedCache(string assistantName, AssistantDefinition definition)
+    private static void SeedCache(string assistantName, AssistantDefinition definition, bool includeSubAgentTool = true)
     {
+        var keyMethod = typeof(AssistantUtility).GetMethod("GenerateCacheKey", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var cacheKey = (string)keyMethod.Invoke(null, [assistantName, includeSubAgentTool])!;
         var cacheType = typeof(AssistantUtility).GetNestedType("CachedAssistant", BindingFlags.NonPublic)!;
         var entry = Activator.CreateInstance(cacheType, definition)!;
         var cache = GetCacheDictionary();
-        cache[assistantName] = entry;
+        cache[cacheKey] = entry;
     }
 
     private static IDictionary GetCacheDictionary()

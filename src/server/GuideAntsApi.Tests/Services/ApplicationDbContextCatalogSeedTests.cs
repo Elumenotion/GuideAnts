@@ -42,6 +42,21 @@ public sealed class ApplicationDbContextCatalogSeedTests
         searchTools.Select(t => t.ToolType).Should().ContainInOrder("WebSearch", "ReadWeb", "search_notebook", "search_project");
     }
 
+    [TestMethod]
+    public async Task ToolSeed_IncludesInvokeSubAgent_InAgentsCategory()
+    {
+        await using var context = CreateContext();
+        await context.Database.EnsureCreatedAsync();
+
+        var tool = await context.Tools.SingleAsync(t => t.ToolType == "InvokeSubAgent");
+
+        tool.Id.Should().Be(new Guid("b0000000-0000-0000-0000-000000000010"));
+        tool.DisplayName.Should().Be("Invoke Subagent");
+        tool.Category.Should().Be("Agents");
+        tool.IsActive.Should().BeTrue();
+        tool.Description.Should().Contain("subagent");
+    }
+
     private static ApplicationDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()

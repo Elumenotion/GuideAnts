@@ -33,7 +33,36 @@ class LlamaSchemaTests(unittest.TestCase):
 
     def test_shipped_manifest_validates(self) -> None:
         validate_manifest_instance(self.manifest)
-        self.assertEqual(16, len(self.manifest["models"]))
+        self.assertEqual(12, len(self.manifest["models"]))
+
+    def test_dspark_requires_draft_model_and_n_max(self) -> None:
+        bad = copy.deepcopy(self.manifest["models"][0])
+        preset = bad["defaults"]["routerPreset"]
+        preset["spec-type"] = "draft-dspark"
+        preset.pop("spec-draft-model", None)
+        preset.pop("spec-draft-n-max", None)
+        bad["defaults"]["mmproj"] = {"path": "mmproj-F16.gguf"}
+        bad["defaults"]["routerPreset"]["image-min-tokens"] = "1024"
+        manifest = copy.deepcopy(self.manifest)
+        manifest["models"] = [bad]
+        with self.assertRaises(CatalogValidationError) as ctx:
+            validate_manifest_instance(manifest)
+        self.assertIn("spec-draft-model", str(ctx.exception))
+
+    def test_dspark_with_draft_model_validates(self) -> None:
+        good = copy.deepcopy(self.manifest["models"][0])
+        good["defaults"]["routerPreset"] = {
+            "ctx-size": "1048576",
+            "image-min-tokens": "1024",
+            "spec-type": "draft-dspark",
+            "spec-draft-n-max": "5",
+            "spec-draft-model": "/models-local/llama/Test-GGUF/dspark-Test-Q8_0.gguf",
+            "n-gpu-layers-draft": "99",
+        }
+        good["defaults"]["mmproj"] = {"path": "mmproj-F16.gguf"}
+        manifest = copy.deepcopy(self.manifest)
+        manifest["models"] = [good]
+        validate_manifest_instance(manifest)  # must not raise
 
     def test_rejects_file_arrays_on_definition(self) -> None:
         bad = copy.deepcopy(self.manifest["models"][0])
@@ -76,7 +105,7 @@ class LlamaSchemaTests(unittest.TestCase):
 
     def test_rejects_vision_without_image_min_tokens(self) -> None:
         bad = copy.deepcopy(self.manifest)
-        vision = next(m for m in bad["models"] if m["id"] == "qwen3.6-35b-a3b")
+        vision = next(m for m in bad["models"] if m["id"] == "qwen3.6-35b-a3b-mtp")
         del vision["defaults"]["routerPreset"]["image-min-tokens"]
         with self.assertRaises(CatalogValidationError):
             validate_manifest_instance(bad)
@@ -100,7 +129,7 @@ class LlamaSchemaTests(unittest.TestCase):
 
     def test_rejects_companion_mmproj_destination_collision(self) -> None:
         bad = copy.deepcopy(self.manifest)
-        muse = next(m for m in bad["models"] if m["id"] == "muse-glimmer-30b")
+        muse = next(m for m in bad["models"] if m["id"] == "muse-glimmer-1.5-30b")
         muse["defaults"]["companionArtifacts"] = [{"path": muse["defaults"]["mmproj"]["path"]}]
         with self.assertRaises(CatalogValidationError):
             validate_manifest_instance(bad)

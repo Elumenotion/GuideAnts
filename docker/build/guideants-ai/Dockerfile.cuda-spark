@@ -27,6 +27,7 @@ ARG GA_DEPS_CUDA_SPARK_IMAGE=deps-cuda-spark
 ARG GA_UBUNTU_MIRROR_URL=http://archive.ubuntu.com/ubuntu
 ARG PYTHON311_VERSION=3.11.11
 
+ARG GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0
 FROM nvidia/cuda:13.0.0-devel-ubuntu24.04 AS sd-cli-cuda-builder
 ARG SDCPP_REF
 ARG SD_CUDA_ARCHITECTURES
@@ -125,7 +126,7 @@ RUN gcc -O2 -Wall -Wextra -o /usr/local/bin/ga-script-exec /tmp/ga-script-exec.c
 # =============================================================================
 # llama.cpp base image: b12407 (newest published server build; v1.0.0 = b12359). Upstream publishes under the build tag.
 # (commit 620d222 "bump version to 0.7.0"); server-*-v0.7.0 tags do not exist on ghcr.
-FROM ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0 AS runtime-cuda-spark-base
+FROM ${GA_LLAMA_CPP_IMAGE} AS runtime-cuda-spark-base
 ARG GA_UBUNTU_MIRROR_URL
 ENV DEBIAN_FRONTEND=noninteractive
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
