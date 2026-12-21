@@ -111,7 +111,6 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
                     Name = name,
                     Kind = kind,
                     IsActive = true,
-                    IsGlobal = true,
                     ModelId = "gpt-4.1",
                     Description = $"{name} test fixture",
                     Instructions = $"You are {name}."
@@ -121,7 +120,6 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
             else
             {
                 existing.IsActive = true;
-                existing.IsGlobal = true;
                 existing.ModelId ??= "gpt-4.1";
                 existing.Instructions ??= $"You are {name}.";
             }
@@ -157,7 +155,6 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
                 Name = "Test Guide",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = true,
                 ModelId = "gpt-4.1",
                 Instructions = "Guide fixture"
             });

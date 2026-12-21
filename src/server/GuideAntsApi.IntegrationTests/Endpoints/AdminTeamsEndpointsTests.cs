@@ -307,7 +307,6 @@ public sealed class AdminTeamsEndpointsTests
                 Name = $"Doomed Guide {Guid.NewGuid():N}",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = false,
                 OwnerTeamId = created.TeamId
             };
             db.Assistants.Add(teamGuide);
@@ -382,7 +381,6 @@ public sealed class AdminTeamsEndpointsTests
                 Name = $"Restrict Guide {Guid.NewGuid():N}",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = false,
                 OwnerTeamId = created!.TeamId
             });
             await db.SaveChangesAsync();

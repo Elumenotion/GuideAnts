@@ -194,7 +194,6 @@ public record CrewMemberDto(
     Guid AssistantId,
     string Name,
     string? AvatarUrl,
-    bool IsGlobal,
     int DisplayOrder,
     int? MaxToolCallsPerInvocation = null,
     int? MaxToolCallsPerTurn = null,

@@ -499,7 +499,6 @@ export interface CrewMemberDto {
   assistantId: string;
   name: string;
   avatarUrl?: string;
-  isGlobal: boolean;
   displayOrder: number;
   maxToolCallsPerInvocation?: number | null;
   maxToolCallsPerTurn?: number | null;

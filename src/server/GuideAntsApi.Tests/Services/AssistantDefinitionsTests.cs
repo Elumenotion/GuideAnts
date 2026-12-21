@@ -42,7 +42,6 @@ public class AssistantDefinitionsTests
             Name = "Python Ants",
             Kind = AssistantKind.Assistant,
             IsActive = true,
-            IsGlobal = true,
             AvatarImageBytes = new byte[] { 0x89, 0x50 }
         };
         var codeNotebookGuide = new Assistant
@@ -50,7 +49,6 @@ public class AssistantDefinitionsTests
             Name = "Code Notebook",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true
         };
         db.Assistants.AddRange(pythonAnts, codeNotebookGuide);
         db.SaveChanges();
@@ -88,7 +86,6 @@ public class AssistantDefinitionsTests
             Name = "Crew Helper",
             Kind = AssistantKind.Assistant,
             IsActive = true,
-            IsGlobal = true
         };
 
         var guide = new Assistant
@@ -96,7 +93,6 @@ public class AssistantDefinitionsTests
             Name = "Reasoning Guide",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true,
             ModelId = "gpt-5-mini",
             Model = new Model
             {

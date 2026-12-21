@@ -221,7 +221,6 @@ public sealed class SystemGuideEndpointsTests : BaseEndpointTest
         {
             Name = UserGuideName,
             Kind = AssistantKind.Guide,
-            IsGlobal = true,
             IsActive = true,
             ModelId = "gpt-4.1"
         };
@@ -229,7 +228,6 @@ public sealed class SystemGuideEndpointsTests : BaseEndpointTest
         {
             Name = AdminGuideName,
             Kind = AssistantKind.Guide,
-            IsGlobal = true,
             IsActive = true,
             ModelId = "gpt-4.1"
         };

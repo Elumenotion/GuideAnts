@@ -656,7 +656,7 @@ public class GuideExportImportService : IGuideExportImportService
                 guide = await _context.Assistants
                     .FirstAsync(a => a.Id == existing!.Id && a.Kind == AssistantKind.Guide);
 
-                // Preserve IsGlobal and Created; update mutable fields only
+                // Preserve Created and scope; update mutable fields only
                 guide.Description = description ?? "";
                 guide.DefaultAssistant = defaultAssistant;
                 guide.InvocationEvaluator = invocationEvaluator;

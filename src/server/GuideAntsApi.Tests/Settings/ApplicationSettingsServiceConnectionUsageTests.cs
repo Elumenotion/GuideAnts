@@ -98,7 +98,6 @@ public sealed class ApplicationSettingsServiceConnectionUsageTests
         Name = name,
         ModelId = modelId,
         IsActive = isActive,
-        IsGlobal = true,
     };
 
     private static void SeedServiceModes(ApplicationDbContext db, string serviceName, IReadOnlyList<ServiceMode> modes)

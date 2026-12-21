@@ -229,10 +229,6 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         WHERE p."TeamId" = team_id;
                     END IF;
                 END $$;
-
-                UPDATE "Assistants"
-                SET "IsGlobal" = true
-                WHERE "OwnerTeamId" IS NULL;
                 """);
 
 

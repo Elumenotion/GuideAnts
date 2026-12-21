@@ -205,7 +205,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
     {
         var assistant = await db.Assistants
             .Where(a => a.Name == assistantName && a.IsActive)
-            .OrderBy(a => a.IsGlobal)
+            .OrderBy(a => a.OwnerTeamId != null)
             .FirstAsync();
 
         var tool = await db.Tools.FirstOrDefaultAsync(t => t.ToolType == toolType);

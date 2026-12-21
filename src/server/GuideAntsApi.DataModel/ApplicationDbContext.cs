@@ -742,7 +742,6 @@ namespace GuideAntsApi.DataModel
                 b.Property(x => x.AvatarImageBytes).HasColumnType("varbinary(max)");
                 b.Property(x => x.HomePageMarkdown).HasColumnType("nvarchar(max)");
                 
-                b.HasIndex(x => new { x.IsGlobal, x.Kind, x.Name });
 
                 b.HasOne(x => x.Model)
                  .WithMany(m => m.Assistants)

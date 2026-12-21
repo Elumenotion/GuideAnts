@@ -41,7 +41,6 @@ public sealed class DatabaseStorageDeepTests
             InvocationEvaluator = "evaluator",
             Instructions = "Do the thing",
             Kind = AssistantKind.Guide,
-            IsGlobal = true,
             Updated = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             MetadataJson = """{"family":"office"}""",
             SamplingParametersJson = """{"temperature":0.5}""",
@@ -104,7 +103,7 @@ public sealed class DatabaseStorageDeepTests
         metadata.DomainAuth!.HostAuthorizationConfigurations.Should().ContainKey("api.search.test");
         var cfg = metadata.DomainAuth.HostAuthorizationConfigurations["api.search.test"];
         cfg.AuthType.Should().Be(AuthType.service_http);
-        // Global assistants carry the env-var template rather than a literal value.
+        // Global assistants (OwnerTeamId == null) carry the env-var template rather than a literal value.
         cfg.HeaderValueEnvironmentVariable.Should().Be("SEARCH_KEY");
         cfg.HeaderValueLiteral.Should().BeNull();
     }
@@ -116,7 +115,7 @@ public sealed class DatabaseStorageDeepTests
         {
             Name = "Plain",
             Kind = AssistantKind.Assistant,
-            IsGlobal = false,
+            OwnerTeamId = Guid.NewGuid(),
             OpenApiSchemas =
             [
                 new AssistantOpenApiSchema

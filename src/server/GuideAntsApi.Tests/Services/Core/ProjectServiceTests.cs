@@ -42,10 +42,10 @@ public sealed class ProjectServiceTests
     }
 
     private static ProjectService CreateService(ApplicationDbContext ctx, string storage) =>
-        new(CreateScopeFactory(ctx), CreateConfig(storage), NullLogger<ProjectService>.Instance);
+        ProjectService.ForUnitTests(CreateScopeFactory(ctx), CreateConfig(storage), NullLogger<ProjectService>.Instance);
 
     private static ProjectService CreateService(ApplicationDbContext ctx, string storage, IStoragePathResolver resolver) =>
-        new(CreateScopeFactory(ctx), CreateConfig(storage), resolver, NullLogger<ProjectService>.Instance);
+        ProjectService.ForUnitTests(CreateScopeFactory(ctx), CreateConfig(storage), NullLogger<ProjectService>.Instance, resolver);
 
     private static string NewTmpDir()
     {
@@ -85,28 +85,50 @@ public sealed class ProjectServiceTests
 
         public string GetNotebookMarkdownShadowPath(Guid projectId, Guid notebookId, string contentHash) =>
             Path.Combine(root, contentHash + ".md");
-
-        public string GetProjectSharedRoot(Guid projectId) =>
-            Path.Combine(root, "projects", "shared", projectId.ToString());
-
-        public string GetSharedFolderRoot(Guid projectId, string folderKey) =>
-            Path.Combine(GetProjectSharedRoot(projectId), folderKey);
-
-        public bool IsPathUnderStorageRoot(string candidate)
-        {
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                return false;
-            }
-
-            var r = Path.GetFullPath(root)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var full = Path.GetFullPath(candidate)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-            return string.Equals(full, r, StringComparison.Ordinal)
-                || full.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-        }
+
+
+        public string GetProjectSharedRoot(Guid projectId) =>
+
+            Path.Combine(root, "projects", "shared", projectId.ToString());
+
+
+
+        public string GetSharedFolderRoot(Guid projectId, string folderKey) =>
+
+            Path.Combine(GetProjectSharedRoot(projectId), folderKey);
+
+
+
+        public bool IsPathUnderStorageRoot(string candidate)
+
+        {
+
+            if (string.IsNullOrWhiteSpace(candidate))
+
+            {
+
+                return false;
+
+            }
+
+
+
+            var r = Path.GetFullPath(root)
+
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            var full = Path.GetFullPath(candidate)
+
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+
+
+            return string.Equals(full, r, StringComparison.Ordinal)
+
+                || full.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
+        }
+
     }
 
     [TestMethod]

@@ -357,7 +357,6 @@ public class GuidesService(
                 gm.AssistantId,
                 gm.Assistant.Name,
                 gm.Assistant.AvatarImageBytes != null ? $"/api/assistants/{gm.AssistantId}/avatar" : null,
-                false, // IsGlobal - to be determined by business logic
                 gm.DisplayOrder ?? 0,
                 gm.MaxToolCallsPerInvocation,
                 gm.Assistant.MaxToolCallsPerTurn,

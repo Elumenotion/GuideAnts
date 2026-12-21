@@ -234,9 +234,6 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsGlobal")
-                        .HasColumnType("bit");
-
                     b.Property<byte>("Kind")
                         .HasColumnType("tinyint")
                         .HasComment("AssistantKind discriminator");
@@ -293,8 +290,6 @@ namespace GuideAntsApi.DataModel.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_Assistants_OwnerTeamId_Name_Unique")
                         .HasFilter("[OwnerTeamId] IS NOT NULL");
-
-                    b.HasIndex("IsGlobal", "Kind", "Name");
 
                     b.ToTable("Assistants");
                 });

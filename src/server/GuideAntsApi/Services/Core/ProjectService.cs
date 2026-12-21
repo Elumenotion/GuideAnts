@@ -26,33 +26,61 @@ public class ProjectService(
     IConfiguration configuration,
     IStoragePathResolver pathResolver,
     ILogger<ProjectService> logger,
-    ICurrentUserService? currentUserService = null,
-    ITeamAccessService? teamAccessService = null) : IProjectService
+    ICurrentUserService currentUserService,
+    ITeamAccessService teamAccessService) : IProjectService
 {
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
     private readonly IConfiguration _configuration = configuration;
     private readonly IStoragePathResolver _pathResolver = pathResolver;
     private readonly ILogger<ProjectService> _logger = logger;
-    private readonly ICurrentUserService? _currentUserService = currentUserService;
-    private readonly ITeamAccessService? _teamAccessService = teamAccessService;
+    private readonly ICurrentUserService _currentUserService = currentUserService;
+    private readonly ITeamAccessService _teamAccessService = teamAccessService;
 
-    // Backward-compatible overload used by tests.
-    public ProjectService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<ProjectService> logger)
-        : this(
+    // Enforcement is fail-closed: there is no construction path without access
+    // services. Tests that need the legacy unenforced behaviour must opt in
+    // explicitly via ForUnitTests().
+    private bool IsUnitTestMode { get; init; }
+
+    /// <summary>
+    /// Test-only construction with membership enforcement explicitly disabled.
+    /// Production code must never call this: DI always supplies both access
+    /// services through the primary constructor.
+    /// </summary>
+    public static ProjectService ForUnitTests(
+        IServiceScopeFactory scopeFactory,
+        IConfiguration configuration,
+        ILogger<ProjectService> logger,
+        IStoragePathResolver? pathResolver = null)
+        => new(
             scopeFactory,
             configuration,
-            new LegacyStoragePathResolver(configuration["FileStorage:Path"] ?? throw new InvalidOperationException("FileStorage:Path is not configured")),
-            logger)
-    { }
+            pathResolver ?? new LegacyStoragePathResolver(configuration["FileStorage:Path"] ?? throw new InvalidOperationException("FileStorage:Path is not configured")),
+            logger,
+            new UnitTestCurrentUser(),
+            new UnitTestTeamAccessService())
+        { IsUnitTestMode = true };
 
-    // Tests that construct ProjectService without access services exercise the
-    // pre-P2 behaviour (no membership enforcement). The DI-registered service
-    // always gets both, and endpoint handlers enforce access independently.
-    private bool HasAccessServices => _currentUserService is not null && _teamAccessService is not null;
+    private sealed class UnitTestCurrentUser : ICurrentUserService
+    {
+        public Task<CurrentUserContext?> GetCurrentUserAsync(CancellationToken cancellationToken = default) => Task.FromResult<CurrentUserContext?>(null);
+    }
+
+    private sealed class UnitTestTeamAccessService : ITeamAccessService
+    {
+        public Task<IReadOnlyList<DataModel.Models.Team>> GetCurrentUserTeamsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<DataModel.Models.Team>>([]);
+        public Task<bool> HasTeamAccessAsync(Guid userId, Guid teamId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<DataModel.Models.TeamRole?> GetTeamRoleAsync(Guid userId, Guid teamId, CancellationToken cancellationToken = default) => Task.FromResult<DataModel.Models.TeamRole?>(null);
+        public Task<bool> IsTeamOwnerAsync(Guid userId, Guid teamId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool> HasProjectAccessAsync(Guid userId, Guid projectId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<DataModel.Models.ProjectRole?> GetProjectRoleAsync(Guid userId, Guid projectId, CancellationToken cancellationToken = default) => Task.FromResult<DataModel.Models.ProjectRole?>(null);
+        public Task<bool> IsProjectOwnerAsync(Guid userId, Guid projectId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool> IsProjectContributorOrOwnerAsync(Guid userId, Guid projectId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task EnsureProjectAccessAsync(Guid userId, Guid projectId, DataModel.Models.ProjectRole minimumRole, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
 
     private async Task EnsureAsync(Guid projectId, ProjectRole minimumRole, CancellationToken cancellationToken = default)
     {
-        if (!HasAccessServices)
+        if (IsUnitTestMode)
         {
             return;
         }
@@ -72,7 +100,7 @@ public class ProjectService(
                 .ConfigureAwait(false);
             if (isSystemProject)
             {
-                var currentUser = await _currentUserService!.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+                var currentUser = await _currentUserService.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
                 if (currentUser?.Role == Role.Admin)
                 {
                     return;
@@ -80,12 +108,12 @@ public class ProjectService(
             }
         }
 
-        await ProjectAccessEnforcement.EnsureAsync(_teamAccessService!, _currentUserService!, projectId, minimumRole, cancellationToken).ConfigureAwait(false);
+        await ProjectAccessEnforcement.EnsureAsync(_teamAccessService, _currentUserService, projectId, minimumRole, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Guid?> TryGetCurrentUserIdAsync(CancellationToken cancellationToken = default)
     {
-        if (_currentUserService is null)
+        if (IsUnitTestMode)
         {
             return null;
         }
@@ -209,16 +237,16 @@ public class ProjectService(
         var context = GetDbContext(scope);
 
         Guid? currentUserId = null;
-        if (HasAccessServices)
+        if (!IsUnitTestMode)
         {
-            currentUserId = await ProjectAccessEnforcement.RequireCurrentUserIdAsync(_currentUserService!, default).ConfigureAwait(false);
+            currentUserId = await ProjectAccessEnforcement.RequireCurrentUserIdAsync(_currentUserService, default).ConfigureAwait(false);
 
             // D4: a project is created inside a team, by a team member whose
             // global role is Contributor or above. Global Readers and
             // non-members get 404 (membership is not leaked). When the caller
             // omits TeamId (pre-P2 clients), fall back to the caller's first
             // team; the membership and role gates still apply.
-            var currentUser = await _currentUserService!.GetCurrentUserAsync().ConfigureAwait(false);
+            var currentUser = await _currentUserService.GetCurrentUserAsync().ConfigureAwait(false);
             if (currentUser is null || currentUser.Role is Role.Pending or Role.Reader)
             {
                 throw new NotFoundException("The current user cannot create projects.");
@@ -227,7 +255,7 @@ public class ProjectService(
             Guid teamId;
             if (createProjectDto.TeamId is null)
             {
-                var teams = await _teamAccessService!.GetCurrentUserTeamsAsync().ConfigureAwait(false);
+                var teams = await _teamAccessService.GetCurrentUserTeamsAsync().ConfigureAwait(false);
                 if (teams.Count == 0)
                 {
                     throw new NotFoundException("The current user does not belong to a team.");
@@ -238,7 +266,7 @@ public class ProjectService(
             else
             {
                 teamId = createProjectDto.TeamId.Value;
-                if (!await _teamAccessService!.HasTeamAccessAsync(currentUserId.Value, teamId).ConfigureAwait(false))
+                if (!await _teamAccessService.HasTeamAccessAsync(currentUserId.Value, teamId).ConfigureAwait(false))
                 {
                     throw new NotFoundException($"Team {teamId} was not found.");
                 }
@@ -363,7 +391,7 @@ public class ProjectService(
             where !p.Deleted && !p.IsSystemProject
             join pur in callerRoleRows on p.Id equals pur.ProjectId into purJoin
             from pur in purJoin.DefaultIfEmpty()
-            where pur != null || !HasAccessServices
+            where pur != null || IsUnitTestMode
             join ue in
                 (
                     from e in context.UsageEvents
@@ -479,9 +507,9 @@ public class ProjectService(
 
     public async Task<bool> DeleteProjectAsync(Guid projectId)
     {
-        if (HasAccessServices)
+        if (!IsUnitTestMode)
         {
-            await ProjectAccessEnforcement.EnsureProjectDeleteAsync(_teamAccessService!, _currentUserService!, projectId).ConfigureAwait(false);
+            await ProjectAccessEnforcement.EnsureProjectDeleteAsync(_teamAccessService, _currentUserService, projectId).ConfigureAwait(false);
         }
 
         using var scope = CreateDbScope();

@@ -63,7 +63,7 @@ public class NotebookFileSyncEndpointsTests
         
         if (guideId == Guid.Empty)
         {
-            var guide = new GuideAntsApi.DataModel.Models.Assistant { Id = Guid.NewGuid(), Name = "Test Guide", Kind = GuideAntsApi.DataModel.Models.AssistantKind.Guide, IsActive = true, IsGlobal = true };
+            var guide = new GuideAntsApi.DataModel.Models.Assistant { Id = Guid.NewGuid(), Name = "Test Guide", Kind = GuideAntsApi.DataModel.Models.AssistantKind.Guide, IsActive = true };
             db.Assistants.Add(guide);
             await db.SaveChangesAsync();
             guideId = guide.Id;

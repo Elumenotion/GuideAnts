@@ -225,10 +225,6 @@ namespace GuideAntsApi.DataModel.Migrations
                     JOIN dbo.Users u ON u.Id = ur.UserId AND u.ApprovedAt IS NOT NULL
                     WHERE p.TeamId = @TeamId;
                 END;
-
-                UPDATE dbo.Assistants
-                SET IsGlobal = 1
-                WHERE OwnerTeamId IS NULL;
                 """);
 
         }

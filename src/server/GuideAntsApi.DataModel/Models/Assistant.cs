@@ -5,25 +5,16 @@ namespace GuideAntsApi.DataModel.Models
 {
     /// <summary>
     /// Represents an Assistant or Guide in the system.
-    /// 
+    ///
     /// - A Guide IS an Assistant (Kind=Guide) that has a crew of other assistants
     /// - At runtime, assistants are created from guides
-    /// - Can be global (available to all) or owned by a specific user
-    /// 
-    /// IsGlobal = true means available to all users
+    /// - Global (OwnerTeamId == null) or owned by a specific team.
     /// </summary>
     public class Assistant
     {
         [Key]
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public Guid Id { get; set; } = Guid.NewGuid();
-
-        /// <summary>
-        /// When true, this assistant/guide is available to all owners in the system.
-        /// When false, only the owning user can use it.
-        /// </summary>
-        [Required]
-        public bool IsGlobal { get; set; } = false;
 
         /// <summary>
         /// Whether this assistant/guide is currently active and available for use.

@@ -38,8 +38,7 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
         /// <summary>
         /// Scope predicate for name resolution: a team row first (when a team is
         /// known), then the global row. A row owned by a different team never
-        /// matches. When no team is known only global rows resolve. IsGlobal is
-        /// not consulted (D9).
+        /// matches. When no team is known only global rows resolve.
         /// </summary>
         private static System.Linq.Expressions.Expression<Func<Assistant, bool>> ScopeFilter(string assistantName, Guid? teamId)
         {
@@ -422,7 +421,10 @@ namespace AntRunner.ToolCalling.AssistantDefinitions.Storage
 
                 if (cfg.AuthType == AuthType.service_http || cfg.AuthType == AuthType.service_query)
                 {
-                    if (assistant.IsGlobal)
+                    // Who owns the secret: global guides (OwnerTeamId == null) carry an
+                    // environment-variable template resolved at call time; team-owned
+                    // guides carry the literal value.
+                    if (assistant.OwnerTeamId == null)
                     {
                         cfg.HeaderValueEnvironmentVariable = ap.ValueTemplate;
                     }

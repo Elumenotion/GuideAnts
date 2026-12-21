@@ -41,7 +41,6 @@ public class NotebookServiceTests
             Name = "Test Guide",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true
         };
         _context.Assistants.Add(_defaultGuide);
         _context.SaveChanges();

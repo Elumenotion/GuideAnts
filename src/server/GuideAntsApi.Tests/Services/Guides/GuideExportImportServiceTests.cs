@@ -592,7 +592,6 @@ public sealed class GuideExportImportServiceTests
                 Id = globalAssistantId,
                 Name = "Global Crew",
                 Kind = AssistantKind.Assistant,
-                IsGlobal = true,
                 Created = DateTime.UtcNow
             });
 

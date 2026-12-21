@@ -97,7 +97,6 @@ public sealed class NotebookTemplateService(
                 a.Description,
                 HasAvatar = a.AvatarImageBytes != null,
                 a.OwnerTeamId,
-                a.IsGlobal,
                 a.AuthConfigJson
             })
             .ToListAsync();
@@ -105,7 +104,7 @@ public sealed class NotebookTemplateService(
         _logger.LogInformation("Found {Count} guides from database for userId {UserId}", dbGuides.Count, userId);
 
         // Group by name to handle duplicates (user-specific overrides global)
-        var guidesByName = new Dictionary<string, (Guid Id, string Name, string? Description, bool HasAvatar, string? AuthConfigJson, bool IsGlobal, Guid? OwnerTeamId)>(StringComparer.OrdinalIgnoreCase);
+        var guidesByName = new Dictionary<string, (Guid Id, string Name, string? Description, bool HasAvatar, string? AuthConfigJson, Guid? OwnerTeamId)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var guide in dbGuides)
         {
@@ -116,12 +115,12 @@ public sealed class NotebookTemplateService(
                 if (RankByOwnerTeamId(guide.OwnerTeamId, summaryTeamId)
                     > RankByOwnerTeamId(existing.OwnerTeamId, summaryTeamId))
                 {
-                    guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.IsGlobal, guide.OwnerTeamId);
+                    guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.OwnerTeamId);
                 }
             }
             else
             {
-                guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.IsGlobal, guide.OwnerTeamId);
+                guidesByName[templateName] = (guide.Id, guide.Name, guide.Description, guide.HasAvatar, guide.AuthConfigJson, guide.OwnerTeamId);
             }
         }
 

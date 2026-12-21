@@ -239,7 +239,6 @@ public sealed class GuideAntsSystemSeederTests
                 Id = guideId,
                 Name = guideName,
                 Kind = AssistantKind.Guide,
-                IsGlobal = true,
                 IsActive = true
             });
             await db.SaveChangesAsync();
@@ -284,14 +283,12 @@ public sealed class GuideAntsSystemSeederTests
             {
                 Name = GuideAntsSystemSeeder.UserGuideName,
                 Kind = AssistantKind.Guide,
-                IsGlobal = true,
                 IsActive = true
             },
             new Assistant
             {
                 Name = GuideAntsSystemSeeder.AdminGuideName,
                 Kind = AssistantKind.Guide,
-                IsGlobal = true,
                 IsActive = true
             });
         await db.SaveChangesAsync();

@@ -655,7 +655,6 @@ public sealed class ToolOAuthServiceTests
                 Id = localAssistantId,
                 Name = assistantName,
                 Kind = AssistantKind.Assistant,
-                IsGlobal = false,
                 IsActive = true,
                 Created = DateTime.UtcNow
             },
@@ -664,7 +663,6 @@ public sealed class ToolOAuthServiceTests
                 Id = Guid.NewGuid(),
                 Name = assistantName,
                 Kind = AssistantKind.Assistant,
-                IsGlobal = true,
                 IsActive = true,
                 Created = DateTime.UtcNow
             });
