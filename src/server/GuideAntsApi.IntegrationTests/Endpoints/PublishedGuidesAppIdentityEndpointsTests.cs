@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -17,6 +18,10 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 [TestClass]
 public sealed class PublishedGuidesAppIdentityEndpointsTests : BaseEndpointTest
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static Task ClassInitialize(TestContext context) => InitializeSharedFactoryAsync(context);
 
@@ -80,7 +85,7 @@ public sealed class PublishedGuidesAppIdentityEndpointsTests : BaseEndpointTest
             "/api/projects",
             new GuideAntsApi.Models.CreateProjectDto($"pub-auth-{Guid.NewGuid():N}", "desc"));
         projectResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var project = await projectResponse.Content.ReadFromJsonAsync<GuideAntsApi.Models.ProjectDto>();
+        var project = await projectResponse.Content.ReadFromJsonAsync<GuideAntsApi.Models.ProjectDto>(JsonOptions);
 
         var response = await Client.PostAsJsonAsync(
             $"/api/guides/{guideId}/publish",
@@ -103,7 +108,7 @@ public sealed class PublishedGuidesAppIdentityEndpointsTests : BaseEndpointTest
             "/api/projects",
             new GuideAntsApi.Models.CreateProjectDto($"pub-update-{Guid.NewGuid():N}", "desc"));
         projectResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var project = await projectResponse.Content.ReadFromJsonAsync<GuideAntsApi.Models.ProjectDto>();
+        var project = await projectResponse.Content.ReadFromJsonAsync<GuideAntsApi.Models.ProjectDto>(JsonOptions);
 
         var publishResponse = await Client.PostAsJsonAsync(
             $"/api/guides/{guideId}/publish",

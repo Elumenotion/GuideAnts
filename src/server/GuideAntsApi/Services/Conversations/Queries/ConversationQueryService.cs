@@ -1,4 +1,4 @@
-﻿using AntRunner.Chat.Abstractions;
+using AntRunner.Chat.Abstractions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Models.Conversations;
 using GuideAntsApi.Services.Auth;
@@ -380,6 +380,7 @@ public class ConversationQueryService : IConversationQueryService
                 NotebookTitle = c.Notebook.Title,
                 ProjectId = c.Notebook.ProjectId,
                 ProjectTitle = c.Notebook.Project.Title,
+                TeamName = c.Notebook.Project.Team != null ? c.Notebook.Project.Team.Name : null,
                 c.Created,
                 LastActivity = db.NotebookConversationMessages
                     .Where(m => m.NotebookConversationId == c.Id)
@@ -422,7 +423,8 @@ public class ConversationQueryService : IConversationQueryService
                 c.ProjectId,
                 c.ProjectTitle,
                 c.Created,
-                c.LastActivity
+                c.LastActivity,
+                c.TeamName
             ))
             .ToListAsync();
 

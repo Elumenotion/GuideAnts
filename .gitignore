@@ -454,3 +454,5 @@ docker-compose.local-images.generated.yml
 /scripts-local/
 /docker/docker-compose.hybrid-max-emb-audio.local.yml
 /docker/docker-compose.local-hosts.generated.yml
+/src/server/p7_batch.txt
+/src/server/GuideAntsApi.Tests/Architecture/guide-scope-allowlist.txt

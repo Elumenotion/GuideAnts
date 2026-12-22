@@ -30,7 +30,6 @@ internal static class IntegrationTestGuideHelper
                 Name = "Test Guide",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = true
             };
             db.Assistants.Add(guide);
             await db.SaveChangesAsync();

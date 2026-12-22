@@ -67,12 +67,12 @@ describe('GuidesDashboard load errors', () => {
     vi.clearAllMocks();
     resetLoadErrorKeysForTests();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.mocked(api.guides.guides.list).mockResolvedValue([guide] as never);
-    vi.mocked(api.guides.assistants.list).mockResolvedValue([]);
+    vi.mocked(api.guides.projectGuides.list).mockResolvedValue([guide] as never);
+    vi.mocked(api.guides.projectGuides.listAssistants).mockResolvedValue([]);
   });
 
   it('shows one toast when publish status fails to load for several guides', async () => {
-    vi.mocked(api.guides.guides.list).mockResolvedValue([guide, { ...guide, id: 'g2', name: 'Guide Two' }] as never);
+    vi.mocked(api.guides.projectGuides.list).mockResolvedValue([guide, { ...guide, id: 'g2', name: 'Guide Two' }] as never);
     vi.mocked(api.guides.guides.getPublishedInProject).mockRejectedValue(new Error('status down'));
     renderDashboard();
     await waitFor(() =>

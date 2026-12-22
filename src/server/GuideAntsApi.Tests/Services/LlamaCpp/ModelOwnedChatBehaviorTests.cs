@@ -69,8 +69,8 @@ public sealed class ModelOwnedChatBehaviorTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "qwen-local", ReasoningEffort = "medium" };
 
-        var created = await service.CreateGuideAsync(dto);
-        var details = await service.GetGuideAsync(created.Id);
+        var created = await service.CreateGuideAsync(null, dto);
+        var details = await service.GetGuideAsync(null, created.Id);
         details!.ReasoningEffort.Should().Be("medium");
     }
 
@@ -98,7 +98,7 @@ public sealed class ModelOwnedChatBehaviorTests
 
         var dto = MinimalCreateGuideDto("Guide") with { ModelId = "qwen-local", ReasoningEffort = "medium" };
 
-        var act = async () => await service.CreateGuideAsync(dto);
+        var act = async () => await service.CreateGuideAsync(null, dto);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Reasoning effort 'medium' is invalid*");

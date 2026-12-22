@@ -301,6 +301,10 @@ public class CliAuthEndpointsTests
             .SetProperty(m => m.LastEditedByUserId, (Guid?)null));
         await db.MessageEditHistories.ExecuteUpdateAsync(set => set.SetProperty(h => h.FirstEditedByUserId, (Guid?)null));
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
+        await db.ProjectUserRoles.ExecuteDeleteAsync();
+        await db.TeamMemberships.ExecuteDeleteAsync();
+        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(pr => pr.TeamId, (Guid?)null));
+        await db.Teams.ExecuteDeleteAsync();
         await db.UserRoles.ExecuteDeleteAsync();
         await db.Users.ExecuteDeleteAsync();
     }

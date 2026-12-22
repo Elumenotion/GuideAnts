@@ -122,7 +122,7 @@ public sealed class SandboxWireConversationService : ISandboxWireConversationSer
             modelDeploymentId = request.ModelDeploymentId ?? string.Empty;
             if (string.IsNullOrWhiteSpace(modelDeploymentId))
             {
-                var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName)
+                var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName, teamId: wireContext.TeamId == Guid.Empty ? null : wireContext.TeamId)
                     ?? throw new InvalidOperationException($"Assistant definition not found for {assistantName}.");
                 modelDeploymentId = assistantDef.Model ?? string.Empty;
             }
@@ -241,7 +241,8 @@ public sealed class SandboxWireConversationService : ISandboxWireConversationSer
                 Instructions = request.Instructions,
                 ExternalAuthTokens = request.ExternalAuthTokens,
                 ClientToolDefinitions = request.ClientToolDefinitions,
-                ExecutionPolicy = _chatModelResolver.Resolve(modelDeploymentId).ExecutionPolicy
+                ExecutionPolicy = _chatModelResolver.Resolve(modelDeploymentId).ExecutionPolicy,
+                TeamId = wireContext.TeamId == Guid.Empty ? null : wireContext.TeamId
             },
             PreviousMessages = previousMessages,
             UserMessageId = userMessageId,

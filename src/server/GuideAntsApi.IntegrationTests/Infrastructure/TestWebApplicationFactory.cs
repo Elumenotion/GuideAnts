@@ -13,6 +13,7 @@ using GuideAntsApi.IntegrationTests.TestUtils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using AntRunner.Chat.Abstractions;
 
 namespace GuideAntsApi.IntegrationTests.Infrastructure;
@@ -57,6 +58,22 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // The host builder adds the Windows EventLog provider by default on
+        // Windows. This account is a standard (non-admin) user and cannot
+        // write to the ".NET Runtime" event log, so every Warning-level log
+        // (e.g. EF Core's sensitive-data warning during BaseTestInitialize)
+        // throws AggregateException from EventLogInternal.OpenForWrite and
+        // fails the test before it runs. Disable the provider for the test
+        // host only; production host behaviour is unchanged.
+        builder.ConfigureLogging(logging =>
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(
+                    null, LogLevel.None);
+            }
+        });
+
         if (string.IsNullOrWhiteSpace(_connectionString))
         {
             throw new InvalidOperationException(
@@ -98,11 +115,18 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
             
             config.AddEnvironmentVariables();
             
-            // Allow derived classes to add their own config before the final in-memory collection
-            ConfigureTestAppConfiguration(config, context);
-
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                // Default storage root for the test host. appsettings.json
+                // points FileStorage:Path at D:/guideantsvolumes/content-files,
+                // which the (non-admin) test account cannot write to, so any
+                // path that creates project directories 500s. Point the base
+                // factory at a per-factory temp root instead; derived
+                // factories that override ConfigureTestAppConfiguration add
+                // their own FileStorage:Path afterwards and win.
+                ["FileStorage:Path"] = Path.Combine(
+                    Path.GetTempPath(),
+                    "guideants-integration-storage-" + Guid.NewGuid().ToString("N")),
                 ["ConnectionStrings:DefaultConnection"] = _connectionString,
                 [DatabaseProviderSettings.ConfigurationKey] = _provider.ToString(),
                 ["KernelMemory:BaseUrl"] = "http://localhost:9001",
@@ -116,6 +140,11 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
                 ["SandboxWireApi:SigningKey"] = "guideants-integration-tests-sandbox-wire-signing-key-2026",
                 ["SandboxWireApi:InternalBaseUrl"] = "http://localhost/api/internal/sandbox/openai/v1"
             });
+
+            // Derived factories add their config LAST so it wins over the base
+            // defaults above (e.g. SharedWorkingFolderTestWebApplicationFactory's
+            // FileStorage:Path must override the per-factory temp root here).
+            ConfigureTestAppConfiguration(config, context);
         });
 
         builder.ConfigureServices(services =>

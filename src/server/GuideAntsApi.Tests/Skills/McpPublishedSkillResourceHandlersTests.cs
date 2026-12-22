@@ -172,6 +172,6 @@ Skill body content
             .GetField("AssistantDefinitionCache", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
         var indexer = cache.GetType().GetProperty("Item")!;
-        indexer.SetValue(cache, entry, [guideName]);
+        indexer.SetValue(cache, entry, [$"global:{guideName}"]);
     }
 }

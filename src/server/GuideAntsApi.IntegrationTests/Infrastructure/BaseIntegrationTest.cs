@@ -49,9 +49,14 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
         
         // Apply default test authentication token to each client
         SetupAuthentication();
-        
+
         // Clean database state before each test
         await CleanDatabaseAsync();
+
+        // P2: the synthetic token's user needs a DB row + team membership so
+        // project creation (D4) and membership enforcement resolve it. Runs
+        // after cleanup because cleanup deletes Teams/memberships.
+        await ProjectAccessTestSeeding.EnsureDefaultUserTeamAsync(SharedFactory.Services);
 
         // Ensure gpt-4.1 model exists for tests
         using var scope = SharedFactory.Services.CreateScope();
@@ -106,7 +111,6 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
                     Name = name,
                     Kind = kind,
                     IsActive = true,
-                    IsGlobal = true,
                     ModelId = "gpt-4.1",
                     Description = $"{name} test fixture",
                     Instructions = $"You are {name}."
@@ -116,7 +120,6 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
             else
             {
                 existing.IsActive = true;
-                existing.IsGlobal = true;
                 existing.ModelId ??= "gpt-4.1";
                 existing.Instructions ??= $"You are {name}.";
             }
@@ -152,7 +155,6 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
                 Name = "Test Guide",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = true,
                 ModelId = "gpt-4.1",
                 Instructions = "Guide fixture"
             });

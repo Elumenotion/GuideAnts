@@ -26,7 +26,7 @@ import { ServicesTab, type ServiceKey } from './settings/components/ServicesTab'
 import { SettingsTabNavigation } from './settings/components/SettingsTabNavigation';
 import { TelemetryTab } from './settings/components/TelemetryTab';
 import { AddModelWizard } from './settings/components/catalog/AddModelWizard';
-import { UsersTab } from './settings/components/UsersTab';
+import { TeamsTab } from './settings/components/TeamsTab';
 import {
   ActiveModelOperationState,
   ModelsRuntimeDeepLink,
@@ -127,7 +127,7 @@ export default function Settings() {
   const [llamaInventoryError, setLlamaInventoryError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAdmin && activeTab !== 'personalization') {
+    if (!isAdmin && activeTab !== 'personalization' && activeTab !== 'teams') {
       setActiveTab('personalization');
     }
   }, [activeTab, isAdmin]);
@@ -488,7 +488,7 @@ export default function Settings() {
   }, []);
 
   const activeTabContent = useMemo(() => {
-    if (!isAdmin && activeTab !== 'personalization') {
+    if (!isAdmin && activeTab !== 'personalization' && activeTab !== 'teams') {
       return (
         <>
           <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="alert">
@@ -524,8 +524,8 @@ export default function Settings() {
       return <PersonalizationTab />;
     }
 
-    if (activeTab === 'users') {
-      return <UsersTab />;
+    if (activeTab === 'teams') {
+      return <TeamsTab />;
     }
 
     if (activeTab === 'telemetry') {

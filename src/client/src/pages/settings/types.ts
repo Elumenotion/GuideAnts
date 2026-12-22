@@ -1,7 +1,7 @@
 export type SettingsTab =
   | 'overview'
   | 'personalization'
-  | 'users'
+  | 'teams'
   | 'telemetry'
   | 'services'
   | 'sandbox'

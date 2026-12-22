@@ -1,4 +1,4 @@
-namespace GuideAntsApi.Models.Guides;
+﻿namespace GuideAntsApi.Models.Guides;
 
 // Summary view for guide list
 public record GuideDto(
@@ -12,7 +12,14 @@ public record GuideDto(
     int CrewMemberCount,
     DateTime Created,
     DateTime? Updated
-);
+) {
+    /// <summary>
+    /// Owning scope tag: null = global guide, otherwise the owning team.
+    /// Set only by scope-aware list endpoints (merged lists); positional
+    /// constructor callers leave it null exactly as before.
+    /// </summary>
+    public Guid? OwnerTeamId { get; init; }
+};
 
 // Full guide details including all relations
 public record GuideDetailsDto(
@@ -194,7 +201,6 @@ public record CrewMemberDto(
     Guid AssistantId,
     string Name,
     string? AvatarUrl,
-    bool IsGlobal,
     int DisplayOrder,
     int? MaxToolCallsPerInvocation = null,
     int? MaxToolCallsPerTurn = null,
@@ -256,3 +262,22 @@ public record SkillPrerequisiteMappingDto(
     string MappedCapability,
     string Reason
 );
+
+/// <summary>
+/// Project guide-surface list entry: a guide/assistant of either owning
+/// scope (global or the project's team), tagged with its owner so the
+/// client routes edit/usage by owning scope. Project context (hidden-guide
+/// catalog filter, Reader gate) is applied by the caller, never by scope.
+/// </summary>
+public record ProjectGuideDto(
+    Guid Id,
+    string Name,
+    string Description,
+    string? AvatarUrl,
+    string? ModelId,
+    string? ModelName,
+    int ToolCount,
+    int CrewMemberCount,
+    DateTime Created,
+    DateTime? Updated,
+    Guid? OwnerTeamId);

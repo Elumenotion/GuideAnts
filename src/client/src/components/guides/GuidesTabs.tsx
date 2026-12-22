@@ -11,9 +11,12 @@ interface GuidesTabsProps {
    * surface must not offer it (defect: tab visible at /guides?tab=apiendpoints).
    */
   showApiEndpoints?: boolean;
+  /** Show the Skill store tab. Team-scoped surfaces pass false: the skill
+   * store is a global surface, not a team one. */
+  showSkillStore?: boolean;
 }
 
-export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCount, showApiEndpoints = false }: GuidesTabsProps) {
+export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCount, showApiEndpoints = false, showSkillStore = true }: GuidesTabsProps) {
   return (
     <div className="bg-white border-b px-6" data-tour-id="guides.tabs.container">
       <div className="flex space-x-8">
@@ -49,6 +52,7 @@ export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCoun
             </span>
           )}
         </button>
+        {showSkillStore && (
         <button
           onClick={() => onTabChange('skillstore')}
           className={`py-3 text-sm font-medium border-b-2 transition-colors ${
@@ -60,6 +64,7 @@ export function GuidesTabs({ activeTab, onTabChange, guidesCount, assistantsCoun
         >
           Skill store
         </button>
+        )}
         {showApiEndpoints && (
           <button
             onClick={() => onTabChange('apiendpoints')}

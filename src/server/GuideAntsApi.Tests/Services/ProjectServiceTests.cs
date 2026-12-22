@@ -30,7 +30,8 @@ public class ProjectServiceTests
         _configurationMock.Setup(x => x["FileStorage:Path"]).Returns("C:\\temp\\test-storage");
 
         var scopeFactory = CreateScopeFactory(_context);
-        _projectService = new ProjectService(scopeFactory, _configurationMock.Object, NullLogger<ProjectService>.Instance);
+        // Explicit opt-out of membership enforcement (fail-closed default; see ProjectService.ForUnitTests).
+        _projectService = ProjectService.ForUnitTests(scopeFactory, _configurationMock.Object, NullLogger<ProjectService>.Instance);
     }
 
     [TestCleanup]

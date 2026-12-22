@@ -30,6 +30,7 @@ public sealed class ConversationRecallWiringTests
     private Guid _projectId;
     private Guid _notebookId;
     private Guid _conversationId;
+    private Guid _teamId;
     private List<ChatCompletionRequest> _capturedRequests = null!;
 
     [TestInitialize]
@@ -50,8 +51,9 @@ public sealed class ConversationRecallWiringTests
         _conversationId = Guid.NewGuid();
         _capturedRequests = [];
 
+        _teamId = Guid.NewGuid();
         SeedAssistantDefinitionCache(
-            AssistantName, new AssistantDefinition { Name = AssistantName, Model = "gpt-4o-mini" });
+            AssistantName, new AssistantDefinition { Name = AssistantName, Model = "gpt-4o-mini" }, _teamId);
     }
 
     [TestCleanup]
@@ -93,7 +95,9 @@ public sealed class ConversationRecallWiringTests
         // Notebook.Project is a required navigation; the InMemory provider's Include treats required
         // navigations as an inner join, so the root conversation query returns null unless a matching
         // Project row exists here.
-        var project = new Project { Id = _projectId, Title = "Recall Wiring Project", Slug = "recall-wiring-project" };
+        var team = new GuideAntsApi.DataModel.Models.Team { Id = _teamId, Name = "Recall Wiring Team" };
+        _dbContext.Teams.Add(team);
+        var project = new Project { Id = _projectId, Title = "Recall Wiring Project", Slug = "recall-wiring-project", TeamId = team.Id };
         _dbContext.Projects.Add(project);
         var notebook = new Notebook { Id = _notebookId, ProjectId = _projectId, Title = "Recall Wiring Notebook", Slug = "recall-wiring-notebook", Project = project };
         _dbContext.Notebooks.Add(notebook);
@@ -194,13 +198,17 @@ public sealed class ConversationRecallWiringTests
             lockMock.Object);
     }
 
-    private static void SeedAssistantDefinitionCache(string assistantName, AssistantDefinition definition)
+    private static void SeedAssistantDefinitionCache(string assistantName, AssistantDefinition definition, Guid? teamId = null)
     {
         var cacheType = typeof(AssistantUtility).GetNestedType("CachedAssistant", BindingFlags.NonPublic)!;
         var entry = Activator.CreateInstance(cacheType, definition)!;
         var cache = (IDictionary)typeof(AssistantUtility)
             .GetField("AssistantDefinitionCache", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        cache[assistantName] = entry;
+        cache[$"global:{assistantName}"] = entry;
+        if (teamId.HasValue)
+        {
+            cache[$"{teamId.Value}:{assistantName}"] = entry;
+        }
     }
 }

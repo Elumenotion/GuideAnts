@@ -47,8 +47,8 @@ vi.mock('../../features/localModelOnboarding/useOperationPolling', () => ({
 vi.mock('../settings/components/PersonalizationTab', () => ({
   PersonalizationTab: () => <div>personalization-tab-panel</div>,
 }));
-vi.mock('../settings/components/UsersTab', () => ({
-  UsersTab: () => <div>users-tab-panel</div>,
+vi.mock('../settings/components/TeamsTab', () => ({
+  TeamsTab: () => <div>teams-tab-panel</div>,
 }));
 vi.mock('../settings/components/ConnectionsTab', () => ({
   ConnectionsTab: ({ focusedSection }: { focusedSection: string | null }) => (

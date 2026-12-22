@@ -32,6 +32,21 @@ new StaticOptionsMonitor<SettingsSecretsOptions>(CreateSecretsOptions()),
             Mock.Of<ISandboxWireCycleDetector>(),
             NullLogger<GuidesService>.Instance);
 
+    internal static GuidesService CreateGuidesServiceWithCurrentUser(
+        ApplicationDbContext context,
+        GuideAntsApi.Services.Auth.ICurrentUserService currentUserService,
+        ISystemGuideCatalogFilter? catalogFilter = null) =>
+        new(
+            context,
+            CreateMarkdownExtractionService(),
+            new StaticOptionsMonitor<SettingsSecretsOptions>(CreateSecretsOptions()),
+            catalogFilter ?? EmptySystemGuideCatalogFilter.Instance,
+            Mock.Of<IMcpSandboxSetupStagingService>(),
+            new AssistantSkillMetaSync(context),
+            Mock.Of<ISandboxWireCycleDetector>(),
+            NullLogger<GuidesService>.Instance,
+            currentUserService);
+
     internal static GuideExportImportService CreateExportImportService(ApplicationDbContext context, DbContextOptions<ApplicationDbContext> options) =>
         new(context, new TestDbContextFactory(options), Mock.Of<IJobQueueService>(), new AssistantSkillMetaSync(context));
 

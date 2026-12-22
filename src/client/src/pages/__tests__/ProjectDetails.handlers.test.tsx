@@ -64,6 +64,9 @@ vi.mock('../../services/api', () => {
       auth: {
         getCurrentUser: vi.fn().mockResolvedValue({ email: 'me@example.com' }),
       },
+      teams: {
+        me: vi.fn().mockResolvedValue([]),
+      },
       projects: projectFns,
     },
   };

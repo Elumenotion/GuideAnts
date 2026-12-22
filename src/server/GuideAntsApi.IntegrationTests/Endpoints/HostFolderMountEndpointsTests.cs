@@ -50,6 +50,16 @@ public sealed class HostFolderMountEndpointsTests : BaseEndpointTest
         await db.SaveChangesAsync();
         _projectId = project.Id;
 
+        // P2: the seeded project needs a membership row for the default
+        // integration user before project-scoped endpoints accept it.
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+        await db.SaveChangesAsync();
+
         var notebook = new Notebook
         {
             ProjectId = _projectId,
@@ -134,9 +144,21 @@ public sealed class HostFolderMountEndpointsTests : BaseEndpointTest
     }
 
     [TestMethod]
-    public async Task NonAdmin_CreateMount_ReturnsForbidden()
+    public async Task NonOwnerMember_CannotCreateMount_ButCanList()
     {
-        SetupAuthentication(Role.Reader);
+        // Default user is a project Owner; demote to Contributor. Listing
+        // stays open (Reader minimum), creation requires project Owner (FR-8).
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var row = await db.ProjectUserRoles.SingleAsync(r => r.ProjectId == _projectId && r.UserId == ProjectAccessTestSeeding.DefaultUserId);
+            row.Role = ProjectRole.Contributor;
+            await db.SaveChangesAsync();
+        }
+
+        SetupAuthentication(Role.Admin); // global Admin, but only a project Contributor
+        var listResponse = await Client.GetAsync($"/api/projects/{_projectId}/host-folder-mounts");
+        listResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var response = await Client.PostAsJsonAsync(
             $"/api/projects/{_projectId}/host-folder-mounts",
@@ -144,10 +166,26 @@ public sealed class HostFolderMountEndpointsTests : BaseEndpointTest
             {
                 Scope = HostFolderMountScope.Project.ToString(),
                 HostPath = CreateTempHostPath(),
-                LeafName = "Forbidden"
+                LeafName = "Contributor"
             });
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
+    public async Task GlobalAdminWithoutMembership_IsLockedOutOfHostMounts()
+    {
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.ProjectUserRoles.RemoveRange(
+                db.ProjectUserRoles.Where(r => r.ProjectId == _projectId));
+            await db.SaveChangesAsync();
+        }
+
+        SetupAuthentication(Role.Admin);
+        var listResponse = await Client.GetAsync($"/api/projects/{_projectId}/host-folder-mounts");
+        listResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [TestMethod]

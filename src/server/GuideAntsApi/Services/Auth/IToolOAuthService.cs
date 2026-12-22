@@ -49,5 +49,6 @@ public interface IToolOAuthService
         Guid projectId,
         Guid? assistantId,
         string assistantName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default);
 }

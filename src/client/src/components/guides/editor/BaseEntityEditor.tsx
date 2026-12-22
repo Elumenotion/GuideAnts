@@ -175,9 +175,77 @@ interface BaseEntityEditorProps {
    * and usage covers all projects.
    */
   projectId?: string;
+  /**
+   * Team scope (P5/P6). When set, all guide/assistant/operations/markdown
+   * calls go through api.teamGuides under /api/teams/{teamId}/..., the DTO
+   * projectId field is omitted, and navigation uses the /teams/{teamId}/guides
+   * routes. Team guides have no project-default environment inheritance, so
+   * the environment tab edits the entity's own variables. Mutually exclusive
+   * with projectId.
+   */
+  teamId?: string;
+  /**
+   * R4: the CURRENT project for the team-context environment scope control -
+   * the choices are Team or this project, never a list of all team projects.
+   */
+  envProject?: { id: string; title: string } | null;
 }
 
-export default function BaseEntityEditor({ entityType, entityId, projectId }: BaseEntityEditorProps) {
+type GuideScope = { teamId?: string; projectId?: string };
+
+function getGuideInScope(scope: GuideScope, entityId: string) {
+  return scope.teamId
+    ? api.teamGuides.guides.get(scope.teamId, entityId)
+    : api.guides.guides.get(entityId, scope.projectId);
+}
+
+function getAssistantInScope(scope: GuideScope, entityId: string) {
+  return scope.teamId
+    ? api.teamGuides.assistants.get(scope.teamId, entityId)
+    : api.guides.assistants.get(entityId, scope.projectId);
+}
+
+function createGuideInScope(scope: GuideScope, dto: CreateGuideDto) {
+  return scope.teamId ? api.teamGuides.guides.create(scope.teamId, dto) : api.guides.guides.create(dto);
+}
+
+function createAssistantInScope(scope: GuideScope, dto: CreateAssistantDto) {
+  return scope.teamId ? api.teamGuides.assistants.create(scope.teamId, dto) : api.guides.assistants.create(dto);
+}
+
+function updateGuideInScope(scope: GuideScope, entityId: string, dto: UpdateGuideDto) {
+  return scope.teamId ? api.teamGuides.guides.update(scope.teamId, entityId, dto) : api.guides.guides.update(entityId, dto);
+}
+
+function updateAssistantInScope(scope: GuideScope, entityId: string, dto: UpdateAssistantDto) {
+  return scope.teamId ? api.teamGuides.assistants.update(scope.teamId, entityId, dto) : api.guides.assistants.update(entityId, dto);
+}
+
+// R2: tracks whether the entity being edited is owned by the team. A GLOBAL row
+// edited in team context triggers copy-on-edit on save (R3): copy first, then the
+// update lands on the copy id - one-way, the global row is never written.
+let loadedEntityOwnerTeamId: string | null | undefined;
+
+function rememberOwner(ownerTeamId: string | null | undefined) {
+  loadedEntityOwnerTeamId = ownerTeamId ?? null;
+}
+
+function isGlobalRowInTeamContext(scope: GuideScope) {
+  return !!scope.teamId && !scope.projectId && loadedEntityOwnerTeamId === null;
+}
+
+function exportGuideInScope(scope: GuideScope, entityId: string) {
+  return scope.teamId ? api.teamGuides.guides.export(scope.teamId, entityId) : api.guides.guides.export(entityId);
+}
+
+function guideBasePath(scope: GuideScope) {
+  if (scope.teamId) return `/teams/${scope.teamId}/guides`;
+  if (scope.projectId) return `/projects/${scope.projectId}/guides`;
+  return '/guides';
+}
+
+export default function BaseEntityEditor({ entityType, entityId, projectId, teamId, envProject }: BaseEntityEditorProps) {
+  const scope: GuideScope = { teamId, projectId };
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -185,6 +253,40 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
   const showLoadError = useLoadErrorToast();
   const isEditing = !!entityId;
   const isGuide = entityType === 'guide';
+
+  // R4 environment scope (team context only): undefined = not chosen yet,
+  // { projectId: undefined } = the TEAM row, { projectId } = that project's override.
+  // The environment editor shows and edits exactly this scope's variables; the
+  // split-save in handleSave persists them after the definition save.
+  const [envScope, setEnvScope] = useState<{ projectId?: string } | undefined>(undefined);
+  // R4: the scope choices are the TEAM or THE CURRENT PROJECT only - never an
+  // enumeration of the team's projects. envProject is supplied by the caller
+  // (the project whose context the editor was opened from).
+  const [envVariables, setEnvVariables] = useState<EnvironmentVariableDto[]>([]);
+
+  // Load the selected scope's environment variables whenever the scope changes.
+  useEffect(() => {
+    if (!teamId || !isEditing || !entityId || envScope === undefined) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const vars = isGuide
+          ? await api.teamGuides.guides.getEnvironment(teamId, entityId, envScope.projectId)
+          : await api.teamGuides.assistants.getEnvironment(teamId, entityId, envScope.projectId);
+        if (!cancelled) setEnvVariables(vars || []);
+      } catch {
+        if (!cancelled) setEnvVariables([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [teamId, entityId, isEditing, envScope, isGuide]);
+
+  // Default the environment scope to the TEAM layer when entering team context.
+  useEffect(() => {
+    if (teamId && isEditing && envScope === undefined) {
+      setEnvScope({ projectId: undefined });
+    }
+  }, [teamId, isEditing, envScope]);
 
   // Persist active tab in URL for navigation stability
   const activeTab = (searchParams.get('tab') || 'general') as 'general' | 'configuration' | 'tools' | 'files' | 'skills' | 'environment' | 'crew' | 'auth';
@@ -546,8 +648,8 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     const intervalId = setInterval(async () => {
       try {
         const data = isGuide
-          ? await api.guides.guides.get(entityId, projectId)
-          : await api.guides.assistants.get(entityId, projectId);
+          ? await getGuideInScope(scope, entityId)
+          : await getAssistantInScope(scope, entityId);
 
         // Check if any files are being processed
         const hasProcessingFiles = (data.files || []).some(
@@ -670,7 +772,8 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
   const loadEntity = async (id: string) => {
     try {
       if (isGuide) {
-        const data: GuideDetailsDto = await api.guides.guides.get(id, projectId);
+        const data: GuideDetailsDto = await getGuideInScope(scope, id);
+        rememberOwner(data.guide.ownerTeamId);
         
         setFormData({
           name: data.guide.name,
@@ -689,12 +792,14 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           // Global mode: the form edits the guide default environment (inherited by
           // every project). Project mode: the form edits the project override and the
           // default is shown read-only via inheritedVariables.
-          environmentVariables: projectId
+          environmentVariables: teamId
             ? data.environmentVariables || []
+            : projectId
+              ? data.environmentVariables || []
+              : data.defaultEnvironmentVariables || [],
+          inheritedVariables: teamId || !projectId
+            ? []
             : data.defaultEnvironmentVariables || [],
-          inheritedVariables: projectId
-            ? data.defaultEnvironmentVariables || []
-            : [],
           existingFiles: data.files || [],
           newFiles: [],
           skills: reindexSkillDisplayOrders(data.skills || []),
@@ -726,7 +831,8 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           loadAvatar(data.guide.avatarUrl);
         }
       } else {
-        const data: AssistantDetailsDto = await api.guides.assistants.get(id, projectId);
+        const data: AssistantDetailsDto = await getAssistantInScope(scope, id);
+        rememberOwner(data.assistant.ownerTeamId);
         
         setFormData({
           name: data.assistant.name,
@@ -743,12 +849,14 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           customTools: data.customTools,
           contextOptions: data.contextOptions,
           authProviders: [],
-          environmentVariables: projectId
+          environmentVariables: teamId
             ? data.environmentVariables || []
+            : projectId
+              ? data.environmentVariables || []
+              : data.defaultEnvironmentVariables || [],
+          inheritedVariables: teamId || !projectId
+            ? []
             : data.defaultEnvironmentVariables || [],
-          inheritedVariables: projectId
-            ? data.defaultEnvironmentVariables || []
-            : [],
           existingFiles: data.files || [],
           newFiles: [],
           skills: reindexSkillDisplayOrders(data.skills || []),
@@ -769,7 +877,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
       }
     } catch (error: any) {
       showToast({ type: 'error', title: `Failed to load ${entityType}`, message: error.message });
-      navigate(projectId ? `/projects/${projectId}/guides` : '/guides');
+      navigate(guideBasePath(scope));
     } finally {
       setLoading(false);
     }
@@ -895,10 +1003,33 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     setSaving(true);
     try {
       if (isEditing && entityId) {
+        // R3 copy-on-edit: a GLOBAL row saved from team context is copied into the
+        // team first (same name, one-way); the update then lands on the copy. A 409
+        // means a team copy already exists - navigate the user to it.
+        let effectiveId = entityId;
+        if (isGlobalRowInTeamContext(scope) && scope.teamId) {
+          try {
+            const copy = isGuide
+              ? await api.teamGuides.guides.copyToTeam(scope.teamId, entityId)
+              : await api.teamGuides.assistants.copyToTeam(scope.teamId, entityId);
+            effectiveId = copy.id;
+            rememberOwner(copy.ownerTeamId ?? scope.teamId);
+            showToast({ type: 'success', title: 'Saved to team', message: 'A team copy of this global ' + entityType + ' was created; the global is unchanged.' });
+          } catch (copyError: any) {
+            if (copyError?.status === 409) {
+              showToast({ type: 'error', title: 'Team copy already exists', message: copyError.message || 'A guide or assistant with this name already exists in the team.' });
+              navigate(`${guideBasePath(scope)}`);
+              return;
+            }
+            showToast({ type: 'error', title: `Failed to save ${entityType}`, message: copyError.message });
+            return;
+          }
+        }
+
         // Update existing entity
         if (isGuide) {
           const updateDto: UpdateGuideDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -919,7 +1050,9 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             customTools: formData.customTools,
             contextOptions: contextOptionsToSave,
             authProviders: formData.authProviders,
-            environmentVariables: formData.environmentVariables,
+            // C1: team-context definition saves omit environment entirely; the env
+            // is saved separately at the chosen scope (Team or Project) after save.
+            environmentVariables: scope.teamId && !scope.projectId ? undefined : formData.environmentVariables,
             fileIdsToKeep,
             filesToAdd,
             skills: skillsToSave ?? [],
@@ -934,12 +1067,12 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             ),
           };
 
-          await api.guides.guides.update(entityId, updateDto);
+          await updateGuideInScope(scope, effectiveId, updateDto);
           showToast({ type: 'success', title: 'Guide updated successfully' });
           updateForm({ skills: normalizedSkills, pendingSkillUploads: [] });
         } else {
           const updateDto: UpdateAssistantDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -965,17 +1098,33 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             maxToolCallsPerTurn: formData.maxToolCallsPerTurn ?? null,
           };
 
-          await api.guides.assistants.update(entityId, updateDto);
+          await updateAssistantInScope(scope, effectiveId, updateDto);
           showToast({ type: 'success', title: 'Assistant updated successfully' });
         }
-        
+
+        // C1 split-save: in team context the definition save above carries NO
+        // environment (the DTO env fields are omitted) - the environment is saved
+        // separately at the chosen scope AFTER the definition, so a failed env
+        // save leaves the env untouched and surfaces the error.
+        if (scope.teamId && !scope.projectId && envScope !== undefined) {
+          try {
+            if (isGuide) {
+              await api.teamGuides.guides.saveEnvironment(scope.teamId, effectiveId, envScope.projectId, envVariables);
+            } else {
+              await api.teamGuides.assistants.saveEnvironment(scope.teamId, effectiveId, envScope.projectId, envVariables);
+            }
+          } catch (envError: any) {
+            showToast({ type: 'error', title: 'Environment save failed', message: envError.message || 'The definition was saved; the environment was left untouched.' });
+          }
+        }
+
         // Reload the entity to get updated data and cache-busted avatar
-        await loadEntity(entityId);
+        await loadEntity(effectiveId);
       } else {
         // Create new entity
         if (isGuide) {
           const createDto: CreateGuideDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -1010,13 +1159,13 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             ),
           };
 
-          const newGuide = await api.guides.guides.create(createDto);
+          const newGuide = await createGuideInScope(scope, createDto);
           showToast({ type: 'success', title: 'Guide created successfully' });
-          navigate(projectId ? `/projects/${projectId}/guides/guide/${newGuide.id}` : `/guides/guide/${newGuide.id}`);
+          navigate(`${guideBasePath(scope)}/guide/${newGuide.id}`);
           return;
         } else {
           const createDto: CreateAssistantDto = {
-            projectId,
+            ...(projectId ? { projectId } : {}),
             name: formData.name,
             description: formData.description,
             instructions,
@@ -1040,9 +1189,9 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             maxToolCallsPerTurn: formData.maxToolCallsPerTurn ?? null,
           };
 
-          const newAssistant = await api.guides.assistants.create(createDto);
+          const newAssistant = await createAssistantInScope(scope, createDto);
           showToast({ type: 'success', title: 'Assistant created successfully' });
-          navigate(projectId ? `/projects/${projectId}/guides/assistant/${newAssistant.id}` : `/guides/assistant/${newAssistant.id}`);
+          navigate(`${guideBasePath(scope)}/assistant/${newAssistant.id}`);
           return;
         }
       }
@@ -1061,7 +1210,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     } else {
       // Navigate to the appropriate tab based on entity type
       const tab = isGuide ? 'guides' : 'assistants';
-      navigate(projectId ? `/projects/${projectId}/guides?tab=${tab}` : `/guides?tab=${tab}`);
+      navigate(`${guideBasePath(scope)}?tab=${tab}`);
     }
   };
 
@@ -1070,14 +1219,14 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     setIsDirty(false);
     // Navigate to the appropriate tab based on entity type
     const tab = isGuide ? 'guides' : 'assistants';
-    navigate(projectId ? `/projects/${projectId}/guides?tab=${tab}` : `/guides?tab=${tab}`);
+    navigate(`${guideBasePath(scope)}?tab=${tab}`);
   };
 
   const handleExport = async () => {
     if (!isGuide || !entityId) return;
 
     try {
-      const blob = await api.guides.guides.export(entityId);
+      const blob = await exportGuideInScope(scope, entityId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1172,7 +1321,9 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
     if (!entityId) return;
     
     try {
-      const url = `${API_BASE_URL}/assistants/${entityId}/files/${fileId}/download`;
+      const url = teamId
+        ? `${API_BASE_URL}/teams/${encodeURIComponent(teamId)}/assistants/${entityId}/files/${fileId}/download`
+        : `${API_BASE_URL}/assistants/${entityId}/files/${fileId}/download`;
       const response = await fetch(url);
 
       if (!response.ok) {
@@ -1194,7 +1345,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
       console.error('Failed to download file:', error);
       showToast({ type: 'error', title: 'Failed to download file' });
     }
-  }, [entityId, showToast]);
+  }, [entityId, teamId, showToast]);
 
   useEffect(() => {
     if (!formData.modelId || catalogModels.length === 0) {
@@ -1301,6 +1452,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
 
           {activeTab === 'tools' && (
             <ToolsTab
+              teamId={teamId}
               selectedToolIds={formData.selectedToolIds}
               customTools={formData.customTools}
               contextOptions={formData.contextOptions}
@@ -1369,10 +1521,22 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
           {activeTab === 'environment' && (
             <EnvironmentConfig
               entityLabel={isGuide ? 'guide' : 'assistant'}
-              variables={formData.environmentVariables}
-              onChange={(environmentVariables) => updateForm({ environmentVariables })}
-              mode={projectId ? 'project' : 'default'}
-              inheritedVariables={projectId ? formData.inheritedVariables : []}
+              variables={teamId && !projectId ? envVariables : formData.environmentVariables}
+              onChange={teamId && !projectId ? setEnvVariables : (environmentVariables) => updateForm({ environmentVariables })}
+              mode={teamId || !projectId ? 'default' : 'project'}
+              inheritedVariables={teamId || !projectId ? [] : formData.inheritedVariables}
+              // R4: in team context the SAME tab gains one scope control -
+              // Team (shared by all projects) or a specific Project override.
+              scope={teamId && !projectId
+                ? {
+                    value: envScope?.projectId ?? '__team__',
+                    projects: envProject ? [envProject] : [],
+                    onChange: (value: string) => {
+                      setEnvVariables([]);
+                      setEnvScope({ projectId: value === '__team__' ? undefined : value });
+                    },
+                  }
+                : undefined}
             />
           )}
 
@@ -1387,6 +1551,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
 
           {activeTab === 'crew' && isGuide && (
             <CrewTab
+              teamId={teamId}
               projectId={projectId}
               selectedAssistantIds={formData.crewMemberIds}
               crewMemberLimitById={formData.crewMemberLimitById}
@@ -1422,6 +1587,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId }: Ba
             setPreviewFileId(null);
           }}
           fileId={previewFileId}
+          teamId={teamId}
           assistantId={!isGuide ? entityId : undefined}
           guideId={isGuide ? entityId : undefined}
         />

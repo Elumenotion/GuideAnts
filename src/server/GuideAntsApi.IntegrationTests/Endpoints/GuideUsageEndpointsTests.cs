@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -16,6 +17,10 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 [TestClass]
 public sealed class GuideUsageEndpointsTests : BaseEndpointTest
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static Task ClassInitialize(TestContext context) => InitializeSharedFactoryAsync(context);
 
@@ -423,7 +428,7 @@ public sealed class GuideUsageEndpointsTests : BaseEndpointTest
     {
         var response = await Client.PostAsJsonAsync("/api/projects", new { title = "Guide Usage Project", description = "Coverage test" });
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ProjectDto>() ?? throw new InvalidOperationException("Failed to create project.");
+        return await response.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions) ?? throw new InvalidOperationException("Failed to create project.");
     }
 
     private async Task<NotebookDto> CreateTestNotebookAsync(Guid projectId)

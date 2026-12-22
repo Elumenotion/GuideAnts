@@ -188,7 +188,8 @@ export function ProjectProvider({ children, projectId }: ProjectProviderProps) {
 
 
     const canEdit = React.useCallback(() => role === 'Admin' || role === 'Contributor', [role]);
-    const isOwner = React.useCallback(() => role === 'Admin', [role]);
+    // P7/FR-8: project ownership is per-project (userRole), not the global role.
+    const isOwner = React.useCallback(() => state.project?.userRole === 'Owner', [state.project?.userRole]);
 
     React.useEffect(() => {
         dispatch({ type: 'SET_CURRENT_USER_EMAIL', payload: user?.email ?? null });

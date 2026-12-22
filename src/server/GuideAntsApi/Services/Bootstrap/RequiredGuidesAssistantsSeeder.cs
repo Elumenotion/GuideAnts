@@ -81,7 +81,7 @@ public sealed class RequiredGuidesAssistantsSeeder : IRequiredGuidesAssistantsSe
                 guideName,
                 seedSource.DisplayName);
 
-            await _guideExportImportService.ImportGuideAsync(stream);
+            await _guideExportImportService.ImportGuideAsync(null, stream);
         }
     }
 
@@ -121,7 +121,7 @@ public sealed class RequiredGuidesAssistantsSeeder : IRequiredGuidesAssistantsSe
                 assistantName,
                 seedSource.DisplayName);
 
-            await _guideExportImportService.ImportAssistantAsync(stream);
+            await _guideExportImportService.ImportAssistantAsync(null, stream);
         }
     }
 

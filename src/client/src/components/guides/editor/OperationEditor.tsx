@@ -4,12 +4,13 @@ import { OpenApiOperation } from '../../../types/guides';
 import { api } from '../../../services/api';
 
 interface OperationEditorProps {
+  teamId?: string;
   operation: OpenApiOperation;
   onClose: () => void;
   onSave: (operationId: string, schemaFragment: string) => Promise<void>;
 }
 
-export function OperationEditor({ operation, onClose, onSave }: OperationEditorProps) {
+export function OperationEditor({ teamId, operation, onClose, onSave }: OperationEditorProps) {
   const [schemaFragment, setSchemaFragment] = useState(operation.schemaFragment || '');
   const [toolDefinition, setToolDefinition] = useState(operation.toolDefinition || '');
   const [saving, setSaving] = useState(false);
@@ -94,10 +95,15 @@ export function OperationEditor({ operation, onClose, onSave }: OperationEditorP
     setError(null);
 
     try {
-      const data = await api.guides.operations.preview({
-        schemaFragmentJson: schemaFragment,
-        openApiSpecJson: '{}', // Not used in preview
-      });
+      const data = teamId
+        ? await api.teamGuides.operations.preview(teamId, {
+            schemaFragmentJson: schemaFragment,
+            openApiSpecJson: '{}', // Not used in preview
+          })
+        : await api.guides.operations.preview({
+            schemaFragmentJson: schemaFragment,
+            openApiSpecJson: '{}', // Not used in preview
+          });
 
       setToolDefinition(data.toolDefinition);
       setActiveView('tool'); // Switch to tool definition view

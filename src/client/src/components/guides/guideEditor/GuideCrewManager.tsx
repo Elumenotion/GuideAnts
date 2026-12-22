@@ -8,6 +8,7 @@ import { CrewMemberLimitOverrideField } from '../editor/crew/CrewMemberLimitOver
 import { CrewMemberTurnContextToggle } from '../editor/crew/CrewMemberTurnContextToggle';
 
 interface GuideCrewManagerProps {
+  teamId?: string;
   projectId?: string;
   selectedAssistantIds: string[];
   crewMemberLimitById: Record<string, number | null | undefined>;
@@ -24,16 +25,14 @@ interface AssistantOption {
   name: string;
   description: string;
   avatarUrl?: string;
-  isGlobal: boolean;
 }
 
 interface AssistantAvatarProps {
   avatarUrl?: string;
   name: string;
-  isGlobal: boolean;
 }
 
-function AssistantAvatar({ avatarUrl, name, isGlobal }: AssistantAvatarProps) {
+function AssistantAvatar({ avatarUrl, name }: AssistantAvatarProps) {
   const [avatarObjectUrl, setAvatarObjectUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,9 +86,7 @@ function AssistantAvatar({ avatarUrl, name, isGlobal }: AssistantAvatarProps) {
 
   return (
     <div
-      className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${
-        isGlobal ? 'bg-gradient-to-br from-blue-500 to-purple-500' : 'bg-gradient-to-br from-green-500 to-teal-500'
-      }`}
+      className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold bg-gradient-to-br from-blue-500 to-purple-500"
     >
       {name[0].toUpperCase()}
     </div>
@@ -97,6 +94,7 @@ function AssistantAvatar({ avatarUrl, name, isGlobal }: AssistantAvatarProps) {
 }
 
 export function GuideCrewManager({
+  teamId,
   projectId,
   selectedAssistantIds,
   crewMemberLimitById,
@@ -120,7 +118,7 @@ export function GuideCrewManager({
   const loadAssistants = async () => {
     try {
       const [teamData, globalData] = await Promise.all([
-        api.guides.assistants.list(),
+        teamId ? api.teamGuides.assistants.list(teamId) : api.guides.assistants.list(),
         api.guides.catalogs.globalAssistants(),
       ]);
       setTeamAssistants(teamData);
@@ -140,14 +138,12 @@ export function GuideCrewManager({
       name: a.name,
       description: a.description,
       avatarUrl: a.avatarUrl,
-      isGlobal: false,
     })),
     ...globalAssistants.map((a) => ({
       id: a.id,
       name: a.name,
       description: a.description,
       avatarUrl: a.avatarUrl,
-      isGlobal: true,
     })),
   ];
 
@@ -233,21 +229,11 @@ export function GuideCrewManager({
                         <AssistantAvatar
                           avatarUrl={assistant.avatarUrl}
                           name={assistant.name}
-                          isGlobal={assistant.isGlobal}
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-medium text-gray-900 truncate">
                               {assistant.name}
-                            </span>
-                            <span
-                              className={`text-xs px-2 py-0.5 rounded ${
-                                assistant.isGlobal
-                                  ? 'bg-blue-100 text-blue-700'
-                                  : 'bg-green-100 text-green-700'
-                              }`}
-                            >
-                              {assistant.isGlobal ? 'Global' : 'Custom'}
                             </span>
                           </div>
                           <p className="text-xs text-gray-500 truncate">{assistant.description}</p>
@@ -319,7 +305,6 @@ export function GuideCrewManager({
                       <AssistantAvatar
                         avatarUrl={assistant.avatarUrl}
                         name={assistant.name}
-                        isGlobal={assistant.isGlobal}
                       />
 
                       {/* Info and per-member options */}
@@ -328,15 +313,6 @@ export function GuideCrewManager({
                           <div className="flex min-w-0 items-center gap-2">
                             <span className="truncate text-sm font-medium text-gray-900">
                               {assistant.name}
-                            </span>
-                            <span
-                              className={`shrink-0 rounded px-2 py-0.5 text-xs ${
-                                assistant.isGlobal
-                                  ? 'bg-blue-100 text-blue-700'
-                                  : 'bg-green-100 text-green-700'
-                              }`}
-                            >
-                              {assistant.isGlobal ? 'Global' : 'Custom'}
                             </span>
                           </div>
                           <button
@@ -352,6 +328,7 @@ export function GuideCrewManager({
                           </button>
                         </div>
                         <CrewMemberLimitsRow
+                          teamId={teamId}
                           projectId={projectId}
                           assistantId={assistant.id}
                           assistantName={assistant.name}

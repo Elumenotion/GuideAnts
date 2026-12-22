@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.IntegrationTests.Infrastructure;
 using GuideAntsApi.Models;
@@ -10,6 +14,10 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 [TestClass]
 public sealed class AuthorizationMatrixEndpointsTests : BaseEndpointTest
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private static readonly Guid MatrixUserId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private const string MatrixUserEmail = "matrix.user@example.com";
     private const string MatrixUserName = "Matrix User";
@@ -31,12 +39,30 @@ public sealed class AuthorizationMatrixEndpointsTests : BaseEndpointTest
     public async Task RepresentativeEndpointGuards_MatchRoleMatrixAndToolbarSplit()
     {
         UseRole(Role.Admin);
+        await ProjectAccessTestSeeding.EnsureUserTeamAsync(SharedFactory!.Services, MatrixUserId, MatrixUserName, MatrixUserEmail, Role.Admin);
         var seedProjectResponse = await Client.PostAsJsonAsync(
             "/api/projects",
             new CreateProjectDto($"matrix-seed-{Guid.NewGuid():N}", "Authorization matrix seed"));
         seedProjectResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var seedProject = await seedProjectResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var seedProject = await seedProjectResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         seedProject.Should().NotBeNull();
+
+        // P2: the header-toolbar legs below now require project membership;
+        // grant the matrix user an Owner row on the seeded project.
+        using (var seedScope = SharedFactory!.Services.CreateScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<GuideAntsApi.DataModel.ApplicationDbContext>();
+            if (!await seedDb.ProjectUserRoles.AnyAsync(r => r.ProjectId == seedProject!.Id && r.UserId == MatrixUserId))
+            {
+                seedDb.ProjectUserRoles.Add(new GuideAntsApi.DataModel.Models.ProjectUserRole
+                {
+                    ProjectId = seedProject.Id,
+                    UserId = MatrixUserId,
+                    Role = GuideAntsApi.DataModel.Models.ProjectRole.Owner
+                });
+                await seedDb.SaveChangesAsync();
+            }
+        }
 
         var seedNotebookResponse = await Client.PostAsJsonAsync(
             $"/api/projects/{seedProject!.Id}/notebooks",

@@ -1,6 +1,9 @@
 using GuideAntsApi.Models;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -25,8 +28,9 @@ public static class LinkEndpoints
             .WithOpenApi();
 
         // Create a new link
-        group.MapPost("/", async (Guid projectId, CreateLinkDto createLinkDto, ILinkService linkService) =>
+        group.MapPost("/", async (Guid projectId, CreateLinkDto createLinkDto, ILinkService linkService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var link = await linkService.CreateAsync(projectId, createLinkDto.Url);
             return Results.Created($"/api/projects/{projectId}/links/{link.Id}", link);
         })
@@ -38,8 +42,9 @@ public static class LinkEndpoints
         .Produces(StatusCodes.Status404NotFound);
 
         // Update a link
-        group.MapPut("/{linkId}", async (Guid projectId, Guid linkId, UpdateLinkDto updateLinkDto, ILinkService linkService) =>
+        group.MapPut("/{linkId}", async (Guid projectId, Guid linkId, UpdateLinkDto updateLinkDto, ILinkService linkService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var link = await linkService.UpdateAsync(projectId, linkId, updateLinkDto.Url);
             if (link == null)
                 return Results.NotFound();
@@ -53,8 +58,9 @@ public static class LinkEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Delete a link
-        group.MapDelete("/{linkId}", async (Guid projectId, Guid linkId, ILinkService linkService) =>
+        group.MapDelete("/{linkId}", async (Guid projectId, Guid linkId, ILinkService linkService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var result = await linkService.DeleteAsync(projectId, linkId);
             if (!result)
                 return Results.NotFound();
@@ -68,8 +74,9 @@ public static class LinkEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get a specific link
-        group.MapGet("/{linkId}", async (Guid projectId, Guid linkId, ILinkService linkService) =>
+        group.MapGet("/{linkId}", async (Guid projectId, Guid linkId, ILinkService linkService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var link = await linkService.GetAsync(projectId, linkId);
             if (link == null)
                 return Results.NotFound();
@@ -82,8 +89,9 @@ public static class LinkEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get all links for a project
-        group.MapGet("/", async (Guid projectId, ILinkService linkService) =>
+        group.MapGet("/", async (Guid projectId, ILinkService linkService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var links = await linkService.GetAllForProjectAsync(projectId);
             return Results.Ok(links);
         })

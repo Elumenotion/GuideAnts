@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router';
-import { useProject } from '../contexts/ProjectContext';
+import { useProject, ProjectProvider } from '../contexts/ProjectContext';
 import { api } from '../services/api';
 import type { GuideDto, AssistantDto, PublishedGuideDto, PublishGuideDto, UpdatePublishedGuideDto } from '../types/guides';
+import type { TeamReadDto } from '../types/team';
+import type { ProjectDetailsDto } from '../types/project';
 import { useToast } from '../components/common/Toast';
 import { useLoadErrorToast } from '../features/notifications/errorToasts';
 import { ProjectLayout } from '../components/layouts/ProjectLayout';
@@ -28,6 +30,15 @@ import { CreateFolderDto } from '../types/project';
 import { useRegisterTour } from '../tour/useRegisterTour';
 
 export default function GuidesDashboard() {
+  const { teamId } = useParams<{ teamId: string }>();
+  // R1/R7: one guide surface, two contexts. The team route renders the SAME page
+  // component (this file) with team data; the project route keeps HEAD behavior.
+  // The project-dependent hooks live in ProjectGuidesSurface; the team branch
+  // reuses every visual piece below (header, tabs, filter bar, cards, layout).
+  return teamId ? <TeamGuidesSurfaceInner teamId={teamId} /> : <ProjectGuidesSurface />;
+}
+
+function ProjectGuidesSurface() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,7 +50,6 @@ export default function GuidesDashboard() {
     expandedSections,
     setSelectedItem,
     toggleSection,
-    isOwner,
     renameFile
   } = useProject();
   const { showToast } = useToast();
@@ -91,13 +101,18 @@ export default function GuidesDashboard() {
     uploadFiles: uploadFilesToFolder,
   } = useFolderOperations(projectId || '');
 
+  const teamId = project?.teamId ?? null;
+
   useEffect(() => {
+    if (!projectId) return;
     const loadData = async () => {
       setLoading(true);
       try {
+        // FR-11: project guide surface shows global guides plus the guides
+        // of the project's team, tagged with ownerTeamId.
         const [guidesData, assistantsData] = await Promise.all([
-          api.guides.guides.list(projectId),
-          api.guides.assistants.list(),
+          api.guides.projectGuides.list(projectId, teamId),
+          api.guides.projectGuides.listAssistants(projectId, teamId),
         ]);
         setGuides(guidesData);
         setAssistants(assistantsData);
@@ -109,7 +124,7 @@ export default function GuidesDashboard() {
     };
 
     loadData();
-  }, [projectId]);
+  }, [projectId, teamId]);
 
   // Load published guides for current project
   useEffect(() => {
@@ -118,8 +133,10 @@ export default function GuidesDashboard() {
 
       try {
         const results = await Promise.all(
-          guides.map(guide => 
-            api.guides.guides.getPublishedInProject(guide.id, projectId)
+          guides.map(guide =>
+            (guide.ownerTeamId
+              ? api.teamGuides.guides.getPublishedInProject(guide.ownerTeamId, guide.id, projectId)
+              : api.guides.guides.getPublishedInProject(guide.id, projectId))
               .catch(err => {
                 console.error('Failed to get publish status for guide', guide.id, err);
                 showLoadError('GuidesDashboard:publishStatus', "Couldn't load publish status", err);
@@ -203,20 +220,35 @@ export default function GuidesDashboard() {
     }
   };
 
+  const ownerTeamIdOf = (id: string, list: Array<{ id: string; ownerTeamId?: string | null }>) =>
+    list.find((item) => item.id === id)?.ownerTeamId ?? null;
+
   const handleEditGuide = (guideId: string) => {
-    navigate(`/projects/${projectId}/guides/guide/${guideId}`);
+    const ownerTeamId = ownerTeamIdOf(guideId, guides);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/guide/${guideId}`
+      : `/projects/${projectId}/guides/guide/${guideId}`);
   };
 
   const handleReportGuide = (guideId: string) => {
-    navigate(`/projects/${projectId}/guides/guide/${guideId}/usage`);
+    const ownerTeamId = ownerTeamIdOf(guideId, guides);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/guide/${guideId}/usage`
+      : `/projects/${projectId}/guides/guide/${guideId}/usage`);
   };
 
   const handleEditAssistant = (assistantId: string) => {
-    navigate(`/projects/${projectId}/guides/assistant/${assistantId}`);
+    const ownerTeamId = ownerTeamIdOf(assistantId, assistants);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/assistant/${assistantId}`
+      : `/projects/${projectId}/guides/assistant/${assistantId}`);
   };
 
   const handleReportAssistant = (assistantId: string) => {
-    navigate(`/projects/${projectId}/guides/assistant/${assistantId}/usage`);
+    const ownerTeamId = ownerTeamIdOf(assistantId, assistants);
+    navigate(ownerTeamId
+      ? `/teams/${ownerTeamId}/guides/assistant/${assistantId}/usage`
+      : `/projects/${projectId}/guides/assistant/${assistantId}/usage`);
   };
 
   const handleDeleteGuide = async (guideId: string) => {
@@ -235,11 +267,21 @@ export default function GuidesDashboard() {
 
     try {
       if (deleteConfirmation.type === 'guide') {
-        await api.guides.guides.delete(deleteConfirmation.id);
+        const guide = guides.find((g) => g.id === deleteConfirmation.id);
+        if (guide?.ownerTeamId) {
+          await api.teamGuides.guides.delete(guide.ownerTeamId, deleteConfirmation.id);
+        } else {
+          await api.guides.guides.delete(deleteConfirmation.id);
+        }
         setGuides(guides.filter((g) => g.id !== deleteConfirmation.id));
         showToast({ type: 'success', title: 'Guide deleted successfully' });
       } else {
-        await api.guides.assistants.delete(deleteConfirmation.id);
+        const assistant = assistants.find((a) => a.id === deleteConfirmation.id);
+        if (assistant?.ownerTeamId) {
+          await api.teamGuides.assistants.delete(assistant.ownerTeamId, deleteConfirmation.id);
+        } else {
+          await api.guides.assistants.delete(deleteConfirmation.id);
+        }
         setAssistants(assistants.filter((a) => a.id !== deleteConfirmation.id));
         showToast({ type: 'success', title: 'Assistant deleted successfully' });
       }
@@ -325,10 +367,9 @@ export default function GuidesDashboard() {
         projectId,
       };
 
-      const result = await api.guides.guides.publish(
-        publishDialogState.guide.id,
-        publishDto
-      );
+      const result = publishDialogState.guide.ownerTeamId
+        ? await api.teamGuides.guides.publish(publishDialogState.guide.ownerTeamId, publishDialogState.guide.id, publishDto)
+        : await api.guides.guides.publish(publishDialogState.guide.id, publishDto);
 
       // Update published guides map
       setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, result));
@@ -437,8 +478,10 @@ export default function GuidesDashboard() {
 
   const handleExportGuide = async (guideId: string) => {
     try {
-      const blob = await api.guides.guides.export(guideId);
       const guide = guides.find((g) => g.id === guideId);
+      const blob = guide?.ownerTeamId
+        ? await api.teamGuides.guides.export(guide.ownerTeamId, guideId)
+        : await api.guides.guides.export(guideId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -461,7 +504,7 @@ export default function GuidesDashboard() {
         message: warnings.length > 0 ? warnings.join('\n') : undefined,
         duration: warnings.length > 0 ? 12000 : undefined
       });
-      const guidesData = await api.guides.guides.list(projectId);
+      const guidesData = await api.guides.projectGuides.list(projectId!, teamId);
       setGuides(guidesData);
     } catch (error: any) {
       showToast({ type: 'error', title: 'Failed to import guide', message: error.message });
@@ -478,7 +521,7 @@ export default function GuidesDashboard() {
         message: warnings.length > 0 ? warnings.join('\n') : undefined,
         duration: warnings.length > 0 ? 12000 : undefined
       });
-      const assistantsData = await api.guides.assistants.list();
+      const assistantsData = await api.guides.projectGuides.listAssistants(projectId!, teamId);
       setAssistants(assistantsData);
     } catch (error: any) {
       showToast({ type: 'error', title: 'Failed to import assistant', message: error.message });
@@ -487,8 +530,10 @@ export default function GuidesDashboard() {
 
   const handleExportAssistant = async (assistantId: string) => {
     try {
-      const blob = await api.guides.assistants.export(assistantId);
       const assistant = assistants.find((a) => a.id === assistantId);
+      const blob = assistant?.ownerTeamId
+        ? await api.teamGuides.assistants.export(assistant.ownerTeamId, assistantId)
+        : await api.guides.assistants.export(assistantId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -849,7 +894,6 @@ export default function GuidesDashboard() {
         onSectionToggle={toggleSection}
         onItemSelect={handleItemSelect}
         disabled={false}
-        isCurrentUserOwner={isOwner()}
         // Folder tree and notebooks from polling
         folderTree={sidebarFolderTree}
         notebooks={sidebarNotebooks}
@@ -912,6 +956,615 @@ export default function GuidesDashboard() {
           onPublishedGuideUpdated={handlePublishedGuideUpdated}
         />
       )}
+    </>
+  );
+}
+
+
+function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { showToast } = useToast();
+  const [team, setTeam] = useState<TeamReadDto | null>(null);
+  // R4: the scope choices are the TEAM or THE CURRENT PROJECT - this team's project
+  // the surface renders in (teamProjects[0], loaded below), never an enumeration.
+  const [currentProject, setCurrentProject] = useState<{ id: string; title: string } | null>(null);
+  const [guides, setGuides] = useState<GuideDto[]>([]);
+  const [assistants, setAssistants] = useState<AssistantDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{
+    type: 'guide' | 'assistant';
+    id: string;
+    name: string;
+  } | null>(null);
+  // The caller's projects in this team - drives the sidebar back-navigation so
+  // Team Guides is NOT a one-way trip: every section is this team's projects.
+  const [teamProjects, setTeamProjects] = useState<Array<{ id: string; title: string }>>([]);
+
+  const activeTab = (searchParams.get('tab') || 'guides') as GuidesTab;
+
+  const loadData = async () => {
+    setLoading(true);
+    setAccessDenied(false);
+    try {
+      const myTeams = await api.teams.me();
+      const mine = myTeams.find((t) => t.teamId === teamId);
+      if (!mine || mine.teamRole !== 'Owner') {
+        setAccessDenied(true);
+        setTeam(mine ?? null);
+        return;
+      }
+      setTeam(mine);
+      // R2: merged lists - global UNION team, tagged with ownerTeamId.
+      const [guidesData, assistantsData] = await Promise.all([
+        api.teamGuides.guides.listMerged(teamId),
+        api.teamGuides.assistants.listMerged(teamId),
+      ]);
+      setGuides(guidesData);
+      setAssistants(assistantsData);
+      // Back-navigation: load this team's projects so the sidebar offers the
+      // same return path as the project builder page. The first one is also
+      // THE CURRENT PROJECT for the R4 environment scope (Team or this project).
+      try {
+        const allProjects = await api.projects.getUserProjects();
+        const mine = allProjects
+          .filter((p) => p.teamId === teamId)
+          .map((p) => ({ id: p.id, title: p.title }));
+        setTeamProjects(mine);
+        setCurrentProject(mine[0] ?? null);
+      } catch {
+        setTeamProjects([]);
+        setCurrentProject(null);
+      }
+    } catch (error: any) {
+      if (error?.status === 404 || error?.status === 403) {
+        setAccessDenied(true);
+      } else {
+        showToast({ type: 'error', title: 'Failed to load data', message: error.message });
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamId]);
+
+
+
+  const filteredGuides = useMemo(() => {
+    if (!searchTerm) return guides;
+    const term = searchTerm.toLowerCase();
+    return guides.filter(
+      (g) =>
+        g.name.toLowerCase().includes(term) ||
+        g.description.toLowerCase().includes(term) ||
+        g.modelName?.toLowerCase().includes(term)
+    );
+  }, [guides, searchTerm]);
+
+  const filteredAssistants = useMemo(() => {
+    if (!searchTerm) return assistants;
+    const term = searchTerm.toLowerCase();
+    return assistants.filter(
+      (a) =>
+        a.name.toLowerCase().includes(term) ||
+        a.description.toLowerCase().includes(term) ||
+        a.modelName?.toLowerCase().includes(term) ||
+        a.crewNames?.some((c) => c.toLowerCase().includes(term))
+    );
+  }, [assistants, searchTerm]);
+
+  // R4: editor links carry ?projectId= of the current project so the environment
+  // scope control offers Team or THIS project - never the whole team list.
+  const projectIdQuery = currentProject ? `?projectId=${encodeURIComponent(currentProject.id)}` : '';
+  const handleCreateGuide = () => navigate(`/teams/${teamId}/guides/guide/new${projectIdQuery}`);
+  const handleCreateAssistant = () => navigate(`/teams/${teamId}/guides/assistant/new${projectIdQuery}`);
+  const handleEditGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}${projectIdQuery}`);
+  const handleReportGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}/usage`);
+  const handleEditAssistant = (assistantId: string) => navigate(`/teams/${teamId}/guides/assistant/${assistantId}${projectIdQuery}`);
+  const handleReportAssistant = (assistantId: string) =>
+    navigate(`/teams/${teamId}/guides/assistant/${assistantId}/usage`);
+
+  const handleDeleteGuide = (guideId: string) => {
+    const guide = guides.find((g) => g.id === guideId);
+    if (!guide) return;
+    setDeleteConfirmation({ type: 'guide', id: guideId, name: guide.name });
+  };
+
+  const handleDeleteAssistant = (assistantId: string) => {
+    const assistant = assistants.find((a) => a.id === assistantId);
+    if (!assistant) return;
+    setDeleteConfirmation({ type: 'assistant', id: assistantId, name: assistant.name });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirmation) return;
+    try {
+      if (deleteConfirmation.type === 'guide') {
+        const guide = guides.find((g) => g.id === deleteConfirmation.id);
+        // Global rows cannot be deleted from a team (R3 one-way): the server
+        // rejects with 404/403; team rows delete through the team endpoint.
+        if (guide?.ownerTeamId === teamId) {
+          await api.teamGuides.guides.delete(teamId, deleteConfirmation.id);
+        } else {
+          showToast({ type: 'error', title: 'Cannot delete a global guide from a team', message: 'Global guides are managed by a global admin.' });
+          return;
+        }
+        setGuides(guides.filter((g) => g.id !== deleteConfirmation.id));
+        showToast({ type: 'success', title: 'Guide deleted successfully' });
+      } else {
+        const assistant = assistants.find((a) => a.id === deleteConfirmation.id);
+        if (assistant?.ownerTeamId === teamId) {
+          await api.teamGuides.assistants.delete(teamId, deleteConfirmation.id);
+        } else {
+          showToast({ type: 'error', title: 'Cannot delete a global assistant from a team', message: 'Global assistants are managed by a global admin.' });
+          return;
+        }
+        setAssistants(assistants.filter((a) => a.id !== deleteConfirmation.id));
+        showToast({ type: 'success', title: 'Assistant deleted successfully' });
+      }
+    } catch (error: any) {
+      showToast({ type: 'error', title: `Failed to delete ${deleteConfirmation.type}`, message: error.message });
+    } finally {
+      setDeleteConfirmation(null);
+    }
+  };
+
+  const handleExportGuide = async (guideId: string) => {
+    try {
+      const guide = guides.find((g) => g.id === guideId);
+      const blob = guide?.ownerTeamId
+        ? await api.teamGuides.guides.export(guide.ownerTeamId, guideId)
+        : await api.guides.guides.export(guideId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `guide-${guide?.name || guideId}-${Date.now()}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast({ type: 'success', title: 'Guide exported successfully' });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Failed to export guide', message: error.message });
+    }
+  };
+
+  const handleExportAssistant = async (assistantId: string) => {
+    try {
+      const assistant = assistants.find((a) => a.id === assistantId);
+      const blob = assistant?.ownerTeamId
+        ? await api.teamGuides.assistants.export(assistant.ownerTeamId, assistantId)
+        : await api.guides.assistants.export(assistantId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `assistant-${assistant?.name || assistantId}-${Date.now()}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast({ type: 'success', title: 'Assistant exported successfully' });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Failed to export assistant', message: error.message });
+    }
+  };
+
+  if (accessDenied) {
+    return (
+      <div className="h-full overflow-auto bg-gray-50 p-4 md:p-8">
+        <div className="max-w-7xl mx-auto">
+          <h1 className="text-xl font-semibold mb-2">Team guides</h1>
+          <p className="text-sm text-gray-600">
+            You do not have access to manage this team's guides. Only team Owners can manage team guides.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const content = (
+    <div className="h-full flex flex-col -m-4" data-tour-id="guides.page.container">
+      <GuidesHeader
+        activeTab={activeTab}
+        onCreateGuide={handleCreateGuide}
+        onCreateAssistant={handleCreateAssistant}
+      />
+
+      {activeTab !== 'skillstore' && activeTab !== 'apiendpoints' && (
+        <GuidesFilterBar
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+        />
+      )}
+
+      <GuidesTabs
+        activeTab={activeTab}
+        onTabChange={(tab) => setSearchParams({ tab })}
+        guidesCount={guides.length}
+        assistantsCount={assistants.length}
+        showApiEndpoints
+      />
+
+      <div className="flex-1 overflow-auto p-6 bg-gray-50" data-tour-id="guides.list.container">
+        {loading ? (
+          <div className="flex items-center justify-center h-full">
+            <LoadingSpinner message="Loading..." />
+          </div>
+        ) : activeTab === 'guides' ? (
+          filteredGuides.length === 0 ? (
+            searchTerm ? (
+              <EmptyState type="search" />
+            ) : (
+              <EmptyState type="guides" onCreateGuide={handleCreateGuide} />
+            )
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-tour-id="guides.list.guides">
+              {filteredGuides.map((guide) => (
+                <GuideCard
+                  key={guide.id}
+                  guide={guide}
+                  canManage
+                  onEdit={handleEditGuide}
+                  onDelete={handleDeleteGuide}
+                  onExport={handleExportGuide}
+                  onReport={handleReportGuide}
+                />
+              ))}
+            </div>
+          )
+        ) : filteredAssistants.length === 0 ? (
+          searchTerm ? (
+            <EmptyState type="search" />
+          ) : (
+            <EmptyState type="assistants" onCreateAssistant={handleCreateAssistant} />
+          )
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-tour-id="guides.list.assistants">
+            {filteredAssistants.map((assistant) => (
+              <AssistantCard
+                key={assistant.id}
+                assistant={assistant}
+                canManage
+                onEdit={handleEditAssistant}
+                onDelete={handleDeleteAssistant}
+                onExport={handleExportAssistant}
+                onReport={handleReportAssistant}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  // The caller's first project in this team, when one exists: the SAME real
+  // project that the project builder page renders. Loading it through the
+  // provider gives the sidebar its notebooks, files, links, members and
+  // Job Schedule exactly as on /projects/:id/guides - and every sidebar item
+  // navigates back to that project. Team Guides itself is not a project, so
+  // when the team has no projects we fall back to an inert carrier.
+  const returnProjectId = teamProjects[0]?.id;
+  const teamProject: ProjectDetailsDto = {
+    id: returnProjectId ?? (undefined as unknown as string),
+    title: team?.name ? `${team.name} - Team Guides` : 'Team Guides',
+    description: 'Guides shared across this team\u2019s projects',
+    created: new Date().toISOString(),
+    notebooks: [],
+    contentFiles: [],
+    folders: [],
+    links: [],
+    semiStructuredDatas: [],
+    canCreateContent: false,
+    teamId,
+    teamName: team?.name ?? null,
+    userRole: 'Reader',
+  };
+
+  if (!returnProjectId) {
+    // No projects in this team yet: the builder content still renders, with the
+    // header's Home button and the top bar as the return path (as before).
+    return (
+      <>
+        <ProjectLayout
+          project={teamProject}
+          sidebar={
+            <SidebarContainer>
+              <ProjectSidebar
+                project={teamProject}
+                expandedSections={new Set()}
+                selectedItem={null}
+                onSectionToggle={() => {}}
+                onItemSelect={() => {}}
+                disabled
+              />
+            </SidebarContainer>
+          }
+          content={content}
+          onBack={() => navigate('/')}
+          canEdit={false}
+          title="Guides & Assistants"
+          subtitle="Manage guides and assistants"
+          tourScreenId="guides.dashboard"
+        />
+
+        <ConfirmationDialog
+          isOpen={!!deleteConfirmation}
+          onClose={() => setDeleteConfirmation(null)}
+          onConfirm={handleConfirmDelete}
+          title={`Delete ${deleteConfirmation?.type === 'guide' ? 'Guide' : 'Assistant'}`}
+          message={`Are you sure you want to delete "${deleteConfirmation?.name}"? This action cannot be undone.`}
+          confirmText="Delete"
+          cancelText="Cancel"
+          confirmButtonClass="bg-red-600 hover:bg-red-700 text-white"
+        />
+      </>
+    );
+  }
+
+  // Real-project render: the sidebar shows the caller's first team project
+  // (loaded by ProjectProvider), so Notebooks/Files/Project Members/Job
+  // Schedule navigate exactly as on /projects/:id/guides, and Team Guides
+  // remains the single entry. The list above stays team-scoped.
+  return (
+    <ProjectProvider projectId={returnProjectId}>
+      <TeamGuidesSurfaceWithProject
+        content={content}
+        deleteConfirmation={deleteConfirmation}
+        setDeleteConfirmation={setDeleteConfirmation}
+        handleConfirmDelete={handleConfirmDelete}
+      />
+    </ProjectProvider>
+  );
+}
+
+function TeamGuidesSurfaceWithProject({
+  content,
+  deleteConfirmation,
+  setDeleteConfirmation,
+  handleConfirmDelete,
+}: {
+  content: React.ReactNode;
+  deleteConfirmation: { type: 'guide' | 'assistant'; id: string; name: string } | null;
+  setDeleteConfirmation: React.Dispatch<React.SetStateAction<{ type: 'guide' | 'assistant'; id: string; name: string } | null>>;
+  handleConfirmDelete: () => Promise<void>;
+}) {
+  const navigate = useNavigate();
+  const {
+    project,
+    error: projectError,
+    isLoading: projectLoading,
+    selectedItem,
+    expandedSections,
+    setSelectedItem,
+    toggleSection,
+    renameFile,
+  } = useProject();
+  const { showToast } = useToast();
+
+  const {
+    folderTree: sidebarFolderTree,
+    refresh: refreshSidebarFiles,
+  } = useProjectFilesPolling({
+    projectId: project?.id || '',
+    enabled: !!project,
+    pollInterval: 60000,
+  });
+
+  const {
+    notebooks: sidebarNotebooks,
+    refresh: refreshSidebarNotebooks,
+  } = useProjectNotebooksPolling({
+    projectId: project?.id || '',
+    enabled: !!project,
+    pollInterval: 60000,
+  });
+
+  const {
+    createFolder,
+    updateFolder,
+    deleteFolder,
+    moveFile,
+    uploadFiles: uploadFilesToFolder,
+  } = useFolderOperations(project?.id || '');
+
+  if (projectLoading) {
+    return <LoadingSpinner message="Loading project..." />;
+  }
+
+  if (projectError || !project) {
+    return (
+      <ErrorScreen
+        error={projectError || 'Project not found'}
+        title="Failed to Load Project"
+        onRetry={() => window.location.reload()}
+        onBack={() => navigate('/')}
+      />
+    );
+  }
+
+  const handleItemSelect = (type: SectionType, id: string) => {
+    if (type === 'notebooks') {
+      navigate(`/projects/${project.id}/notebooks/${id}`);
+      return;
+    }
+    setSelectedItem({ type, id });
+    navigate(`/projects/${project.id}`);
+  };
+
+  const sidebar = (
+    <SidebarContainer>
+      <ProjectSidebar
+        project={project}
+        expandedSections={expandedSections}
+        selectedItem={selectedItem}
+        onSectionToggle={toggleSection}
+        onItemSelect={handleItemSelect}
+        disabled={false}
+        folderTree={sidebarFolderTree}
+        notebooks={sidebarNotebooks}
+        onCreateFolder={async (parentFolderId, folderData) => {
+          try {
+            await createFolder({ ...folderData, parentFolderId });
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to create folder:', error);
+            showToast({ type: 'error', title: 'Failed to create folder', message: 'Please try again.' });
+          }
+        }}
+        onRenameFolder={async (folderId, newName) => {
+          try {
+            await updateFolder(folderId, { name: newName });
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to rename folder:', error);
+            showToast({ type: 'error', title: 'Failed to rename folder', message: 'Please try again.' });
+          }
+        }}
+        onDeleteFolder={async (folderId) => {
+          try {
+            await deleteFolder(folderId);
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to delete folder:', error);
+            showToast({ type: 'error', title: 'Failed to delete folder', message: 'Please try again.' });
+          }
+        }}
+        onMoveFile={async (fileId, destinationFolderId) => {
+          try {
+            await moveFile(fileId, { destinationFolderId });
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to move file:', error);
+            showToast({ type: 'error', title: 'Failed to move file', message: 'Please try again.' });
+          }
+        }}
+        onUploadFilesToFolder={async (files, folderId) => {
+          try {
+            await uploadFilesToFolder(files, folderId);
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to upload files:', error);
+            showToast({ type: 'error', title: 'Failed to upload files', message: 'Please try again.' });
+          }
+        }}
+        onDeleteFile={async (fileId) => {
+          try {
+            await api.projects.deleteContentFile(project.id, fileId);
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to delete file:', error);
+            showToast({ type: 'error', title: 'Failed to delete file', message: 'Please try again.' });
+          }
+        }}
+        onRenameFile={async (fileId, newName) => {
+          try {
+            await renameFile(fileId, newName);
+            refreshSidebarFiles();
+          } catch (error) {
+            console.error('Failed to rename file:', error);
+            showToast({ type: 'error', title: 'Failed to rename file', message: 'Please try again.' });
+          }
+        }}
+        onDeleteLink={async (linkId) => {
+          try {
+            await api.projects.deleteLink(project.id, linkId);
+          } catch (error) {
+            console.error('Failed to delete link:', error);
+            showToast({ type: 'error', title: 'Failed to delete link', message: 'Please try again.' });
+          }
+        }}
+        onDeleteNotebook={async (notebookId) => {
+          try {
+            await api.projects.deleteNotebook(project.id, notebookId);
+            refreshSidebarNotebooks();
+          } catch (error) {
+            console.error('Failed to delete notebook:', error);
+            showToast({ type: 'error', title: 'Failed to delete notebook', message: 'Please try again.' });
+          }
+        }}
+        onCopyNotebook={async (sourceNotebookId) => {
+          const source = project.notebooks.find((n) => n.id === sourceNotebookId);
+          const title = source ? `Copy of ${source.title}` : 'Copied Notebook';
+          try {
+            await api.projects.copyNotebook(project.id, { title, sourceNotebookId });
+            refreshSidebarNotebooks();
+          } catch (error) {
+            console.error('Failed to copy notebook:', error);
+            showToast({ type: 'error', title: 'Failed to copy notebook', message: 'Please try again.' });
+          }
+        }}
+        onRenameNotebook={async (notebookId, newTitle) => {
+          try {
+            await api.projects.updateNotebook(project.id, notebookId, { title: newTitle });
+            refreshSidebarNotebooks();
+          } catch (error) {
+            console.error('Failed to rename notebook:', error);
+            showToast({ type: 'error', title: 'Failed to rename notebook', message: 'Please try again.' });
+          }
+        }}
+        onCreateNotebook={async (title, guideId, description) => {
+          try {
+            const notebook = await api.projects.createNotebook(project.id, { title, description, guideId });
+            refreshSidebarNotebooks();
+            navigate(`/projects/${project.id}/notebooks/${notebook.id}`);
+          } catch (error) {
+            console.error('Failed to create notebook:', error);
+            showToast({ type: 'error', title: 'Failed to create notebook', message: 'Please try again.' });
+          }
+        }}
+        onCreateNotebookFromFile={async (fileId, title, guideId, description) => {
+          try {
+            const notebook = await api.projects.createNotebook(project.id, { title, description, guideId });
+            await api.projects.notebooks.copyFileFromProject(project.id, notebook.id, fileId);
+            refreshSidebarNotebooks();
+            navigate(`/projects/${project.id}/notebooks/${notebook.id}`);
+          } catch (error) {
+            console.error('Failed to create notebook from file:', error);
+            showToast({ type: 'error', title: 'Failed to create notebook from file', message: 'Please try again.' });
+          }
+        }}
+        homePageContentFileId={project.homePageContentFileId}
+        onSetHomePage={async (fileId) => {
+          try {
+            if (fileId) {
+              await api.projects.setHomePage(project.id, fileId);
+            } else {
+              await api.projects.clearHomePage(project.id);
+            }
+          } catch (error) {
+            console.error('Failed to set project home page:', error);
+            showToast({ type: 'error', title: 'Failed to set project home page', message: 'Please try again.' });
+          }
+        }}
+      />
+    </SidebarContainer>
+  );
+
+  return (
+    <>
+      <ProjectLayout
+        project={project}
+        sidebar={sidebar}
+        content={content}
+        onBack={() => navigate('/')}
+        canEdit={false}
+        title="Guides & Assistants"
+        subtitle="Manage guides and assistants"
+        tourScreenId="guides.dashboard"
+      />
+
+      <ConfirmationDialog
+        isOpen={!!deleteConfirmation}
+        onClose={() => setDeleteConfirmation(null)}
+        onConfirm={handleConfirmDelete}
+        title={`Delete ${deleteConfirmation?.type === 'guide' ? 'Guide' : 'Assistant'}`}
+        message={`Are you sure you want to delete "${deleteConfirmation?.name}"? This action cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        confirmButtonClass="bg-red-600 hover:bg-red-700 text-white"
+      />
     </>
   );
 }

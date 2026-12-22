@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.IntegrationTests.Infrastructure;
 using GuideAntsApi.Models.Conversations;
@@ -9,7 +11,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 
 [TestClass]
 public class NotebookConversationEndpointsTests : BaseIntegrationTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static async Task ClassInit(TestContext ctx)
     {
@@ -54,7 +61,7 @@ public class NotebookConversationEndpointsTests : BaseIntegrationTest
         // Arrange: create project + notebook via helper endpoint
         var createProjectResp = await Client.PostAsJsonAsync("/api/projects", new { title = "proj", description = "d" });
         createProjectResp.EnsureSuccessStatusCode();
-        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var notebookResp = await Client.PostAsJsonAsync($"/api/projects/{project!.Id}/notebooks", new { title = "nb", guideId = await GetDefaultGuideIdAsync() });
         notebookResp.EnsureSuccessStatusCode();
@@ -102,7 +109,7 @@ public class NotebookConversationEndpointsTests : BaseIntegrationTest
     {
         var createProjectResp = await Client.PostAsJsonAsync("/api/projects", new { title = "proj", description = "d" });
         createProjectResp.EnsureSuccessStatusCode();
-        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await createProjectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var notebookResp = await Client.PostAsJsonAsync($"/api/projects/{project!.Id}/notebooks", new { title = "nb", guideId = await GetDefaultGuideIdAsync() });
         notebookResp.EnsureSuccessStatusCode();

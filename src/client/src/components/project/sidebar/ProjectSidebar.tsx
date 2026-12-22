@@ -30,6 +30,7 @@ import { ScheduledJobRunHistoryDialog } from '../dialogs/ScheduledJobRunHistoryD
 import { scheduledJobsApi } from '../../../services/scheduledJobs';
 import type { ProjectScheduledJobDetailDto, ProjectScheduledJobSummaryDto } from '../../../types/scheduledJob';
 import { formatNextRun } from '../../../lib/scheduledJobDateTime';
+import { useProjectOwnerGates } from '../../../hooks/useProjectOwnerGates';
 import {parseUtc} from '../../../lib/dateTime';
 
 // Props for the extracted NotebookListItem component
@@ -195,7 +196,6 @@ interface ProjectSidebarProps {
     onAddLink?: () => void;
     onUploadFiles?: (files: FileList) => void;
     disabled?: boolean;
-    isCurrentUserOwner?: boolean;
     isCollapsed?: boolean;
     // Folder management props
     folderTree?: FolderTreeDto | null;
@@ -247,7 +247,6 @@ export function ProjectSidebar({
     onAddLink,
     onUploadFiles,
     disabled = false,
-    isCurrentUserOwner = false,
     isCollapsed = false,
     folderTree,
     notebooks, // Override for polled notebooks
@@ -310,6 +309,7 @@ export function ProjectSidebar({
     const [linkToDelete, setLinkToDelete] = useState<string | null>(null);
     const [notebookToDelete, setNotebookToDelete] = useState<string | null>(null);
 
+    const { canManageProjectMembers, canManageProjectSurfaces, canAccessTeamGuides } = useProjectOwnerGates(project);
     // Notebook dialog state
     const [showCreateNotebookDialog, setShowCreateNotebookDialog] = useState(false);
 
@@ -326,7 +326,7 @@ export function ProjectSidebar({
     // Host folder mount state
     const [showMapHostFolderDialog, setShowMapHostFolderDialog] = useState(false);
     const [commandDialog, setCommandDialog] = useState<{ title: string; description: string; command: string } | null>(null);
-    const { refresh: refreshProjectMounts } = useProjectHostMounts(project.id, isCurrentUserOwner);
+    const { refresh: refreshProjectMounts } = useProjectHostMounts(project.id, canManageProjectSurfaces);
 
     // Shared working folder state (plan §9.2 — NOT admin-gated, R13/AD6)
     const { role } = useAuth();
@@ -423,7 +423,7 @@ export function ProjectSidebar({
     const internalScheduledJobsPolling = useProjectScheduledJobsPolling({
         projectId: project.id,
         enabled:
-            isCurrentUserOwner &&
+            canManageProjectSurfaces &&
             !isScheduledJobDialogOpen &&
             scheduledJobsOverride === undefined,
     });
@@ -458,7 +458,7 @@ export function ProjectSidebar({
     useEffect(() => {
         let cancelled = false;
         const load = async () => {
-            if (!isCurrentUserOwner) { setAuthTemplates([]); return; }
+            if (!canManageProjectSurfaces) { setAuthTemplates([]); return; }
             setIsLoadingAuthTemplates(true);
             try {
                 const all = await api.projects.notebookTemplates.getAll(project.id);
@@ -480,7 +480,7 @@ export function ProjectSidebar({
         };
         load();
         return () => { cancelled = true; };
-    }, [isCurrentUserOwner, showLoadError]);
+    }, [canManageProjectSurfaces, showLoadError]);
 
     // Close link context menu when clicking elsewhere
     useEffect(() => {
@@ -939,13 +939,18 @@ export function ProjectSidebar({
             const hostname = new URL(l.url).hostname.toLowerCase();
             return hostname.includes(term) || l.url.toLowerCase().includes(term);
         });
-        
+
+        const filteredMembers = Object.values(project.members ?? {}).filter(m =>
+            m.name.toLowerCase().includes(term) || m.email.toLowerCase().includes(term)
+        );
+
         return {
             showAll: false,
             notebooks: filteredNotebooks,
             files: filteredFiles,
             links: filteredLinks,
-            hasResults: filteredNotebooks.length > 0 || filteredFiles.length > 0 || filteredLinks.length > 0
+            members: filteredMembers,
+            hasResults: filteredNotebooks.length > 0 || filteredFiles.length > 0 || filteredLinks.length > 0 || filteredMembers.length > 0
         };
     };
 
@@ -1111,7 +1116,7 @@ export function ProjectSidebar({
                     {!searchResults.showAll && !searchResults.hasResults && (
                         <div className="p-4 text-center text-gray-500">
                             <p className="text-sm">No results found for "{searchTerm}"</p>
-                            <p className="text-xs mt-1">Try searching for notebooks, files, links, or collaborators</p>
+                            <p className="text-xs mt-1">Try searching for notebooks, files, links, or team members</p>
                         </div>
                     )}
 
@@ -1228,7 +1233,7 @@ export function ProjectSidebar({
                                         await Promise.all(ids.map(id => onDeleteFile(id)));
                                     }
                                 }}
-                                isAdmin={isCurrentUserOwner}
+                                isAdmin={canManageProjectSurfaces}
                                 onMapHostFolder={() => setShowMapHostFolderDialog(true)}
                                 onRemoveMappedFolder={handleRemoveMappedFolder}
                                 onShowApplyCommand={handleShowApplyCommand}
@@ -1308,7 +1313,37 @@ export function ProjectSidebar({
                   
 
 
-                    {isCurrentUserOwner && (
+                    <SidebarSection
+                        title="Project Members"
+                        type="projectMembers"
+                        isExpanded={expandedSections.has('projectMembers')}
+                        onToggle={() => onSectionToggle('projectMembers')}
+                        onSelect={onItemSelect}
+                        selectedItem={selectedItem}
+                        items={Object.values(project.members ?? {}).map(m => ({ id: m.userId, label: m.name }))}
+                        onAdd={canManageProjectMembers ? () => onItemSelect('projectMembers', 'manage') : undefined}
+                        showAddButton={canManageProjectMembers}
+                        disabled={disabled}
+                        data-tour-id="sidebar.section.projectMembers"
+                    >
+                        {(searchResults.showAll
+                            ? Object.values(project.members ?? {})
+                            : [...(searchResults.members || [])]
+                        ).sort((a, b) => a.name.localeCompare(b.name)).map(m => (
+                            <button
+                                key={m.userId}
+                                type="button"
+                                onClick={() => onItemSelect('projectMembers', m.userId)}
+                                className={`w-full text-left py-1 px-2 text-sm ${selectedItem?.type === 'projectMembers' && selectedItem.id === m.userId ? 'text-blue-600 bg-blue-50' : ''} disabled:opacity-50 disabled:cursor-not-allowed`}
+                                disabled={disabled}
+                            >
+                                <span className="block font-medium truncate">{m.name}</span>
+                                <span className="block text-xs text-gray-500 truncate">{m.role}</span>
+                            </button>
+                        ))}
+                    </SidebarSection>
+
+                    {canManageProjectSurfaces && (
                         <SidebarSection
                             title="Job Schedule"
                             type="jobSchedule"
@@ -1354,7 +1389,7 @@ export function ProjectSidebar({
                     )}
 
                     {/* Guide Authorization (Owners only, only when there are items) */}
-                    {isCurrentUserOwner && authTemplates.length > 0 && (
+                    {canManageProjectSurfaces && authTemplates.length > 0 && (
                         <SidebarSection
                             title="Guide Authorization"
                             type="guideAuthorization"
@@ -1367,22 +1402,23 @@ export function ProjectSidebar({
                         />
                     )}
 
-                    {/* Guides: single link for owners only */}
-                    {isCurrentUserOwner && (
+                    {/* Team Guides: the ONLY guide entry (R1), gated to team Owners only (Q3) */}
+                    {project.teamId && canAccessTeamGuides && (
                         <div className="mb-4">
                             <button
                                 type="button"
-                                onClick={() => navigate(`/projects/${project.id}/guides`)}
+                                onClick={() => navigate(`/teams/${project.teamId}/guides`)}
                                 className={`flex items-center p-2 w-full text-left font-medium rounded ${
                                     location.pathname.includes('/guides') ? 'text-blue-600 bg-blue-50' : 'text-gray-900'
                                 } hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed`}
                                 disabled={disabled}
-                                data-tour-id="sidebar.section.guides"
+                                data-tour-id="sidebar.section.teamGuides"
                             >
-                                Guides
+                                Team Guides
                             </button>
                         </div>
                     )}
+
                 </div>
             </div>
 
@@ -1514,7 +1550,7 @@ export function ProjectSidebar({
                 cancelText="Cancel"
             />
 
-            {isCurrentUserOwner && (
+            {canManageProjectSurfaces && (
                 <>
                     <CreateEditScheduledJobDialog
                         projectId={project.id}

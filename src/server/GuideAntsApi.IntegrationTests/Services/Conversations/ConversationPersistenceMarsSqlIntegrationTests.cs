@@ -140,7 +140,7 @@ public sealed class ConversationPersistenceMarsSqlIntegrationTests : BaseEndpoin
         var assistantId = await db.Assistants
             .AsNoTracking()
             .Where(a => a.Name == "assistant" && a.IsActive)
-            .OrderBy(a => a.IsGlobal)
+            .OrderBy(a => a.OwnerTeamId != null)
             .Select(a => a.Id)
             .FirstAsync();
         db.Projects.Add(new Project

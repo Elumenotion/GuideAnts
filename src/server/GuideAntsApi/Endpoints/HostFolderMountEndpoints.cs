@@ -4,6 +4,7 @@ using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.SystemGuide;
 using Microsoft.AspNetCore.Mvc;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -13,14 +14,16 @@ public static class HostFolderMountEndpoints
     {
         var group = app.MapGroup("/api/projects/{projectId:guid}/host-folder-mounts")
             .WithTags("Host Folder Mounts")
-            .RequireAuthorization("RequireAdmin")
+            .RequireAuthorization("RequireApprovedUser")
             .WithSystemProjectAccessGuard();
 
         group.MapGet("/", async (
             Guid projectId,
             IHostFolderMountService mountService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var mounts = await mountService.ListMountsAsync(projectId, cancellationToken);
             return Results.Ok(mounts.Select(HostFolderMountDtoMapper.ToSummaryDto));
         })
@@ -35,8 +38,10 @@ public static class HostFolderMountEndpoints
             IHostFolderMountService mountService,
             ICurrentUserService currentUserService,
             ILogger<Program> logger,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService) =>
         {
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -109,8 +114,10 @@ public static class HostFolderMountEndpoints
             Guid projectId,
             Guid mountId,
             IHostFolderMountService mountService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var mount = await mountService.GetMountAsync(projectId, mountId, cancellationToken);
             if (mount == null)
             {
@@ -129,8 +136,10 @@ public static class HostFolderMountEndpoints
             Guid projectId,
             Guid mountId,
             IHostFolderMountService mountService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await mountService.GetApplyCommandAsync(projectId, mountId, cancellationToken);
@@ -161,8 +170,10 @@ public static class HostFolderMountEndpoints
             Guid projectId,
             Guid mountId,
             IHostFolderMountService mountService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await mountService.BeginRemoveMountAsync(projectId, mountId, cancellationToken);
@@ -192,8 +203,10 @@ public static class HostFolderMountEndpoints
             Guid projectId,
             Guid mountId,
             IHostFolderMountService mountService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await mountService.ReconcileMountAsync(projectId, mountId, cancellationToken);
@@ -217,8 +230,10 @@ public static class HostFolderMountEndpoints
             Guid projectId,
             Guid mountId,
             IHostFolderMountService mountService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             var deleted = await mountService.DeleteMountAsync(projectId, mountId, cancellationToken);
             return deleted ? Results.NoContent() : Results.NotFound();
         })

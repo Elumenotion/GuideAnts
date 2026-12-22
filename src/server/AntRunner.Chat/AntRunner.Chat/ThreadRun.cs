@@ -39,8 +39,8 @@ namespace AntRunner.Chat
         /// Call this when an assistant's OpenAPI schemas are updated to force reload from database.
         /// </summary>
         /// <param name="assistantName">The name of the assistant to clear</param>
-        public static void ClearRequestBuilderCache(string assistantName) =>
-            RequestBuilders.Clear(assistantName);
+        public static void ClearRequestBuilderCache(string assistantName, Guid? teamId = null) =>
+            RequestBuilders.Clear(assistantName, teamId);
 
         /// <summary>
         /// Clears all cached request builders.
@@ -106,7 +106,7 @@ namespace AntRunner.Chat
             // Invocation runs load the definition variant without the InvokeSubAgent tool,
             // which is what keeps subagent invocations exactly one level deep (FR-5, D-5).
             var includeSubAgentTool = !isAgentInvocation;
-            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(options.AssistantName, includeSubAgentTool) ?? throw new Exception($"Can't find assistant definition for '{options.AssistantName}'");
+            var assistantDef = await AssistantUtility.GetAssistantCreateRequest(options.AssistantName, includeSubAgentTool, ctx.TeamId) ?? throw new Exception($"Can't find assistant definition for '{options.AssistantName}'");
 
             if (ctx.ToolLimitState == null)
             {
@@ -325,8 +325,8 @@ namespace AntRunner.Chat
                         case "tool_calls":
                             {
                                 // Partition tool calls into client-handled vs server-handled based on ActionType
-                                await RequestBuilders.GetOrCreateAsync(assistantDef.Name!, includeSubAgentTool);
-                                if (!RequestBuilders.TryGet(assistantDef.Name!, out var buildersPartition, includeSubAgentTool))
+                                await RequestBuilders.GetOrCreateAsync(assistantDef.Name!, includeSubAgentTool, ctx.TeamId);
+                                if (!RequestBuilders.TryGet(assistantDef.Name!, out var buildersPartition, includeSubAgentTool, ctx.TeamId))
                                 {
                                     buildersPartition = new Dictionary<string, ToolCaller>(StringComparer.OrdinalIgnoreCase);
                                 }
@@ -429,7 +429,7 @@ namespace AntRunner.Chat
                                 else
                                 {
                                     // No client tools → execute all tools as usual
-                                    await RequestBuilders.GetOrCreateAsync(assistantDef.Name!, includeSubAgentTool);
+                                    await RequestBuilders.GetOrCreateAsync(assistantDef.Name!, includeSubAgentTool, ctx.TeamId);
                                     var executor = new ToolCallExecutor(scope, StaticToolBridgeResolver.Instance, includeSubAgentTool);
                                     var (newFiles, modifiedFiles) = await executor.ExecuteAsync(serverHandled, token);
                                     foreach (var f in newFiles) state.AccumulatedNewFiles.Add(f);
@@ -609,8 +609,8 @@ namespace AntRunner.Chat
 
             // A resumed deferred-server-tool turn is a top-level run, so it uses the
             // top-level definition variant (R-2, section 4.4).
-            await RequestBuilders.GetOrCreateAsync(assistantName, includeSubAgentTool: true);
-            if (!RequestBuilders.TryGet(assistantName, out _, includeSubAgentTool: true)) throw new Exception($"No request builders found for {assistantName}");
+            await RequestBuilders.GetOrCreateAsync(assistantName, includeSubAgentTool: true, ctx.TeamId);
+            if (!RequestBuilders.TryGet(assistantName, out _, includeSubAgentTool: true, ctx.TeamId)) throw new Exception($"No request builders found for {assistantName}");
             // The executor's builder lookup uses the same top-level variant.
 
             var scope = new ToolCallScope(

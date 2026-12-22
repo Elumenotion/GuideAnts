@@ -56,6 +56,8 @@ namespace GuideAntsApi.DataModel.Models
         public DateTime Created { get; set; } = DateTime.UtcNow;
 
         public ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
+        public ICollection<TeamMembership> TeamMemberships { get; set; } = [];
+        public ICollection<ProjectUserRole> ProjectUserRoles { get; set; } = [];
         public ICollection<ExternalOAuthToken> ExternalOAuthTokens { get; set; } = new List<ExternalOAuthToken>();
         public ICollection<OAuthAuthorizationState> OAuthAuthorizationStates { get; set; } = new List<OAuthAuthorizationState>();
         public ICollection<CliAuthSession> CliAuthSessions { get; set; } = new List<CliAuthSession>();

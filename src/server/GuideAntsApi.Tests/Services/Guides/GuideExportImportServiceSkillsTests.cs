@@ -75,7 +75,7 @@ metadata:
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var bytes = await service.ExportGuideAsync(guideId);
+        var bytes = await service.ExportGuideAsync(null, guideId);
 
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         NormalizeText(ReadZipText(archive, "Skills/export-skill/SKILL.md")).Should().Be(NormalizeText(SkillMarkdown));
@@ -92,7 +92,7 @@ metadata:
         var guideName = $"Skill Import Guide {Guid.NewGuid():N}";
 
         await using var zip = CreateGuideZipWithSkills(guideName, includeNestedAssistantSkills: false);
-        var result = await service.ImportGuideAsync(zip);
+        var result = await service.ImportGuideAsync(null, zip);
 
         result.Success.Should().BeTrue();
 
@@ -123,7 +123,7 @@ metadata:
         const string crewName = "Skill Crew";
 
         await using var zip = CreateGuideZipWithSkills(guideName, includeNestedAssistantSkills: true, crewName);
-        var result = await service.ImportGuideAsync(zip);
+        var result = await service.ImportGuideAsync(null, zip);
 
         result.Success.Should().BeTrue();
 
@@ -212,13 +212,13 @@ metadata:
 
         await using var exportContext = new ApplicationDbContext(options);
         var exportService = GuidesServiceTestHelper.CreateExportImportService(exportContext, options);
-        var zipBytes = await exportService.ExportGuideAsync(guideId);
+        var zipBytes = await exportService.ExportGuideAsync(null, guideId);
 
         var importOptions = BackgroundJobTestHelpers.CreateInMemoryOptions($"skill-roundtrip-import-{Guid.NewGuid():N}");
         await using var importContext = new ApplicationDbContext(importOptions);
         var importService = GuidesServiceTestHelper.CreateExportImportService(importContext, importOptions);
         await using var zipStream = new MemoryStream(zipBytes);
-        var importResult = await importService.ImportGuideAsync(zipStream);
+        var importResult = await importService.ImportGuideAsync(null, zipStream);
 
         importResult.Success.Should().BeTrue();
 
@@ -250,7 +250,7 @@ metadata:
         var guideName = $"Bad Skill Guide {Guid.NewGuid():N}";
 
         await using var zip = CreateGuideZipWithMalformedSkill(guideName);
-        var act = async () => await service.ImportGuideAsync(zip);
+        var act = async () => await service.ImportGuideAsync(null, zip);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Skills/<name>/*");

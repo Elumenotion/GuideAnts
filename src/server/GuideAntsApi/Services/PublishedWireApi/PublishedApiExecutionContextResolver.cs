@@ -150,6 +150,11 @@ public sealed class PublishedApiExecutionContextResolver : IPublishedApiExecutio
             return PublishedApiExecutionResolution.Fail(OpenAiWireErrorResults.LimitExceeded(limitResult));
         }
 
+        var wireTeamId = await _db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == publishedGuide.Notebook.ProjectId)
+            .Select(p => p.TeamId)
+            .FirstOrDefaultAsync(ct);
         var executionContext = new PublishedApiExecutionContext(
             PubId: pubId,
             ProjectId: publishedGuide.Notebook.ProjectId,
@@ -162,7 +167,8 @@ public sealed class PublishedApiExecutionContextResolver : IPublishedApiExecutio
             InternalUserId: internalUserId,
             SourceChannel: resolvedSourceChannel,
             ExternalRequestId: ResolveExternalRequestId(httpContext),
-            EndpointName: endpointName);
+            EndpointName: endpointName,
+            TeamId: wireTeamId ?? Guid.Empty);
 
         httpContext.Items[HttpContextItemKey] = executionContext;
         UsageAttributionHttpContext.Set(

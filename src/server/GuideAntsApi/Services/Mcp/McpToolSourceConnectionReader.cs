@@ -63,11 +63,12 @@ public static class McpToolSourceConnectionReader
     public static async Task<McpApiConnection?> ResolveConnectionAsync(
         string assistantName,
         string mcpServerUrl,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var storageMetadata = await AssistantDefinitionFiles.GetAssistantComplete(assistantName);
+        var storageMetadata = await AssistantDefinitionFiles.GetAssistantComplete(assistantName, teamId);
         if (storageMetadata?.OpenApiSchemas is not { Count: > 0 })
         {
             return null;

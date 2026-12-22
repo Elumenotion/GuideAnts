@@ -29,7 +29,7 @@ public sealed class AssistantUtilityCacheTests
 
         AssistantUtility.ClearCache("Creative Guide");
 
-        GetCacheDictionary().Contains("Creative Guide").Should().BeFalse();
+        GetCacheDictionary().Contains("global:Creative Guide").Should().BeFalse();
     }
 
     [TestMethod]
@@ -41,7 +41,7 @@ public sealed class AssistantUtilityCacheTests
         AssistantUtility.ClearCache("Variant Guide");
 
         GetCacheDictionary().Cast<DictionaryEntry>()
-            .Should().NotContain(e => (string)e.Key == "Variant Guide" || ((string)e.Key).StartsWith("Variant Guide"));
+            .Should().NotContain(e => (string)e.Key == "global:Variant Guide" || ((string)e.Key).StartsWith("global:Variant Guide"));
     }
 
     [TestMethod]
@@ -49,11 +49,11 @@ public sealed class AssistantUtilityCacheTests
     {
         var method = typeof(AssistantUtility).GetMethod("GenerateCacheKey", BindingFlags.Static | BindingFlags.NonPublic)!;
 
-        var topLevel = (string)method.Invoke(null, ["Guide A", true])!;
-        var invocation = (string)method.Invoke(null, ["Guide A", false])!;
+        var topLevel = (string)method.Invoke(null, ["Guide A", true, null])!;
+        var invocation = (string)method.Invoke(null, ["Guide A", false, null])!;
 
         topLevel.Should().NotBe(invocation);
-        topLevel.Should().Be("Guide A");
+        topLevel.Should().Be("global:Guide A");
     }
 
     [TestMethod]
@@ -78,7 +78,7 @@ public sealed class AssistantUtilityCacheTests
     private static void SeedCache(string assistantName, AssistantDefinition definition, bool includeSubAgentTool = true)
     {
         var keyMethod = typeof(AssistantUtility).GetMethod("GenerateCacheKey", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var cacheKey = (string)keyMethod.Invoke(null, [assistantName, includeSubAgentTool])!;
+        var cacheKey = (string)keyMethod.Invoke(null, [assistantName, includeSubAgentTool, null])!;
         var cacheType = typeof(AssistantUtility).GetNestedType("CachedAssistant", BindingFlags.NonPublic)!;
         var entry = Activator.CreateInstance(cacheType, definition)!;
         var cache = GetCacheDictionary();

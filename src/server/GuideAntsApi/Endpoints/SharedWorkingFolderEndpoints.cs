@@ -3,6 +3,8 @@ using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.SystemGuide;
 using GuideAntsApi.Services.Components;
 using Microsoft.AspNetCore.Mvc;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -23,8 +25,9 @@ public static class SharedWorkingFolderEndpoints
             .WithOpenApi();
 
         // GET / — list Active folders (Removed filtered server-side).
-        group.MapGet("/", async (Guid projectId, ISharedWorkingFolderService service) =>
+        group.MapGet("/", async (Guid projectId, ISharedWorkingFolderService service, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var folders = await service.ListAsync(projectId);
             return Results.Ok(folders);
         })
@@ -38,8 +41,10 @@ public static class SharedWorkingFolderEndpoints
             [FromBody] CreateSharedWorkingFolderRequest request,
             ISharedWorkingFolderService service,
             ICurrentUserService currentUserService,
+            ITeamAccessService teamAccessService,
             CancellationToken cancellationToken) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -76,8 +81,10 @@ public static class SharedWorkingFolderEndpoints
             Guid projectId,
             Guid folderId,
             [FromBody] RenameSharedWorkingFolderRequest request,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var detail = await service.RenameAsync(projectId, folderId, request.NewName);
@@ -103,8 +110,10 @@ public static class SharedWorkingFolderEndpoints
         group.MapDelete("/{folderId:guid}", async (
             Guid projectId,
             Guid folderId,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.RemoveAsync(projectId, folderId);
@@ -125,8 +134,10 @@ public static class SharedWorkingFolderEndpoints
         group.MapPost("/{folderId:guid}/reconcile", async (
             Guid projectId,
             Guid folderId,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await service.ReconcileAsync(projectId, folderId);
@@ -149,8 +160,10 @@ public static class SharedWorkingFolderEndpoints
             Guid projectId,
             [FromQuery] string path,
             HttpContext context,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var form = await context.Request.ReadFormAsync();
             var file = form.Files.FirstOrDefault();
             if (file == null)
@@ -174,8 +187,10 @@ public static class SharedWorkingFolderEndpoints
         group.MapPost("/create-folder", async (
             Guid projectId,
             [FromBody] CreateSharedWorkingFolderFolderRequest request,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var result = await service.CreateFolderAsync(projectId, request.Path);
             return ToMutationResult(result);
         })
@@ -190,8 +205,10 @@ public static class SharedWorkingFolderEndpoints
         group.MapPatch("/rename", async (
             Guid projectId,
             [FromBody] RenameSharedWorkingFolderEntryRequest request,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var result = await service.RenameEntryAsync(projectId, request.Path, request.NewName);
             return ToMutationResult(result);
         })
@@ -206,8 +223,10 @@ public static class SharedWorkingFolderEndpoints
         group.MapDelete("/delete", async (
             Guid projectId,
             [FromBody] DeleteSharedWorkingFolderEntryRequest request,
-            ISharedWorkingFolderService service) =>
+            ISharedWorkingFolderService service,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var result = await service.DeleteEntryAsync(projectId, request.Path);
             return ToMutationResult(result);
         })

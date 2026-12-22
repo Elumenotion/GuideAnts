@@ -38,7 +38,6 @@ public sealed class NotebookServiceSkillPayloadCopyTests
                 Name = "Skills Guide",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = true
             });
             context.AssistantFiles.Add(new AssistantFile
             {

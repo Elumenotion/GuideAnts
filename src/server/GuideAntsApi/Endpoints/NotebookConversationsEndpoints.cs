@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Services.Conversations;
 using GuideAntsApi.Models.Conversations;
@@ -10,6 +11,7 @@ using GuideAntsApi.Utils;
 using GuideAntsApi.Services.SystemGuide;
 using GuideAntsApi.Services.Conversations.Commands;
 using System.Text.RegularExpressions;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -75,8 +77,9 @@ public static class NotebookConversationsEndpoints
             .WithSystemProjectAccessGuard();
 
         // List
-        group.MapGet("/", async ([FromServices] IConversationService svc, Guid notebookId) =>
+        group.MapGet("/", async ([FromServices] IConversationService svc, Guid projectId, Guid notebookId, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var list = await svc.GetListAsync(notebookId);
             return Results.Ok(list);
         })
@@ -87,15 +90,21 @@ public static class NotebookConversationsEndpoints
             [FromServices] IConversationService svc,
             [FromServices] IConversationContextStatusService contextStatus,
             [FromServices] ILoggerFactory loggerFactory,
+            Guid projectId,
             Guid convoId,
-            CancellationToken ct) =>
-            await GetConversationAsync(svc, contextStatus, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct))
+            CancellationToken ct,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            return await GetConversationAsync(svc, contextStatus, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct);
+        })
         .Produces<NotebookConversationWithMessagesDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
 
         // Create
-        group.MapPost("/", async ([FromServices] IConversationService svc, Guid notebookId, [FromBody] CreateConversationRequest req) =>
+        group.MapPost("/", async ([FromServices] IConversationService svc, Guid projectId, Guid notebookId, [FromBody] CreateConversationRequest req, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var dto = await svc.CreateConversationAsync(notebookId, req.Title, req.SourceConversationId, req.ForkBeforeMessageId);
@@ -111,8 +120,9 @@ public static class NotebookConversationsEndpoints
         .Produces(StatusCodes.Status402PaymentRequired);
 
         // Rename
-        group.MapPut("/{convoId:guid}", async ([FromServices] IConversationService svc, Guid convoId, [FromBody] RenameConversationRequest req) =>
+        group.MapPut("/{convoId:guid}", async ([FromServices] IConversationService svc, Guid projectId, Guid convoId, [FromBody] RenameConversationRequest req, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             await svc.RenameConversationAsync(convoId, req.Title);
             return Results.NoContent();
         })
@@ -122,8 +132,11 @@ public static class NotebookConversationsEndpoints
         // Generate and set conversation title using Conversation Title Generator assistant
         group.MapPost("/{convoId:guid}/title/generate", async (
             [FromServices] IServiceScopeFactory scopeFactory,
-            Guid convoId) =>
+            Guid projectId,
+            Guid convoId,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var generation = await ConversationTitleGenerator.GenerateAndApplyAsync(db, convoId);
@@ -140,8 +153,9 @@ public static class NotebookConversationsEndpoints
         .WithSummary("Generate and set a conversation title using the Conversation Title Generator assistant");
 
         // Delete
-        group.MapDelete("/{convoId:guid}", async ([FromServices] IConversationService svc, Guid convoId) =>
+        group.MapDelete("/{convoId:guid}", async ([FromServices] IConversationService svc, Guid projectId, Guid convoId, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             await svc.DeleteConversationAsync(convoId);
             return Results.NoContent();
         })
@@ -152,10 +166,15 @@ public static class NotebookConversationsEndpoints
         group.MapPost("/{convoId:guid}/compact", async (
                 [FromServices] ICompactionService compactionService,
                 [FromServices] ILoggerFactory loggerFactory,
+                Guid projectId,
                 Guid notebookId,
                 Guid convoId,
-                CancellationToken ct) =>
-            await CompactConversationAsync(compactionService, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct))
+                CancellationToken ct,
+                ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            {
+                await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+                return await CompactConversationAsync(compactionService, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct);
+            })
             .RequireAuthorization("RequireContributor")
             .Produces<CompactionResultDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound)
@@ -165,9 +184,12 @@ public static class NotebookConversationsEndpoints
         group.MapPost("/{convoId:guid}/turns/{turnId:guid}/cancel", async (
             [FromServices] IConversationService svc,
             [FromServices] ILoggerFactory loggerFactory,
+            Guid projectId,
             Guid convoId,
-            Guid turnId) =>
+            Guid turnId,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var cancelled = await svc.CancelTurnStreamAsync(convoId, turnId);
@@ -206,8 +228,11 @@ public static class NotebookConversationsEndpoints
         group.MapGet("/{convoId:guid}/events", async (
             HttpContext ctx,
             [FromServices] IConversationService service,
-            Guid convoId) =>
+            Guid projectId,
+            Guid convoId,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var accept = ctx.Request.Headers.Accept.ToString();
             if (!accept.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase))
             {
@@ -247,10 +272,13 @@ public static class NotebookConversationsEndpoints
             [FromServices] IConversationService service, 
             [FromServices] GuideAntsApi.Services.LlamaCpp.INotebookModelRuntimeService runtimeService,
             [FromServices] ApplicationDbContext dbContext,
+            Guid projectId,
             Guid notebookId, 
             Guid convoId, 
-            [FromBody] SendMessageRequest request) =>
+            [FromBody] SendMessageRequest request,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var accept = ctx.Request.Headers["Accept"].ToString();
 
             if (!accept.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase))
@@ -262,8 +290,13 @@ public static class NotebookConversationsEndpoints
             Guid? targetAssistantId = null;
             if (!string.IsNullOrEmpty(request.AssistantName))
             {
+                var preflightTeamId = await dbContext.Projects
+                    .AsNoTracking()
+                    .Where(p => p.Id == projectId)
+                    .Select(p => (Guid?)p.TeamId)
+                    .FirstOrDefaultAsync(CancellationToken.None);
                 targetAssistantId = await GuideAntsApi.Services.Conversations.AssistantResolution
-                    .ResolveActiveAssistantIdAsync(dbContext, request.AssistantName, CancellationToken.None);
+                    .ResolveActiveAssistantIdAsync(dbContext, request.AssistantName, preflightTeamId, CancellationToken.None);
             }
 
             // Preflight local runtime readiness. This endpoint must NOT start or wait on a
@@ -344,8 +377,9 @@ public static class NotebookConversationsEndpoints
         .Produces(StatusCodes.Status402PaymentRequired);
 
         // PATCH edit message
-        group.MapPatch("/{convoId:guid}/messages/{messageId:guid}", async ([FromServices] IConversationService service, Guid convoId, Guid messageId, [FromBody] EditMessageRequest request) =>
+        group.MapPatch("/{convoId:guid}/messages/{messageId:guid}", async ([FromServices] IConversationService service, Guid projectId, Guid convoId, Guid messageId, [FromBody] EditMessageRequest request, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.EditMessageAsync(messageId, request.Content);
@@ -367,8 +401,9 @@ public static class NotebookConversationsEndpoints
         .Produces(StatusCodes.Status404NotFound);
 
         // DELETE undo last
-        group.MapDelete("/{convoId:guid}/messages/last", async ([FromServices] IConversationService service, Guid notebookId, Guid convoId) =>
+        group.MapDelete("/{convoId:guid}/messages/last", async ([FromServices] IConversationService service, Guid projectId, Guid notebookId, Guid convoId, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.UndoLastForConversationAsync(convoId);
@@ -392,8 +427,9 @@ public static class NotebookConversationsEndpoints
         .Produces(StatusCodes.Status402PaymentRequired);
 
         // DELETE undo specific
-        group.MapDelete("/{convoId:guid}/messages/{messageId:guid}", async ([FromServices] IConversationService service, Guid notebookId, Guid convoId, Guid messageId) =>
+        group.MapDelete("/{convoId:guid}/messages/{messageId:guid}", async ([FromServices] IConversationService service, Guid projectId, Guid notebookId, Guid convoId, Guid messageId, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 await service.UndoForConversationAsync(convoId, messageId);
@@ -422,8 +458,10 @@ public static class NotebookConversationsEndpoints
             Guid notebookId,
             Guid convoId,
             [FromServices] IConversationService conversationService,
-            [FromServices] INotebookFileService notebookFileService) =>
+            [FromServices] INotebookFileService notebookFileService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 // Get conversation with messages

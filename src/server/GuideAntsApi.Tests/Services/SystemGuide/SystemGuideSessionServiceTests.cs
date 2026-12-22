@@ -140,7 +140,8 @@ public sealed class SystemGuideSessionServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FileStorage:Path"] = Path.GetTempPath() })
             .Build();
 
-        return new ProjectService(scopeFactoryMock.Object, config, NullLogger<ProjectService>.Instance);
+        // Explicit opt-out of membership enforcement (fail-closed default; see ProjectService.ForUnitTests).
+        return ProjectService.ForUnitTests(scopeFactoryMock.Object, config, NullLogger<ProjectService>.Instance);
     }
 
     private static SystemGuideSessionService CreateSessionService(
@@ -183,14 +184,12 @@ public sealed class SystemGuideSessionServiceTests
         {
             Name = GuideAntsSystemSeeder.UserGuideName,
             Kind = AssistantKind.Guide,
-            IsGlobal = true,
             IsActive = true
         };
         var adminGuide = new Assistant
         {
             Name = GuideAntsSystemSeeder.AdminGuideName,
             Kind = AssistantKind.Guide,
-            IsGlobal = true,
             IsActive = true
         };
         db.Assistants.AddRange(userGuide, adminGuide);

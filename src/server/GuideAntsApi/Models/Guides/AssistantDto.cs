@@ -1,4 +1,4 @@
-namespace GuideAntsApi.Models.Guides;
+﻿namespace GuideAntsApi.Models.Guides;
 
 // Summary view for assistant list
 public record AssistantDto(
@@ -12,7 +12,14 @@ public record AssistantDto(
     List<string> CrewNames,
     DateTime Created,
     DateTime? Updated
-);
+) {
+    /// <summary>
+    /// Owning scope tag: null = global assistant, otherwise the owning team.
+    /// Set only by scope-aware list endpoints (merged lists); positional
+    /// constructor callers leave it null exactly as before.
+    /// </summary>
+    public Guid? OwnerTeamId { get; init; }
+};
 
 // Full assistant details including all relations
 public record AssistantDetailsDto(
@@ -83,3 +90,17 @@ public record UpdateAssistantDto(
     public List<AssistantSkillSaveDto>? Skills { get; init; }
     public int? MaxToolCallsPerTurn { get; init; }
 }
+
+/// <summary>Project guide-surface list entry for assistants; see ProjectGuideDto.</summary>
+public record ProjectAssistantDto(
+    Guid Id,
+    string Name,
+    string Description,
+    string? AvatarUrl,
+    string? ModelId,
+    string? ModelName,
+    int ToolCount,
+    List<string> CrewNames,
+    DateTime Created,
+    DateTime? Updated,
+    Guid? OwnerTeamId);

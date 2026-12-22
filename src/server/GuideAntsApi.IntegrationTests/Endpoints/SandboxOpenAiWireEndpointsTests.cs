@@ -122,7 +122,6 @@ public sealed class SandboxOpenAiWireEndpointsTests
             Name = $"Sandbox Owner {ownerGuideId:N}",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true,
             ModelId = "gpt-4.1",
             Instructions = "Owner guide",
             SandboxWireApiConfigJson = JsonSerializer.Serialize(new SandboxWireApiConfigDto
@@ -145,7 +144,6 @@ public sealed class SandboxOpenAiWireEndpointsTests
             Name = $"Sandbox Target {targetAssistantId:N}",
             Kind = AssistantKind.Assistant,
             IsActive = true,
-            IsGlobal = true,
             ModelId = "gpt-4.1",
             Instructions = "Target assistant",
         };

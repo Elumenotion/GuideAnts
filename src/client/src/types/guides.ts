@@ -11,6 +11,7 @@ export interface GuideDto {
   crewMemberCount: number;
   created: string;
   updated?: string;
+  ownerTeamId?: string | null;
 }
 
 export interface GuideDetailsDto {
@@ -102,6 +103,7 @@ export interface AssistantDto {
   crewNames: string[];
   created: string;
   updated?: string;
+  ownerTeamId?: string | null;
 }
 
 export interface AssistantDetailsDto {
@@ -500,7 +502,6 @@ export interface CrewMemberDto {
   assistantId: string;
   name: string;
   avatarUrl?: string;
-  isGlobal: boolean;
   displayOrder: number;
   maxToolCallsPerInvocation?: number | null;
   maxToolCallsPerTurn?: number | null;

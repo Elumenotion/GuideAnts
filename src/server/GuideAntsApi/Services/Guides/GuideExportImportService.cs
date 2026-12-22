@@ -10,6 +10,8 @@ using GuideAntsApi.Models.Guides;
 using AntRunner.ToolCalling.AssistantDefinitions;
 using AntRunner.ToolCalling.Functions;
 using GuideAntsApi.Services.Guides.Skills;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Services.Guides;
 
@@ -19,17 +21,23 @@ public class GuideExportImportService : IGuideExportImportService
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly BackgroundJobs.IJobQueueService _jobQueue;
     private readonly IAssistantSkillMetaSync _assistantSkillMetaSync;
+    private readonly ICurrentUserService? _currentUserService;
+    private readonly IUserContext? _userContext;
 
     public GuideExportImportService(
         ApplicationDbContext context,
         IDbContextFactory<ApplicationDbContext> dbFactory,
         BackgroundJobs.IJobQueueService jobQueue,
-        IAssistantSkillMetaSync assistantSkillMetaSync)
+        IAssistantSkillMetaSync assistantSkillMetaSync,
+        ICurrentUserService? currentUserService = null,
+        IUserContext? userContext = null)
     {
         _context = context;
         _dbFactory = dbFactory;
         _jobQueue = jobQueue;
         _assistantSkillMetaSync = assistantSkillMetaSync;
+        _currentUserService = currentUserService;
+        _userContext = userContext;
     }
 
     /// <summary>
@@ -322,8 +330,62 @@ public class GuideExportImportService : IGuideExportImportService
         await WriteAssistantFilesAsync(archive, basePath, assistant.Id);
     }
 
-    public async Task<byte[]> ExportGuideAsync(Guid guideId)
+    /// <summary>
+    /// Export/import guard. Global scope (teamId == null) requires the caller
+    /// to be a global Admin; team scope requires team role Owner and the row
+    /// (when exporting) to belong to the team. Throws NotFoundException (404)
+    /// so existence is not leaked. Imports resolve the caller the same way
+    /// GuidesService does.
+    /// </summary>
+    private async Task EnsureExportImportAccessAsync(Guid? teamId, Guid? rowId, AssistantKind? kind)
     {
+        // System callers (seeders) run without an authenticated principal:
+        // the global scope is open to them; the scope filter below still
+        // applies. An authenticated non-admin gets 404.
+        var hasPrincipal = _userContext?.Principal?.Identity?.IsAuthenticated == true;
+        if (_currentUserService != null && hasPrincipal)
+        {
+            var caller = await _currentUserService.GetCurrentUserAsync();
+            if (caller == null)
+            {
+                throw new NotFoundException("Caller not found.");
+            }
+
+            if (teamId == null)
+            {
+                if (caller.Role != Role.Admin)
+                {
+                    throw new NotFoundException("Only a global admin may export or import global guides.");
+                }
+            }
+            else
+            {
+                var isOwner = await _context.TeamMemberships
+                    .AsNoTracking()
+                    .AnyAsync(m => m.UserId == caller.UserId && m.TeamId == teamId.Value && m.Role == TeamRole.Owner);
+                if (!isOwner)
+                {
+                    throw new NotFoundException("Caller is not a team owner for this team.");
+                }
+            }
+        }
+
+        if (rowId.HasValue && kind.HasValue)
+        {
+            var inScope = await _context.Assistants
+                .AsNoTracking()
+                .AnyAsync(a => a.Id == rowId.Value && a.Kind == kind.Value
+                    && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value));
+            if (!inScope)
+            {
+                throw new NotFoundException("Guide not found in this scope.");
+            }
+        }
+    }
+
+    public async Task<byte[]> ExportGuideAsync(Guid? teamId, Guid guideId)
+    {
+        await EnsureExportImportAccessAsync(teamId, guideId, AssistantKind.Guide);
 
         var guide = await _context.Assistants
             .Include(a => a.Model)
@@ -489,8 +551,9 @@ public class GuideExportImportService : IGuideExportImportService
         );
     }
 
-    public async Task<ImportGuideResultDto> ImportGuideAsync(Stream zipStream)
+    public async Task<ImportGuideResultDto> ImportGuideAsync(Guid? teamId, Stream zipStream)
     {
+        await EnsureExportImportAccessAsync(teamId, null, null);
 
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, true);
         
@@ -511,9 +574,11 @@ public class GuideExportImportService : IGuideExportImportService
             throw new InvalidOperationException("Guide name is required");
         }
 
-        // Determine if this is a create or update operation
+        // Scope-matched create-vs-update: a name collision in the other scope
+        // is a distinct guide, never an update of that row.
         var existing = await _context.Assistants
-            .FirstOrDefaultAsync(a => a.Name == guideName && a.Kind == AssistantKind.Guide);
+            .FirstOrDefaultAsync(a => a.Name == guideName && a.Kind == AssistantKind.Guide
+                && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value));
         var isUpdate = existing != null;
 
         var warnings = new List<string>();
@@ -550,9 +615,13 @@ public class GuideExportImportService : IGuideExportImportService
                     continue;
                 }
 
-                // Check if assistant with this name already exists
+                // Scope-matched: reuse only a same-scope assistant (a global
+                // assistant is reusable from a team import; a foreign team's
+                // assistant is never reused).
                 var existingAssistant = await _context.Assistants
-                    .FirstOrDefaultAsync(a => a.Name == assistantName);
+                    .FirstOrDefaultAsync(a => a.Name == assistantName
+                        && (teamId == null ? a.OwnerTeamId == null
+                                           : a.OwnerTeamId == null || a.OwnerTeamId == teamId.Value));
                 
                 if (existingAssistant != null)
                 {
@@ -563,7 +632,7 @@ public class GuideExportImportService : IGuideExportImportService
                 }
 
                 // Import new assistant
-                var assistant = await ImportAssistantFromArchiveAsync(archive, assistantBasePath ?? "", assistantJson, warnings);
+                var assistant = await ImportAssistantFromArchiveAsync(archive, assistantBasePath ?? "", assistantJson, warnings, teamId);
                 _context.Assistants.Add(assistant);
                 await _context.SaveChangesAsync(); // Save to get ID
                 
@@ -587,7 +656,7 @@ public class GuideExportImportService : IGuideExportImportService
                 guide = await _context.Assistants
                     .FirstAsync(a => a.Id == existing!.Id && a.Kind == AssistantKind.Guide);
 
-                // Preserve IsGlobal and Created; update mutable fields only
+                // Preserve Created and scope; update mutable fields only
                 guide.Description = description ?? "";
                 guide.DefaultAssistant = defaultAssistant;
                 guide.InvocationEvaluator = invocationEvaluator;
@@ -609,6 +678,7 @@ public class GuideExportImportService : IGuideExportImportService
                 {
                     Id = Guid.NewGuid(),
                     Kind = AssistantKind.Guide,
+                    OwnerTeamId = teamId,
                     Name = guideName,
                     Description = description ?? "",
                     DefaultAssistant = defaultAssistant,
@@ -1066,8 +1136,10 @@ public class GuideExportImportService : IGuideExportImportService
                     else
                     {
                         var existingAssistant = await _context.Assistants
-                            .FirstOrDefaultAsync(a => a.Name == crewName && 
-                                                     a.Kind == AssistantKind.Assistant);
+                            .FirstOrDefaultAsync(a => a.Name == crewName &&
+                                                     a.Kind == AssistantKind.Assistant &&
+                                                     (teamId == null ? a.OwnerTeamId == null
+                                                                     : a.OwnerTeamId == null || a.OwnerTeamId == teamId.Value));
                         
                         if (existingAssistant != null)
                         {
@@ -1120,10 +1192,10 @@ public class GuideExportImportService : IGuideExportImportService
             await _assistantSkillMetaSync.SyncAssistantAsync(assistantId);
         }
 
-        AssistantDefinitionCacheInvalidator.Invalidate(guideName);
+        AssistantDefinitionCacheInvalidator.Invalidate(guideName, teamId);
         foreach (var assistantName in customAssistantIds.Keys)
         {
-            AssistantDefinitionCacheInvalidator.Invalidate(assistantName);
+            AssistantDefinitionCacheInvalidator.Invalidate(assistantName, teamId);
         }
 
         return new ImportGuideResultDto(
@@ -1137,8 +1209,9 @@ public class GuideExportImportService : IGuideExportImportService
         );
     }
 
-    public async Task<byte[]> ExportAssistantAsync(Guid assistantId)
+    public async Task<byte[]> ExportAssistantAsync(Guid? teamId, Guid assistantId)
     {
+        await EnsureExportImportAccessAsync(teamId, assistantId, AssistantKind.Assistant);
 
         var assistant = await _context.Assistants
             .Include(a => a.Model)
@@ -1164,8 +1237,9 @@ public class GuideExportImportService : IGuideExportImportService
         return memoryStream.ToArray();
     }
 
-    public async Task<ImportGuideResultDto> ImportAssistantAsync(Stream zipStream)
+    public async Task<ImportGuideResultDto> ImportAssistantAsync(Guid? teamId, Stream zipStream)
     {
+        await EnsureExportImportAccessAsync(teamId, null, null);
 
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, true);
         
@@ -1187,9 +1261,10 @@ public class GuideExportImportService : IGuideExportImportService
             throw new InvalidOperationException("Assistant name is required");
         }
 
-        // Check for name conflict
+        // Scope-matched name conflict: only a same-scope row blocks import.
         var existing = await _context.Assistants
-            .FirstOrDefaultAsync(a => a.Name == name);
+            .FirstOrDefaultAsync(a => a.Name == name
+                && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value));
         
         if (existing != null)
         {
@@ -1203,7 +1278,7 @@ public class GuideExportImportService : IGuideExportImportService
         var strategy = _context.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
-            var assistant = await ImportAssistantFromArchiveAsync(archive, "", manifestJson, warnings);
+            var assistant = await ImportAssistantFromArchiveAsync(archive, "", manifestJson, warnings, teamId);
             
             _context.Assistants.Add(assistant);
             await _context.SaveChangesAsync();
@@ -1216,7 +1291,7 @@ public class GuideExportImportService : IGuideExportImportService
         await CreateMarkdownShadowsForAssistantAsync(assistantId);
         await _assistantSkillMetaSync.SyncAssistantAsync(assistantId);
 
-        AssistantDefinitionCacheInvalidator.Invalidate(name);
+        AssistantDefinitionCacheInvalidator.Invalidate(name, teamId);
 
         return new ImportGuideResultDto(
             true,
@@ -1347,7 +1422,8 @@ public class GuideExportImportService : IGuideExportImportService
         ZipArchive archive,
         string basePath,
         string manifestJson,
-        List<string>? warnings = null)
+        List<string>? warnings = null,
+        Guid? teamId = null)
     {
         // Normalize the JSON to convert numeric reasoning_effort to string format
         var normalizedJson = NormalizeManifestJson(manifestJson);
@@ -1383,6 +1459,7 @@ public class GuideExportImportService : IGuideExportImportService
         {
             Id = Guid.NewGuid(),
             Kind = AssistantKind.Assistant,
+            OwnerTeamId = teamId,
             Name = name,
             Description = description ?? "",
             InvocationEvaluator = invocationEvaluator,

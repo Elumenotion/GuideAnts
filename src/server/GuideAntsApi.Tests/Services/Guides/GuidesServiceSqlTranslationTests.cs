@@ -124,7 +124,6 @@ public sealed class GuidesServiceSqlTranslationTests
                 gm.AssistantId,
                 gm.Assistant.Name,
                 gm.Assistant.AvatarImageBytes != null ? $"/api/assistants/{gm.AssistantId}/avatar" : null,
-                false,
                 gm.DisplayOrder ?? 0,
                 gm.MaxToolCallsPerInvocation,
                 gm.Assistant.MaxToolCallsPerTurn,

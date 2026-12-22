@@ -41,6 +41,7 @@ public sealed class McpSandboxExecutor(
         var connection = await McpSandboxConnectionReader.ResolveConnectionAsync(
             assistantName,
             mcpServerUrl,
+            context.TeamId,
             cancellationToken);
         if (connection is null)
         {

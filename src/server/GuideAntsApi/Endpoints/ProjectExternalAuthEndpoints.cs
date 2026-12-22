@@ -4,6 +4,7 @@ using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -18,8 +19,10 @@ public static class ProjectExternalAuthEndpoints
 
         group.MapGet("", async (
             Guid projectId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
 
 var list = await db.ProjectExternalAuths
                 .AsNoTracking()
@@ -45,8 +48,11 @@ var list = await db.ProjectExternalAuths
             Guid projectId,
             string providerId,
             [FromBody] ExternalAuthRequest req,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
 
 if (string.IsNullOrWhiteSpace(providerId))
                 return Results.BadRequest(new { message = "providerId required" });
@@ -124,8 +130,10 @@ if (string.IsNullOrWhiteSpace(providerId))
         group.MapDelete("{providerId}", async (
             Guid projectId,
             string providerId,
-            [FromServices] ApplicationDbContext db) =>
+            [FromServices] ApplicationDbContext db,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
 
 var entity = await db.ProjectExternalAuths
                 .FirstOrDefaultAsync(e => e.ProjectId == projectId && e.ProviderId == providerId);
@@ -148,8 +156,10 @@ var entity = await db.ProjectExternalAuths
             [FromBody] OAuthAuthorizeUrlRequest request,
             [FromServices] ICurrentUserService currentUserService,
             [FromServices] IToolOAuthService toolOAuthService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -198,8 +208,10 @@ var entity = await db.ProjectExternalAuths
             [FromBody] OAuthCallbackRequest request,
             [FromServices] ICurrentUserService currentUserService,
             [FromServices] IToolOAuthService toolOAuthService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -248,11 +260,14 @@ var entity = await db.ProjectExternalAuths
         .Produces(StatusCodes.Status403Forbidden);
 
         group.MapGet("{providerId}/oauth/status", async (
+            Guid projectId,
             string providerId,
             [FromServices] ICurrentUserService currentUserService,
             [FromServices] IToolOAuthService toolOAuthService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {
@@ -277,11 +292,14 @@ var entity = await db.ProjectExternalAuths
         .Produces(StatusCodes.Status403Forbidden);
 
         group.MapDelete("{providerId}/oauth", async (
+            Guid projectId,
             string providerId,
             [FromServices] ICurrentUserService currentUserService,
             [FromServices] IToolOAuthService toolOAuthService,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken);
             if (currentUser == null)
             {

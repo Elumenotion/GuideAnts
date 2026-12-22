@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.Models;
 using GuideAntsApi.IntegrationTests.Infrastructure;
@@ -9,6 +11,10 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 [TestClass]
 public class ProjectEndpointsTests : BaseEndpointTest
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static Task ClassInitialize(TestContext context) => InitializeSharedFactoryAsync(context);
 
@@ -33,7 +39,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
-        var project = await response.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await response.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         project.Should().NotBeNull();
         project!.Title.Should().Be("Integration Test Project");
         project.Description.Should().Be("Test Description");
@@ -45,14 +51,14 @@ public class ProjectEndpointsTests : BaseEndpointTest
         // Arrange
         var createDto = new CreateProjectDto("Test Project", "Description");
         var createResponse = await Client!.PostAsJsonAsync("/api/projects", createDto);
-        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         // Act
         var response = await Client.GetAsync($"/api/projects/{createdProject!.Id}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var project = await response.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await response.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         project.Should().NotBeNull();
         project!.Id.Should().Be(createdProject.Id);
         project.Title.Should().Be("Test Project");
@@ -74,7 +80,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
         // Arrange
         var createDto = new CreateProjectDto("Original Title", "Original Description");
         var createResponse = await Client!.PostAsJsonAsync("/api/projects", createDto);
-        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var updateDto = new UpdateProjectDto("Updated Title", "Updated Description");
 
@@ -83,7 +89,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var project = await response.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await response.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         project.Should().NotBeNull();
         project!.Id.Should().Be(createdProject.Id);
         project.Title.Should().Be("Updated Title");
@@ -96,7 +102,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
         // Arrange
         var createDto = new CreateProjectDto("Project to Delete", "Will be deleted");
         var createResponse = await Client!.PostAsJsonAsync("/api/projects", createDto);
-        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         // Act
         var deleteResponse = await Client.DeleteAsync($"/api/projects/{createdProject!.Id}");
@@ -128,7 +134,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var userProjects = await response.Content.ReadFromJsonAsync<IEnumerable<ProjectDto>>();
+        var userProjects = await response.Content.ReadFromJsonAsync<IEnumerable<ProjectDto>>(JsonOptions);
         userProjects.Should().NotBeNull();
         userProjects!.Should().HaveCount(3);
         userProjects.Select(p => p.Title).Should().BeEquivalentTo(
@@ -141,7 +147,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
         // Arrange
         var createDto = new CreateProjectDto("Detailed Project", "With full details");
         var createResponse = await Client!.PostAsJsonAsync("/api/projects", createDto);
-        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var createdProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var beforeNotebookCreate = DateTime.UtcNow;
         var notebookResponse = await Client.PostAsJsonAsync($"/api/projects/{createdProject!.Id}/notebooks", new { title = "Notebook A", guideId = await GetDefaultGuideIdAsync() });
@@ -153,7 +159,7 @@ public class ProjectEndpointsTests : BaseEndpointTest
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var details = await response.Content.ReadFromJsonAsync<ProjectDetailsDto>();
+        var details = await response.Content.ReadFromJsonAsync<ProjectDetailsDto>(JsonOptions);
         details.Should().NotBeNull();
         details!.Id.Should().Be(createdProject.Id);
         details.Title.Should().Be("Detailed Project");
@@ -174,14 +180,14 @@ public class ProjectEndpointsTests : BaseEndpointTest
         // Arrange
         var createDto = new CreateProjectDto("Original Project", "To be copied");
         var createResponse = await Client!.PostAsJsonAsync("/api/projects", createDto);
-        var originalProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var originalProject = await createResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         // Act
         var response = await Client.PostAsync($"/api/projects/{originalProject!.Id}/copy", null);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
-        var copiedProject = await response.Content.ReadFromJsonAsync<ProjectDto>();
+        var copiedProject = await response.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         copiedProject.Should().NotBeNull();
         copiedProject!.Id.Should().NotBe(originalProject.Id);
         copiedProject.Title.Should().Be($"Copy of {originalProject.Title}");

@@ -48,6 +48,16 @@ public class ProjectContentFileVersioningEndpointsTests : BaseEndpointTest
 
         await context.SaveChangesAsync();
         _projectId = project.Id;
+
+        // P2: the seeded project needs a membership row for the default
+        // integration user before project-scoped endpoints accept it.
+        context.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = _projectId,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
+        await context.SaveChangesAsync();
     }
     
     private async Task<ContentFileDetailsDto> UploadTestFile(string fileName, string content)

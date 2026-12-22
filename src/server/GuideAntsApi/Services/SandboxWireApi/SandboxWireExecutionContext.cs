@@ -8,6 +8,8 @@ public sealed class SandboxWireExecutionContext : IWireExecutionContext
 
     public Guid ProjectId { get; init; }
 
+    public Guid TeamId { get; init; }
+
     public Guid NotebookId { get; init; }
 
     public Guid OwnerAssistantId { get; init; }

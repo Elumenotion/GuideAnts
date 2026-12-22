@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using System.Net;
 using Yarp.ReverseProxy.Forwarder;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -152,8 +155,15 @@ public static class DocumentServerEndpoints
             IOptions<DocumentServerOptions> options,
             IDocumentServerService service,
             ILoggerFactory loggerFactory,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
+            if (request.ProjectId != Guid.Empty)
+            {
+                await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, request.ProjectId, cancellationToken);
+            }
+
             var logger = loggerFactory.CreateLogger("DocumentServerEndpoints");
             logger.LogInformation(
                 "DocumentServer editor-config requested. scope={Scope} projectId={ProjectId} fileId={FileId} notebookId={NotebookId} canEdit={CanEdit}",

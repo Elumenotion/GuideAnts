@@ -179,6 +179,8 @@ public static class AuthEndpoints
             user.LastLoginAt = DateTime.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
 
+            await EnsureUserHasPersonalTeamAsync(db, user, cancellationToken);
+
             var issuedToken = jwtTokenService.IssueToken(user, role.Value);
             authCookieService.AppendAuthCookie(httpContext.Response, httpContext.Request, issuedToken);
 
@@ -282,6 +284,41 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized);
+    }
+
+    // Ensure-user: a user with no team membership gets a personal team they
+    // own, so they can create projects in it. Memberships in other teams do
+    // not count; only the absence of any membership triggers creation.
+    private static async Task EnsureUserHasPersonalTeamAsync(
+        ApplicationDbContext db,
+        User user,
+        CancellationToken cancellationToken)
+    {
+        var hasAnyTeam = await db.TeamMemberships
+            .AsNoTracking()
+            .AnyAsync(membership => membership.UserId == user.Id, cancellationToken)
+            .ConfigureAwait(false);
+        if (hasAnyTeam)
+        {
+            return;
+        }
+
+        var personalTeam = new GuideAntsApi.DataModel.Models.Team
+        {
+            Name = $"{user.Name} Team",
+            CreatedByUserId = user.Id
+        };
+        db.Teams.Add(personalTeam);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        db.TeamMemberships.Add(new TeamMembership
+        {
+            TeamId = personalTeam.Id,
+            UserId = user.Id,
+            Role = TeamRole.Owner,
+            Created = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static List<string> ValidateRegisterRequest(RegisterRequest request)

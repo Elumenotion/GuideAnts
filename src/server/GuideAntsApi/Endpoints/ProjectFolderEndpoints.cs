@@ -1,6 +1,9 @@
 using GuideAntsApi.Models;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -15,8 +18,9 @@ public static class ProjectFolderEndpoints
             .WithOpenApi();
 
         // Get folder tree
-        group.MapGet("/tree", async (Guid projectId, IProjectFolderService folderService) =>
+        group.MapGet("/tree", async (Guid projectId, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var tree = await folderService.GetFolderTreeAsync(projectId);
@@ -35,8 +39,10 @@ public static class ProjectFolderEndpoints
         group.MapGet("/host-mounts/listing", async (
             Guid projectId,
             string path,
-            IProjectFolderService folderService) =>
+            IProjectFolderService folderService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             if (string.IsNullOrWhiteSpace(path))
             {
                 return Results.BadRequest(new { message = "Query parameter 'path' is required." });
@@ -60,8 +66,9 @@ public static class ProjectFolderEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         // Get all folders
-        group.MapGet("/", async (Guid projectId, IProjectFolderService folderService) =>
+        group.MapGet("/", async (Guid projectId, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var folders = await folderService.GetFoldersAsync(projectId);
             return Results.Ok(folders);
         })
@@ -70,8 +77,9 @@ public static class ProjectFolderEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get specific folder
-        group.MapGet("/{folderId}", async (Guid projectId, Guid folderId, IProjectFolderService folderService) =>
+        group.MapGet("/{folderId}", async (Guid projectId, Guid folderId, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var folder = await folderService.GetFolderAsync(projectId, folderId);
             if (folder == null)
                 return Results.NotFound();
@@ -84,8 +92,9 @@ public static class ProjectFolderEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Create folder
-        group.MapPost("/", async (Guid projectId, CreateFolderDto dto, IProjectFolderService folderService) =>
+        group.MapPost("/", async (Guid projectId, CreateFolderDto dto, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var folder = await folderService.CreateFolderAsync(projectId, dto);
@@ -109,8 +118,9 @@ public static class ProjectFolderEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         // Update folder
-        group.MapPut("/{folderId}", async (Guid projectId, Guid folderId, UpdateFolderDto dto, IProjectFolderService folderService) =>
+        group.MapPut("/{folderId}", async (Guid projectId, Guid folderId, UpdateFolderDto dto, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var folder = await folderService.UpdateFolderAsync(projectId, folderId, dto);
@@ -137,8 +147,9 @@ public static class ProjectFolderEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         // Delete folder
-        group.MapDelete("/{folderId}", async (Guid projectId, Guid folderId, IProjectFolderService folderService) =>
+        group.MapDelete("/{folderId}", async (Guid projectId, Guid folderId, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await folderService.DeleteFolderAsync(projectId, folderId);
@@ -160,8 +171,9 @@ public static class ProjectFolderEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Move folder
-        group.MapPatch("/{folderId}/move", async (Guid projectId, Guid folderId, MoveFolderDto dto, IProjectFolderService folderService) =>
+        group.MapPatch("/{folderId}/move", async (Guid projectId, Guid folderId, MoveFolderDto dto, IProjectFolderService folderService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var result = await folderService.MoveFolderAsync(projectId, folderId, dto.NewParentFolderId);
             if (!result)
                 return Results.BadRequest(new { error = "Failed to move folder" });

@@ -6,7 +6,13 @@ import { api } from '../../../../services/api';
 
 vi.mock('../../../../services/api', () => ({
   api: {
+    projects: {
+      getProject: vi.fn(),
+    },
     guides: {
+      projectGuides: {
+        list: vi.fn(),
+      },
       guides: {
         getProjectPublishedApi: vi.fn(),
         list: vi.fn(),
@@ -24,6 +30,7 @@ vi.mock('../../../../services/api', () => ({
 const mocked = api.guides.guides as unknown as {
   getProjectPublishedApi: ReturnType<typeof vi.fn>;
   list: ReturnType<typeof vi.fn>;
+  projectGuidesList: ReturnType<typeof vi.fn>;
   updateProjectPublishedApi: ReturnType<typeof vi.fn>;
   addProjectPublishedApiModel: ReturnType<typeof vi.fn>;
   updateProjectPublishedApiModel: ReturnType<typeof vi.fn>;
@@ -51,6 +58,8 @@ function configured(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.guides.projectGuides.list).mockResolvedValue(guides);
+  vi.mocked(api.projects.getProject).mockResolvedValue({ id: PROJECT_ID, teamId: null } as never);
   mocked.list.mockResolvedValue(guides);
 });
 

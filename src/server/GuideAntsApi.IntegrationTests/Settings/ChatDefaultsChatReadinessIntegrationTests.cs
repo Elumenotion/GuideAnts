@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.IntegrationTests.Infrastructure;
 using GuideAntsApi.Models;
@@ -14,7 +16,12 @@ namespace GuideAntsApi.IntegrationTests.Settings;
 /// </summary>
 [TestClass]
 public sealed class ChatDefaultsChatReadinessIntegrationTests : BaseEndpointTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private const string DefaultModelId = "gpt-4.1";
 
     [ClassInitialize]
@@ -36,7 +43,7 @@ public sealed class ChatDefaultsChatReadinessIntegrationTests : BaseEndpointTest
             "/api/projects",
             new CreateProjectDto($"chat-defaults-readiness-{Guid.NewGuid():N}", "Chat defaults readiness"));
         projectResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var project = await projectResponse.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await projectResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         project.Should().NotBeNull();
 
         var notebookResponse = await Client.PostAsJsonAsync(

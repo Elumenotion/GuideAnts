@@ -39,6 +39,7 @@ interface OpenApiSchemasProps {
   customTools: CustomToolDto[];
   environmentVariables: EnvironmentVariableDto[];
   projectId?: string;
+  teamId?: string;
   guideId?: string;
   onCustomToolsChange: (tools: CustomToolDto[]) => void;
   onEnvironmentVariablesChange: (variables: EnvironmentVariableDto[]) => void;
@@ -50,6 +51,7 @@ export function OpenApiSchemas({
   customTools,
   environmentVariables,
   projectId,
+  teamId,
   guideId,
   onCustomToolsChange,
   onEnvironmentVariablesChange,
@@ -287,9 +289,13 @@ export function OpenApiSchemas({
       }
     } else {
       // For existing operations, call the API
-      const updatedOperation = await api.guides.operations.update(operationId, {
-        schemaFragmentJson: schemaFragment,
-      });
+      const updatedOperation = teamId
+        ? await api.teamGuides.operations.update(teamId, operationId, {
+            schemaFragmentJson: schemaFragment,
+          })
+        : await api.guides.operations.update(operationId, {
+            schemaFragmentJson: schemaFragment,
+          });
 
       // Update the operation in the customTools array AND sync back to schema
       if (schema.operations) {
@@ -463,6 +469,7 @@ export function OpenApiSchemas({
 
       {editingOperation && (
         <StructuredOperationEditor
+          teamId={teamId}
           operation={editingOperation.operation}
           openApiSpec={customTools[editingOperation.schemaIndex]?.openApiSpec ?? '{}'}
           sourceKind={sourceKindForTool(customTools[editingOperation.schemaIndex])}

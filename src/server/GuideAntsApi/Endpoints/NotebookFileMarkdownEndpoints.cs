@@ -2,6 +2,9 @@ using GuideAntsApi.Models;
 using GuideAntsApi.Services.Core;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -16,8 +19,9 @@ public static class NotebookFileMarkdownEndpoints
             .WithOpenApi();
 
         // Get markdown shadow info for a notebook file
-        group.MapGet("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService) =>
+        group.MapGet("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             // Verify access
 
 // Verify file exists in this notebook
@@ -47,8 +51,9 @@ public static class NotebookFileMarkdownEndpoints
         .WithSummary("Get markdown shadow information for a notebook file");
 
         // Get markdown content for a notebook file
-        group.MapGet("/{fileId}/markdown/content", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService) =>
+        group.MapGet("/{fileId}/markdown/content", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             // Verify access
 
 // Verify file exists in this notebook
@@ -73,8 +78,9 @@ public static class NotebookFileMarkdownEndpoints
         .WithSummary("Download the markdown content for a notebook file");
 
         // Retry markdown extraction for a notebook file
-        group.MapPost("/{fileId}/markdown/retry", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService) =>
+        group.MapPost("/{fileId}/markdown/retry", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             // Verify access
 
 // Verify file exists in this notebook
@@ -114,8 +120,9 @@ public static class NotebookFileMarkdownEndpoints
         .WithSummary("Retry markdown extraction for a notebook file");
 
         // Create markdown shadow for a notebook file (manual trigger)
-        group.MapPost("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService) =>
+        group.MapPost("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             // Verify access
 
 // Verify file exists in this notebook

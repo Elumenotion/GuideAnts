@@ -87,6 +87,9 @@ public sealed class QueueAndLockBehaviorTests
 
         if (_userIds.Count > 0)
         {
+            await db.ProjectUserRoles.Where(r => _userIds.Contains(r.UserId)).ExecuteDeleteAsync();
+            await db.TeamMemberships.Where(m => _userIds.Contains(m.UserId)).ExecuteDeleteAsync();
+            await db.Teams.Where(t => _userIds.Contains(t.CreatedByUserId)).ExecuteDeleteAsync();
             await db.UserRoles.Where(r => _userIds.Contains(r.UserId)).ExecuteDeleteAsync();
             await db.Users.Where(u => _userIds.Contains(u.Id)).ExecuteDeleteAsync();
         }
@@ -636,6 +639,10 @@ public sealed class QueueAndLockBehaviorTests
             .SetProperty(m => m.LastEditedByUserId, (Guid?)null));
         await db.MessageEditHistories.ExecuteUpdateAsync(set => set.SetProperty(h => h.FirstEditedByUserId, (Guid?)null));
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
+        await db.ProjectUserRoles.ExecuteDeleteAsync();
+        await db.TeamMemberships.ExecuteDeleteAsync();
+        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(p => p.TeamId, (Guid?)null));
+        await db.Teams.ExecuteDeleteAsync();
         await db.UserRoles.ExecuteDeleteAsync();
         await db.Users.ExecuteDeleteAsync();
     }

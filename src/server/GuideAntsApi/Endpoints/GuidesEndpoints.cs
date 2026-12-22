@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Guides;
 using GuideAntsApi.Services.Mcp;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -17,9 +20,14 @@ public static class GuidesEndpoints
             .WithOpenApi();
 
         // List guides
-        group.MapGet("/", async (Guid? projectId, IGuidesService guidesService) =>
+        group.MapGet("/", async (Guid? projectId, IGuidesService guidesService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
-            var guides = await guidesService.GetGuidesAsync(projectId);
+            if (projectId.HasValue)
+            {
+                await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId.Value);
+            }
+
+            var guides = await guidesService.GetGuidesAsync(null, projectId);
             return Results.Ok(guides);
         })
         .WithName("GetGuides")
@@ -27,10 +35,56 @@ public static class GuidesEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
 
-        // Get single guide
-        group.MapGet("/{guideId}", async (Guid guideId, Guid? projectId, IGuidesService guidesService) =>
+        // Project guide surface (FR-11): global guides plus the guides of the
+        // project's team. Project-Reader gated; projectId is context only and
+        // never selects global scope. Management stays on the scope-specific
+        // endpoints (/api/guides, /api/teams/{teamId}/guides).
+        var projectGuidesGroup = app.MapGroup("/api/projects/{projectId:guid}/guides")
+            .WithTags("Project Guides")
+            .RequireAuthorization("RequireApprovedUser")
+            .WithOpenApi();
+
+        projectGuidesGroup.MapGet("/", async (
+            Guid projectId,
+            Guid? teamId,
+            IGuidesService guidesService,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
-            var guide = await guidesService.GetGuideAsync(guideId, projectId);
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            return Results.Ok(await guidesService.GetProjectGuidesAsync(projectId, teamId));
+        })
+        .WithName("GetProjectGuides")
+        .Produces<IEnumerable<ProjectGuideDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
+
+        projectGuidesGroup.MapGet("/assistants", async (
+            Guid projectId,
+            Guid? teamId,
+            IGuidesService guidesService,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
+        {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            return Results.Ok(await guidesService.GetProjectAssistantsAsync(projectId, teamId));
+        })
+        .WithName("GetProjectAssistants")
+        .Produces<IEnumerable<ProjectAssistantDto>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
+
+        // Get single guide
+        group.MapGet("/{guideId}", async (Guid guideId, Guid? projectId, IGuidesService guidesService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        {
+            if (projectId.HasValue)
+            {
+                await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId.Value);
+            }
+
+            var guide = await guidesService.GetGuideAsync(null, guideId, projectId);
             if (guide == null)
                 return Results.NotFound();
 
@@ -45,7 +99,7 @@ public static class GuidesEndpoints
         // Validate guide runtime compatibility
         group.MapPost("/runtime/validate", async (GuideRuntimeValidationRequest request, IGuidesService guidesService) =>
         {
-            var result = await guidesService.ValidateRuntimeCompatibilityAsync(request);
+            var result = await guidesService.ValidateRuntimeCompatibilityAsync(null, request);
             return Results.Ok(result);
         })
         .WithName("ValidateGuideRuntime")
@@ -58,8 +112,12 @@ public static class GuidesEndpoints
         {
             try
             {
-                var guide = await guidesService.CreateGuideAsync(dto);
+                var guide = await guidesService.CreateGuideAsync(null, dto);
                 return Results.Created($"/api/guides/{guide.Id}", guide);
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("already exists in this scope"))
+            {
+                return Results.Conflict(new { error = ex.Message });
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {
@@ -79,7 +137,7 @@ public static class GuidesEndpoints
         {
             try
             {
-                var guide = await guidesService.UpdateGuideAsync(guideId, dto);
+                var guide = await guidesService.UpdateGuideAsync(null, guideId, dto);
                 return Results.Ok(guide);
             }
             catch (KeyNotFoundException ex)
@@ -103,7 +161,7 @@ public static class GuidesEndpoints
         // Delete guide
         group.MapDelete("/{guideId}", async (Guid guideId, IGuidesService guidesService) =>
         {
-            var result = await guidesService.DeleteGuideAsync(guideId);
+            var result = await guidesService.DeleteGuideAsync(null, guideId);
             if (!result)
                 return Results.NotFound();
 
@@ -120,7 +178,7 @@ public static class GuidesEndpoints
         {
             try
             {
-                var guide = await guidesService.DuplicateAssistantAsync(guideId);
+                var guide = await guidesService.DuplicateGuideAsync(null, guideId);
                 return Results.Created($"/api/guides/{guide.Id}", guide);
             }
             catch (InvalidOperationException ex)
@@ -139,7 +197,7 @@ public static class GuidesEndpoints
         {
             try
             {
-                var zipBytes = await exportImportService.ExportGuideAsync(guideId);
+                var zipBytes = await exportImportService.ExportGuideAsync(null, guideId);
                 var fileName = $"guide-{guideId}-{DateTime.UtcNow:yyyyMMddHHmmss}.zip";
                 return Results.File(zipBytes, "application/zip", fileName);
             }
@@ -166,7 +224,7 @@ public static class GuidesEndpoints
             try
             {
                 using var stream = file.OpenReadStream();
-                var result = await exportImportService.ImportGuideAsync(stream);
+                var result = await exportImportService.ImportGuideAsync(null, stream);
                 return Results.Ok(result);
             }
             catch (NotImplementedException)
@@ -188,7 +246,7 @@ public static class GuidesEndpoints
         // Get guide avatar
         group.MapGet("/{guideId}/avatar", async (Guid guideId, IGuidesService guidesService, HttpContext context) =>
         {
-            var avatarBytes = await guidesService.GetGuideAvatarBytesAsync(guideId);
+            var avatarBytes = await guidesService.GetGuideAvatarBytesAsync(null, guideId);
             if (avatarBytes == null || avatarBytes.Length == 0)
                 return Results.NotFound();
 
@@ -247,7 +305,7 @@ public static class GuidesEndpoints
         // Get single operation
         operationsGroup.MapGet("/{operationId}", async (Guid operationId, IGuidesService guidesService) =>
         {
-            var operation = await guidesService.GetOperationAsync(operationId);
+            var operation = await guidesService.GetOperationAsync(null, operationId);
             if (operation == null)
                 return Results.NotFound();
 
@@ -264,7 +322,7 @@ public static class GuidesEndpoints
         {
             try
             {
-                var operation = await guidesService.UpdateOperationAsync(operationId, dto);
+                var operation = await guidesService.UpdateOperationAsync(null, operationId, dto);
                 return Results.Ok(operation);
             }
             catch (KeyNotFoundException)
@@ -288,7 +346,7 @@ public static class GuidesEndpoints
         {
             try
             {
-                var preview = await guidesService.PreviewToolDefinitionAsync(dto);
+                var preview = await guidesService.PreviewToolDefinitionAsync(null, dto);
                 return Results.Ok(preview);
             }
             catch (InvalidOperationException ex)

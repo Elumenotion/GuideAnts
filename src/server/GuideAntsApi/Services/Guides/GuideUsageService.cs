@@ -5,6 +5,7 @@ using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Conversations.Tracing;
+using GuideAntsApi.Services.Auth;
 
 namespace GuideAntsApi.Services.Guides;
 
@@ -22,6 +23,7 @@ public class GuideUsageService : IGuideUsageService
     private readonly ApplicationDbContext _context;
     private readonly IDbContextFactory<ApplicationDbContext> _contextFactory;
     private readonly ILogger<GuideUsageService>? _logger;
+    private readonly ICurrentUserService? _currentUserService;
 
     // Helper aggregate type for per-conversation usage joins
     private sealed record ConversationAggregate(
@@ -75,11 +77,13 @@ public class GuideUsageService : IGuideUsageService
     public GuideUsageService(
         ApplicationDbContext context,
         IDbContextFactory<ApplicationDbContext> contextFactory,
-        ILogger<GuideUsageService>? logger = null)
+        ILogger<GuideUsageService>? logger = null,
+        ICurrentUserService? currentUserService = null)
     {
         _context = context;
         _contextFactory = contextFactory;
         _logger = logger;
+        _currentUserService = currentUserService;
     }
 
     private async Task<(Guid Id, string Name)?> GetOwnedAssistantAsync(Guid assistantId)
@@ -90,6 +94,87 @@ public class GuideUsageService : IGuideUsageService
             .FirstOrDefaultAsync();
 
         return guide == null ? null : (guide.Id, guide.Name);
+    }
+
+    private async Task<bool> IsTeamOwnerForGuideAsync(Guid teamId, Guid guideId)
+    {
+        if (_currentUserService == null)
+        {
+            return false;
+        }
+
+        var caller = await _currentUserService.GetCurrentUserAsync();
+        if (caller == null)
+        {
+            return false;
+        }
+
+        var isOwner = await _context.TeamMemberships
+            .AsNoTracking()
+            .AnyAsync(m => m.UserId == caller.UserId && m.TeamId == teamId && m.Role == TeamRole.Owner);
+        if (!isOwner)
+        {
+            return false;
+        }
+
+        return await _context.Assistants
+            .AsNoTracking()
+            .AnyAsync(a => a.Id == guideId && a.OwnerTeamId == teamId);
+    }
+
+    public async Task<GuideUsageSummaryDto?> GetTeamGuideUsageSummaryAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideUsageSummaryAsync(null, guideId, from, to);
+    }
+
+    public async Task<List<DailyUsageBucketDto>?> GetTeamGuideUsageDailyBucketsAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideUsageDailyBucketsAsync(null, guideId, from, to);
+    }
+
+    public async Task<GuideUsageCrewDto?> GetTeamGuideUsageCrewAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideUsageCrewAsync(null, guideId, from, to);
+    }
+
+    public async Task<GuideUsageConversationsPageDto?> GetTeamGuideUsageConversationsAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to, int page, int pageSize)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideUsageConversationsAsync(null, guideId, from, to, page, pageSize);
+    }
+
+    public async Task<GuideApiUsageReportDto?> GetTeamGuideUsageApiReportAsync(
+        Guid teamId, Guid guideId, DateTime from, DateTime to, string? sourceFilter = null)
+    {
+        if (!await IsTeamOwnerForGuideAsync(teamId, guideId))
+        {
+            return null;
+        }
+
+        return await GetGuideApiUsageReportAsync(null, guideId, from, to, sourceFilter);
     }
 
     public async Task<GuideUsageSummaryDto?> GetGuideUsageSummaryAsync(

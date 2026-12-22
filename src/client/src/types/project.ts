@@ -106,6 +106,13 @@ export interface ProjectArtifact {
     placeholder: string;
 }
 
+export interface ProjectMemberDirectoryDto {
+    userId: string;
+    name: string;
+    email: string;
+    role: import('./team').ProjectRole;
+}
+
 export interface ProjectDetailsDto {
     id: string;
     title: string;
@@ -118,9 +125,32 @@ export interface ProjectDetailsDto {
     homePageContentFileId?: string;
     semiStructuredDatas: ProjectArtifact[];
     canCreateContent: boolean;
+    teamId?: string | null;
+    teamName?: string | null;
+    userRole?: import('./team').ProjectRole | null;
+    userRoles?: Record<string, import('./team').ProjectRole> | null;
+    members?: Record<string, ProjectMemberDirectoryDto> | null;
 }
 
-export type SectionType = 'notebooks' | 'contentFiles' | 'links' | 'artifacts' | 'guideAuthorization' | 'jobSchedule';
+export interface ProjectMemberDto {
+    userId: string;
+    name: string;
+    email: string;
+    globalRole: import('./user').AppRole;
+    isActive: boolean;
+    projectRole: import('./team').ProjectRole;
+    assignedByUserId?: string | null;
+}
+
+export interface ProjectMemberDetailDto {
+    projectId: string;
+    title: string;
+    teamId?: string | null;
+    teamName?: string | null;
+    members: ProjectMemberDto[];
+}
+
+export type SectionType = 'notebooks' | 'contentFiles' | 'links' | 'artifacts' | 'projectMembers' | 'guideAuthorization' | 'jobSchedule';
 
 export interface SelectedItem {
     type: SectionType;

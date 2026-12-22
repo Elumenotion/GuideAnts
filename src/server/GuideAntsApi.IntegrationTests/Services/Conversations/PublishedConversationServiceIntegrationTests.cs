@@ -54,6 +54,8 @@ public sealed class PublishedConversationServiceIntegrationTests : BaseEndpointT
         };
         db.Projects.Add(project);
 
+        // P2: conversation endpoints require a membership row for the
+        // default integration user.
         var notebook = new Notebook
         {
             Id = Guid.NewGuid(),
@@ -63,6 +65,12 @@ public sealed class PublishedConversationServiceIntegrationTests : BaseEndpointT
             GuideId = guideId,
             Created = DateTime.UtcNow
         };
+        db.ProjectUserRoles.Add(new ProjectUserRole
+        {
+            ProjectId = project.Id,
+            UserId = ProjectAccessTestSeeding.DefaultUserId,
+            Role = ProjectRole.Owner
+        });
         db.Notebooks.Add(notebook);
         await db.SaveChangesAsync();
         return notebook.Id;

@@ -48,7 +48,6 @@ public class NotebookTemplateServiceTests
             Description = "From DB",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true,
             AvatarImageBytes = [0x89, 0x50],
             AuthConfigJson = """
                              { "providers": [ { "id": "graph.microsoft.com", "authType": "oauth", "userConfigPolicy": "optional" } ] }
@@ -75,7 +74,6 @@ public class NotebookTemplateServiceTests
             Description = "DB guide",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true,
             HomePageMarkdown = "# Home"
         };
         _context.Assistants.Add(guide);
@@ -121,14 +119,12 @@ public class NotebookTemplateServiceTests
                 Name = "GuideAnts Guide",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = true
             },
             new Assistant
             {
                 Name = "Visible Template",
                 Kind = AssistantKind.Guide,
                 IsActive = true,
-                IsGlobal = true
             });
         await _context.SaveChangesAsync();
 

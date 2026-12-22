@@ -1,6 +1,9 @@
 using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Guides;
 using GuideAntsApi.Services.SystemGuide;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -20,8 +23,10 @@ public static class GuideUsageEndpoints
             Guid guideId,
             DateTime from,
             DateTime to,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var summary = await usageService.GetGuideUsageSummaryAsync(projectId, guideId, from, to);
@@ -45,8 +50,10 @@ public static class GuideUsageEndpoints
             Guid guideId,
             DateTime from,
             DateTime to,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var buckets = await usageService.GetGuideUsageDailyBucketsAsync(projectId, guideId, from, to);
@@ -70,8 +77,10 @@ public static class GuideUsageEndpoints
             Guid guideId,
             DateTime from,
             DateTime to,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var crew = await usageService.GetGuideUsageCrewAsync(projectId, guideId, from, to);
@@ -97,8 +106,10 @@ public static class GuideUsageEndpoints
             DateTime to,
             int? page,
             int? pageSize,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var conversations = await usageService.GetGuideUsageConversationsAsync(
@@ -129,8 +140,10 @@ public static class GuideUsageEndpoints
             DateTime from,
             DateTime to,
             string? source,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var report = await usageService.GetGuideApiUsageReportAsync(projectId, guideId, from, to, source);
@@ -164,8 +177,10 @@ public static class GuideUsageEndpoints
             Guid assistantId,
             DateTime from,
             DateTime to,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var summary = await usageService.GetGuideUsageSummaryAsync(projectId, assistantId, from, to);
@@ -189,8 +204,10 @@ public static class GuideUsageEndpoints
             Guid assistantId,
             DateTime from,
             DateTime to,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var buckets = await usageService.GetGuideUsageDailyBucketsAsync(projectId, assistantId, from, to);
@@ -214,8 +231,10 @@ public static class GuideUsageEndpoints
             Guid assistantId,
             DateTime from,
             DateTime to,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var crew = await usageService.GetGuideUsageCrewAsync(projectId, assistantId, from, to);
@@ -241,8 +260,10 @@ public static class GuideUsageEndpoints
             DateTime to,
             int? page,
             int? pageSize,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var conversations = await usageService.GetGuideUsageConversationsAsync(
@@ -273,8 +294,10 @@ public static class GuideUsageEndpoints
             DateTime from,
             DateTime to,
             string? source,
-            IGuideUsageService usageService) =>
+            IGuideUsageService usageService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var report = await usageService.GetGuideApiUsageReportAsync(projectId, assistantId, from, to, source);

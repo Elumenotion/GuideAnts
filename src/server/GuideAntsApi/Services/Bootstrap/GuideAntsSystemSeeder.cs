@@ -241,7 +241,7 @@ public sealed class GuideAntsSystemSeeder : IGuideAntsSystemSeeder
         }
 
         await using var stream = await OpenFolderAsZipStreamAsync(guideFolder, cancellationToken);
-        var importResult = await _guideExportImportService.ImportGuideAsync(stream);
+        var importResult = await _guideExportImportService.ImportGuideAsync(null, stream);
 
         if (!importResult.Success || !importResult.GuideId.HasValue)
         {
@@ -265,7 +265,7 @@ public sealed class GuideAntsSystemSeeder : IGuideAntsSystemSeeder
         CancellationToken cancellationToken)
     {
         await using var stream = await OpenFolderAsZipStreamAsync(guideFolder, cancellationToken);
-        var importResult = await _guideExportImportService.ImportGuideAsync(stream);
+        var importResult = await _guideExportImportService.ImportGuideAsync(null, stream);
 
         if (!importResult.Success || !importResult.GuideId.HasValue)
         {

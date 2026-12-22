@@ -135,7 +135,7 @@ public static class Agent
         }
 
         // Always an invocation: the child definition omits the InvokeSubAgent tool (FR-5).
-        var assistant = await AssistantUtility.GetAssistantCreateRequest(assistantName, includeSubAgentTool: false)
+        var assistant = await AssistantUtility.GetAssistantCreateRequest(assistantName, includeSubAgentTool: false, teamId: context.TeamId)
                        ?? throw new($"Assistant not found: {assistantName}");
 
         var resolvedAgent = chatModelResolver.Resolve(assistant.Model);

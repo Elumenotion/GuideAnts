@@ -1,5 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +15,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 
 [TestClass]
 public class NotebookFileSyncEndpointsTests
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     private static WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
@@ -26,12 +33,13 @@ public class NotebookFileSyncEndpointsTests
     }
 
     [TestInitialize]
-    public void TestInit()
+    public async Task TestInit()
     {
         _client = _factory.CreateClient();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             IntegrationTestAuthTokenFactory.CreateAdminToken());
+        await ProjectAccessTestSeeding.EnsureDefaultUserTeamAsync(_factory.Services);
     }
 
     [TestCleanup]
@@ -55,7 +63,7 @@ public class NotebookFileSyncEndpointsTests
         
         if (guideId == Guid.Empty)
         {
-            var guide = new GuideAntsApi.DataModel.Models.Assistant { Id = Guid.NewGuid(), Name = "Test Guide", Kind = GuideAntsApi.DataModel.Models.AssistantKind.Guide, IsActive = true, IsGlobal = true };
+            var guide = new GuideAntsApi.DataModel.Models.Assistant { Id = Guid.NewGuid(), Name = "Test Guide", Kind = GuideAntsApi.DataModel.Models.AssistantKind.Guide, IsActive = true };
             db.Assistants.Add(guide);
             await db.SaveChangesAsync();
             guideId = guide.Id;
@@ -69,7 +77,7 @@ public class NotebookFileSyncEndpointsTests
         // Arrange: create project and notebook
         var projResp = await _client.PostAsJsonAsync("/api/projects", new { title = $"p-sync-{Guid.NewGuid():N}", description = "d" });
         projResp.EnsureSuccessStatusCode();
-        var proj = await projResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var proj = await projResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var nbResp = await _client.PostAsJsonAsync($"/api/projects/{proj!.Id}/notebooks", new { title = $"nb-{Guid.NewGuid():N}", guideId = await GetCreativeGuideIdAsync() });
         nbResp.EnsureSuccessStatusCode();
@@ -142,7 +150,7 @@ public class NotebookFileSyncEndpointsTests
         // Arrange
         var projResp = await _client.PostAsJsonAsync("/api/projects", new { title = $"p-sync-{Guid.NewGuid():N}", description = "d" });
         projResp.EnsureSuccessStatusCode();
-        var proj = await projResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var proj = await projResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var nbResp = await _client.PostAsJsonAsync($"/api/projects/{proj!.Id}/notebooks", new { title = $"nb-{Guid.NewGuid():N}", guideId = await GetCreativeGuideIdAsync() });
         nbResp.EnsureSuccessStatusCode();
@@ -186,7 +194,7 @@ public class NotebookFileSyncEndpointsTests
         // Arrange
         var projResp = await _client.PostAsJsonAsync("/api/projects", new { title = $"p-sync-{Guid.NewGuid():N}", description = "d" });
         projResp.EnsureSuccessStatusCode();
-        var proj = await projResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var proj = await projResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var nbResp = await _client.PostAsJsonAsync($"/api/projects/{proj!.Id}/notebooks", new { title = $"nb-{Guid.NewGuid():N}", guideId = await GetCreativeGuideIdAsync() });
         nbResp.EnsureSuccessStatusCode();

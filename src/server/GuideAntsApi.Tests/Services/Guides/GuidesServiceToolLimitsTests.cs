@@ -54,9 +54,9 @@ public sealed class GuidesServiceToolLimitsTests
 
         var dto = EmptyCreateAssistant("Limited Search");
         dto = dto with { MaxToolCallsPerTurn = 12 };
-        var created = await service.CreateAssistantAsync(dto);
+        var created = await service.CreateAssistantAsync(null, dto);
 
-        var details = await service.GetAssistantAsync(created.Id);
+        var details = await service.GetAssistantAsync(null, created.Id);
         details.Should().NotBeNull();
         details!.MaxToolCallsPerTurn.Should().Be(12);
 
@@ -71,10 +71,10 @@ public sealed class GuidesServiceToolLimitsTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
-        var created = await service.CreateAssistantAsync(EmptyCreateAssistant("Assistant"));
+        var created = await service.CreateAssistantAsync(null, EmptyCreateAssistant("Assistant"));
 
         var update = EmptyUpdateAssistant("Assistant") with { MaxToolCallsPerTurn = 0 };
-        var act = () => service.UpdateAssistantAsync(created.Id, update);
+        var act = () => service.UpdateAssistantAsync(null, created.Id, update);
 
         await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
@@ -96,7 +96,7 @@ public sealed class GuidesServiceToolLimitsTests
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         var memberDto = EmptyCreateAssistant("Crew Member") with { MaxToolCallsPerTurn = 20 };
-        var member = await service.CreateAssistantAsync(memberDto);
+        var member = await service.CreateAssistantAsync(null, memberDto);
 
         var guideDto = new CreateGuideDto(
             Name: "Guide",
@@ -121,9 +121,9 @@ public sealed class GuidesServiceToolLimitsTests
             CrewMemberLimits = [new CrewMemberLimitDto(member.Id, 8)],
         };
 
-        var guide = await service.CreateGuideAsync(guideDto);
+        var guide = await service.CreateGuideAsync(null, guideDto);
 
-        var details = await service.GetGuideAsync(guide.Id);
+        var details = await service.GetGuideAsync(null, guide.Id);
         details.Should().NotBeNull();
         details!.Crews.Should().ContainSingle();
         details.Crews[0].Members.Should().ContainSingle();
@@ -142,7 +142,7 @@ public sealed class GuidesServiceToolLimitsTests
         var service = GuidesServiceTestHelper.CreateGuidesService(context);
 
         var memberDto = EmptyCreateAssistant("Crew Member") with { MaxToolCallsPerTurn = 20 };
-        var member = await service.CreateAssistantAsync(memberDto);
+        var member = await service.CreateAssistantAsync(null, memberDto);
 
         var guideDto = new CreateGuideDto(
             Name: "Guide",
@@ -167,12 +167,12 @@ public sealed class GuidesServiceToolLimitsTests
             CrewMemberLimits = [new CrewMemberLimitDto(member.Id, null, ExcludeCurrentTurnToolContext: true)],
         };
 
-        var guide = await service.CreateGuideAsync(guideDto);
+        var guide = await service.CreateGuideAsync(null, guideDto);
 
         var guideMember = await context.GuideMembers.AsNoTracking().SingleAsync();
         guideMember.ExcludeCurrentTurnToolContext.Should().BeTrue();
 
-        var details = await service.GetGuideAsync(guide.Id);
+        var details = await service.GetGuideAsync(null, guide.Id);
         details.Should().NotBeNull();
         details!.Crews.Should().ContainSingle();
         details.Crews[0].Members[0].ExcludeCurrentTurnToolContext.Should().BeTrue();

@@ -100,7 +100,6 @@ public sealed class PublishedConversationModelResolutionTests : BaseEndpointTest
             Name = $"Modelless Pilot {Guid.NewGuid():N}",
             Kind = AssistantKind.Guide,
             IsActive = true,
-            IsGlobal = true,
             ModelId = null,
             Instructions = "You are a model-less pilot."
         };

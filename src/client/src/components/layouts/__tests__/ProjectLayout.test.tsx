@@ -6,6 +6,16 @@ import userEvent from '@testing-library/user-event';
 import { ProjectLayout } from '../ProjectLayout';
 import { ProjectDetailsDto } from '../../../types/project';
 
+vi.mock('../../../hooks/useProjectOwnerGates', () => ({
+  useProjectOwnerGates: () => ({
+    isProjectOwner: false,
+    isTeamOwner: false,
+    canManageProjectMembers: false,
+    canManageProjectSurfaces: false,
+    canAccessTeamGuides: false,
+  }),
+}));
+
 vi.mock('../../../tour/TourStartButton', () => ({
     TourStartButton: ({ screenId }: { screenId: string }) => <button aria-label="Start tour" data-screen={screenId}>Tour</button>,
 }));
@@ -25,6 +35,30 @@ const buildProject = (): ProjectDetailsDto => ({
 });
 
 describe('ProjectLayout', () => {
+  it('renders the team name without the raw-GUID members line (FR-10)', async () => {
+    const project = {
+      ...buildProject(),
+      teamName: 'Alpha Team',
+      teamId: 'team-1',
+      userRoles: { 'user-1': 'Owner' as const, 'user-2': 'Reader' as const },
+    };
+
+    render(
+      <ProjectLayout
+        project={project}
+        sidebar={<div data-testid="sidebar">Sidebar</div>}
+        content={<div data-testid="content">Main Content</div>}
+        onBack={vi.fn()}
+        canEdit={true}
+      />,
+    );
+
+    expect(screen.getByText(/Team: Alpha Team/)).toBeInTheDocument();
+    expect(screen.queryByText(/Project members:/)).not.toBeInTheDocument();
+    // Header Team guides link is gated (FR-7): hidden when the hook denies access.
+    expect(screen.queryByRole('button', { name: 'Open team guides' })).not.toBeInTheDocument();
+  });
+
   it('renders header information and handles button clicks', async () => {
     const project = buildProject();
     const onBack = vi.fn();

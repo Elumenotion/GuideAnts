@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -14,6 +14,8 @@ using AntRunner.ToolCalling.Functions;
 using Microsoft.Extensions.Options;
 using GuideAntsApi.Services.Guides.Skills;
 using GuideAntsApi.Services.SandboxWireApi;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.Services.Team;
 
 namespace GuideAntsApi.Services.Guides;
 
@@ -25,7 +27,8 @@ public class GuidesService(
     IMcpSandboxSetupStagingService mcpSandboxSetupStagingService,
     IAssistantSkillMetaSync assistantSkillMetaSync,
     ISandboxWireCycleDetector sandboxWireCycleDetector,
-    ILogger<GuidesService> logger) : IGuidesService
+    ILogger<GuidesService> logger,
+    ICurrentUserService? currentUserService = null) : IGuidesService
 {
     private readonly ApplicationDbContext _context = context;
     private readonly MarkdownExtractionService _markdownExtractionService = markdownExtractionService;
@@ -35,6 +38,7 @@ public class GuidesService(
     private readonly IAssistantSkillMetaSync _assistantSkillMetaSync = assistantSkillMetaSync;
     private readonly ISandboxWireCycleDetector _sandboxWireCycleDetector = sandboxWireCycleDetector;
     private readonly ILogger<GuidesService> _logger = logger;
+    private readonly ICurrentUserService? _currentUserService = currentUserService;
 
     private static readonly JsonSerializerOptions JsonCaseInsensitiveOptions = new()
     {
@@ -51,14 +55,120 @@ public class GuidesService(
         WriteIndented = true
     };
 
+    /// <summary>
+    /// One guard for every guide/assistant write and read-by-id. Global scope
+    /// (teamId == null) requires the caller to be a global Admin; team scope
+    /// requires team role Owner. Throws NotFoundException (404) for a missing
+    /// caller or any non-owner, so existence is not leaked.
+    /// </summary>
+    private async Task<CurrentUserContext> EnsureGuideManageAccessAsync(Guid? teamId, CancellationToken ct = default)
+    {
+        if (_currentUserService == null)
+        {
+            // No caller context injected (unit tests / seeders): global scope
+            // only. Team scope still requires a real caller check.
+            if (teamId != null)
+            {
+                throw new NotFoundException("Caller context is unavailable.");
+            }
+
+            return new CurrentUserContext(Guid.Empty, string.Empty, string.Empty, Role.Admin, false, Guid.Empty, null);
+        }
+
+        var caller = await _currentUserService.GetCurrentUserAsync(ct);
+        if (caller == null)
+        {
+            throw new NotFoundException("Caller not found.");
+        }
+
+        if (teamId == null)
+        {
+            if (caller.Role != Role.Admin)
+            {
+                throw new NotFoundException("Only a global admin may manage global guides.");
+            }
+            return caller;
+        }
+
+        var isOwner = await _context.TeamMemberships
+            .AsNoTracking()
+            .AnyAsync(m => m.UserId == caller.UserId && m.TeamId == teamId.Value && m.Role == TeamRole.Owner, ct);
+        if (!isOwner)
+        {
+            throw new NotFoundException("Caller is not a team owner for this team.");
+        }
+
+        return caller;
+    }
+
+    private async Task EnsureNameAvailableInScopeAsync(Guid? teamId, string name, Guid? excludeId, CancellationToken ct = default)
+    {
+        var exists = await _context.Assistants
+            .AsNoTracking()
+            .AnyAsync(a =>
+                a.Name.ToLower() == name.ToLower()
+                && (excludeId == null || a.Id != excludeId.Value)
+                && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value), ct);
+        if (exists)
+        {
+            throw new InvalidOperationException($"A guide or assistant named '{name}' already exists in this scope.");
+        }
+    }
+
+    private async Task ValidateCrewScopeAsync(Guid? teamId, IReadOnlyList<Guid>? crewMemberIds, CancellationToken ct = default)
+    {
+        if (crewMemberIds == null || crewMemberIds.Count == 0)
+        {
+            return;
+        }
+
+        var crew = await _context.Assistants
+            .AsNoTracking()
+            .Where(a => crewMemberIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.OwnerTeamId })
+            .ToListAsync(ct);
+
+        if (crew.Count != crewMemberIds.Count)
+        {
+            throw new InvalidOperationException("One or more crew members do not exist.");
+        }
+
+        foreach (var member in crew)
+        {
+            var allowed = teamId == null
+                ? member.OwnerTeamId == null
+                : member.OwnerTeamId == null || member.OwnerTeamId == teamId.Value;
+            if (!allowed)
+            {
+                throw new InvalidOperationException("Crew members must be global or owned by the same team.");
+            }
+        }
+    }
+
+    private static bool InScope(Assistant a, Guid? teamId) =>
+        teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value;
+
+    /// <summary>
+    /// Load a row only when it belongs to the requested scope; null otherwise.
+    /// </summary>
+    private async Task<Assistant?> LoadInScopeAsync(Guid id, AssistantKind kind, Guid? teamId, CancellationToken ct = default)
+    {
+        return await _context.Assistants
+            .Where(a => a.Id == id && a.Kind == kind
+                && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value))
+            .FirstOrDefaultAsync(ct);
+    }
+
     #region Guides
 
-    public async Task<IEnumerable<GuideDto>> GetGuidesAsync(Guid? projectId = null)
+    public async Task<IEnumerable<GuideDto>> GetGuidesAsync(Guid? teamId = null, Guid? projectId = null)
     {
+        await EnsureGuideManageAccessAsync(teamId);
         var hiddenGuideIds = await _systemGuideCatalogFilter.GetHiddenGuideIdsForCatalogAsync(projectId);
 
         return await _context.Assistants
-            .Where(a => a.Kind == AssistantKind.Guide && !hiddenGuideIds.Contains(a.Id))
+            .Where(a => a.Kind == AssistantKind.Guide && !hiddenGuideIds.Contains(a.Id)
+                && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value))
             .OrderBy(a => a.Created)
             .Select(a => new GuideDto(
                 a.Id,
@@ -75,16 +185,66 @@ public class GuidesService(
             .ToListAsync();
     }
 
-    public async Task<GuideDetailsDto?> GetGuideAsync(Guid guideId, Guid? projectId = null)
+    public async Task<IEnumerable<ProjectGuideDto>> GetProjectGuidesAsync(Guid projectId, Guid? teamId)
     {
+        var hiddenGuideIds = await _systemGuideCatalogFilter.GetHiddenGuideIdsForCatalogAsync(projectId);
+        return await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Guide && !hiddenGuideIds.Contains(a.Id)
+                && (a.OwnerTeamId == null || (teamId.HasValue && a.OwnerTeamId == teamId.Value)))
+            .OrderBy(a => a.Created)
+            .Select(a => new ProjectGuideDto(
+                a.Id,
+                a.Name,
+                a.Description ?? string.Empty,
+                a.AvatarImageBytes != null ? $"/api/guides/{a.Id}/avatar" : null,
+                a.ModelId,
+                a.Model != null ? a.Model.DisplayName : null,
+                a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+                a.CrewMembers.Select(ga => ga.AssistantId).Distinct().Count(),
+                a.Created,
+                a.Updated,
+                a.OwnerTeamId))
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<ProjectAssistantDto>> GetProjectAssistantsAsync(Guid projectId, Guid? teamId)
+    {
+        return await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Assistant
+                && (a.OwnerTeamId == null || (teamId.HasValue && a.OwnerTeamId == teamId.Value)))
+            .OrderBy(a => a.Name)
+            .Select(a => new ProjectAssistantDto(
+                a.Id,
+                a.Name,
+                a.Description ?? string.Empty,
+                a.AvatarImageBytes != null ? $"/api/assistants/{a.Id}/avatar" : null,
+                a.ModelId,
+                a.Model != null ? a.Model.DisplayName : null,
+                a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+                a.GuideMemberships.Select(ga => ga.Guide.Name).ToList(),
+                a.Created,
+                a.Updated,
+                a.OwnerTeamId))
+            .ToListAsync();
+    }
+
+    public async Task<GuideDetailsDto?> GetGuideAsync(Guid? teamId, Guid guideId, Guid? projectId = null)
+    {
+        await EnsureGuideManageAccessAsync(teamId);
         // Scalar guide row only (no collection includes) - eliminates the flat multi-collection
         // JOIN that produced the cartesian product (files x context options x crew x tools),
         // which duplicated every BLOB (file ContentBytes, crew avatars, Instructions) across
         // every product row on each request. Each relation is now loaded by its own
         // single-table query pulling only the columns the DTOs need.
+        // Team context also READS global rows (R2/R3): the merged team list shows
+        // them and the editor must load one so edit-and-save can copy-on-edit.
+        // Writes still reject global rows - UpdateGuideAsync's LoadInScopeAsync is
+        // unchanged, so a PUT against a global id in team scope still 404s.
         var guide = await _context.Assistants
             .Include(a => a.Model)
-            .Where(a => a.Id == guideId && a.Kind == AssistantKind.Guide)
+            .Where(a => a.Id == guideId && a.Kind == AssistantKind.Guide
+                && (teamId == null ? a.OwnerTeamId == null
+                    : (a.OwnerTeamId == teamId.Value || a.OwnerTeamId == null)))
             .FirstOrDefaultAsync();
 
         if (guide == null)
@@ -246,7 +406,6 @@ public class GuidesService(
                 gm.AssistantId,
                 gm.Assistant.Name,
                 gm.Assistant.AvatarImageBytes != null ? $"/api/assistants/{gm.AssistantId}/avatar" : null,
-                false, // IsGlobal - to be determined by business logic
                 gm.DisplayOrder ?? 0,
                 gm.MaxToolCallsPerInvocation,
                 gm.Assistant.MaxToolCallsPerTurn,
@@ -516,8 +675,11 @@ public class GuidesService(
         existing.Updated = DateTime.UtcNow;
     }
 
-    public async Task<GuideDto> CreateGuideAsync(CreateGuideDto dto)
+    public async Task<GuideDto> CreateGuideAsync(Guid? teamId, CreateGuideDto dto)
     {
+        await EnsureGuideManageAccessAsync(teamId);
+        await EnsureNameAvailableInScopeAsync(teamId, dto.Name, null);
+        await ValidateCrewScopeAsync(teamId, dto.CrewMemberIds);
         var modelParameters = await NormalizeAndValidateModelParametersAsync(
             dto.ModelId,
             dto.Temperature,
@@ -540,7 +702,7 @@ public class GuidesService(
             members.AddRange(crewAssistants.Select(a => new GuideRuntimeValidationMember("assistant", a.Id, a.Name, a.ModelId)));
         }
 
-        var validation = await ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest(members));
+        var validation = await ValidateRuntimeCompatibilityAsync(teamId, new GuideRuntimeValidationRequest(members));
         if (!validation.IsValid)
         {
             throw new InvalidOperationException(string.Join(" ", validation.Conflicts));
@@ -570,7 +732,8 @@ public class GuidesService(
             dto.ConversationStarters,
             dto.CrewMemberIds,
             dto.MaxToolCallsPerTurn,
-            dto.CrewMemberLimits
+            dto.CrewMemberLimits,
+            teamId
         );
 
         // Set auth config JSON if provided
@@ -629,8 +792,15 @@ public class GuidesService(
         );
     }
 
-    public async Task<GuideDto> UpdateGuideAsync(Guid guideId, UpdateGuideDto dto)
+    public async Task<GuideDto> UpdateGuideAsync(Guid? teamId, Guid guideId, UpdateGuideDto dto)
     {
+        await EnsureGuideManageAccessAsync(teamId);
+        if (await LoadInScopeAsync(guideId, AssistantKind.Guide, teamId) == null)
+        {
+            throw new KeyNotFoundException($"Guide {guideId} not found");
+        }
+        await EnsureNameAvailableInScopeAsync(teamId, dto.Name, guideId);
+        await ValidateCrewScopeAsync(teamId, dto.CrewMemberIds);
         var modelParameters = await NormalizeAndValidateModelParametersAsync(
             dto.ModelId,
             dto.Temperature,
@@ -653,7 +823,7 @@ public class GuidesService(
             members.AddRange(crewAssistants.Select(a => new GuideRuntimeValidationMember("assistant", a.Id, a.Name, a.ModelId)));
         }
 
-        var validation = await ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest(members));
+        var validation = await ValidateRuntimeCompatibilityAsync(teamId, new GuideRuntimeValidationRequest(members));
         if (!validation.IsValid)
         {
             throw new InvalidOperationException(string.Join(" ", validation.Conflicts));
@@ -685,7 +855,8 @@ public class GuidesService(
             dto.ConversationStarters,
             dto.CrewMemberIds,
             dto.MaxToolCallsPerTurn,
-            dto.CrewMemberLimits
+            dto.CrewMemberLimits,
+            teamId
         );
 
         // Update auth config JSON
@@ -709,7 +880,7 @@ public class GuidesService(
         await _context.SaveChangesAsync();
         await StageMcpSandboxSetupIfNeededAsync(dto.ProjectId, guide.Id, dto.CustomTools);
 
-        AssistantDefinitionCacheInvalidator.Invalidate(guide.Name);
+        AssistantDefinitionCacheInvalidator.Invalidate(guide.Name, teamId);
 
         return new GuideDto(
             guide.Id,
@@ -725,12 +896,10 @@ public class GuidesService(
         );
     }
 
-    public async Task<bool> DeleteGuideAsync(Guid guideId)
+    public async Task<bool> DeleteGuideAsync(Guid? teamId, Guid guideId)
     {
-        var guide = await _context.Assistants
-            .Where(a => a.Id == guideId && a.Kind == AssistantKind.Guide)
-            .FirstOrDefaultAsync();
-
+        await EnsureGuideManageAccessAsync(teamId);
+        var guide = await LoadInScopeAsync(guideId, AssistantKind.Guide, teamId);
         if (guide == null)
             return false;
 
@@ -740,33 +909,360 @@ public class GuidesService(
         await _context.SaveChangesAsync();
 
         // Invalidate caches to ensure deleted guide is no longer accessible
-        AssistantDefinitionCacheInvalidator.Invalidate(guideName);
+        AssistantDefinitionCacheInvalidator.Invalidate(guideName, teamId);
 
         return true;
     }
 
-    public Task<GuideDto> DuplicateGuideAsync(Guid guideId)
+    public async Task<GuideDto> DuplicateGuideAsync(Guid? teamId, Guid guideId)
     {
-        throw new NotImplementedException("DuplicateGuideAsync - to be implemented");
+        await EnsureGuideManageAccessAsync(teamId);
+        var source = await LoadInScopeAsync(guideId, AssistantKind.Guide, teamId)
+            ?? throw new KeyNotFoundException($"Guide {guideId} not found");
+        var copy = await DuplicateAssistantEntityAsync(source, teamId);
+        return new GuideDto(
+            copy.Id, copy.Name, copy.Description ?? string.Empty,
+            copy.AvatarImageBytes != null ? $"/api/guides/{copy.Id}/avatar" : null,
+            copy.ModelId, null, copy.Tools.Count, copy.CrewMembers.Count, copy.Created, copy.Updated);
     }
 
-    public async Task<byte[]?> GetGuideAvatarBytesAsync(Guid guideId)
+    public async Task<byte[]?> GetGuideAvatarBytesAsync(Guid? teamId, Guid guideId)
     {
-        var guide = await _context.Assistants
-            .Where(a => a.Id == guideId && a.Kind == AssistantKind.Guide)
-            .FirstOrDefaultAsync();
-
+        await EnsureGuideManageAccessAsync(teamId);
+        var guide = await LoadInScopeAsync(guideId, AssistantKind.Guide, teamId);
         return guide?.AvatarImageBytes;
+    }
+
+    public async Task<IEnumerable<GuideDto>> GetMergedGuidesAsync(Guid teamId, Guid? projectId = null)
+    {
+        // R2 + R6: global UNION team, Owner-only; non-owners 404 via the guard.
+        await EnsureGuideManageAccessAsync(teamId);
+        var hiddenGuideIds = await _systemGuideCatalogFilter.GetHiddenGuideIdsForCatalogAsync(projectId);
+
+        return await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Guide && !hiddenGuideIds.Contains(a.Id)
+                && (a.OwnerTeamId == null || a.OwnerTeamId == teamId))
+            .OrderBy(a => a.Created)
+            .Select(a => new GuideDto(
+                a.Id,
+                a.Name,
+                a.Description ?? string.Empty,
+                a.AvatarImageBytes != null ? $"/api/guides/{a.Id}/avatar" : null,
+                a.ModelId,
+                a.Model != null ? a.Model.DisplayName : null,
+                a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+                a.CrewMembers.Select(ga => ga.AssistantId).Distinct().Count(),
+                a.Created,
+                a.Updated
+            )
+            {
+                OwnerTeamId = a.OwnerTeamId
+            })
+            .ToListAsync();
+    }
+
+    public async Task<GuideDto> CopyGlobalGuideToTeamAsync(Guid teamId, Guid guideId)
+    {
+        // R3: copy-on-edit. The source must be a GLOBAL row (OwnerTeamId null); the global
+        // row is never written. Same name in team scope; collision -> 409 semantics.
+        await EnsureGuideManageAccessAsync(teamId);
+        var source = await _context.Assistants
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == guideId && a.Kind == AssistantKind.Guide && a.OwnerTeamId == null)
+            ?? throw new KeyNotFoundException($"Global guide {guideId} not found");
+        await EnsureNameAvailableInScopeAsync(teamId, source.Name, excludeId: null);
+        var copy = await DuplicateAssistantEntityWithCrewRemapAsync(source, teamId, source.Name);
+        return new GuideDto(
+            copy.Id, copy.Name, copy.Description ?? string.Empty,
+            copy.AvatarImageBytes != null ? $"/api/guides/{copy.Id}/avatar" : null,
+            copy.ModelId, null, copy.Tools.Count, copy.CrewMembers.Count, copy.Created, copy.Updated)
+        {
+            OwnerTeamId = teamId
+        };
+    }
+
+    /// <summary>
+    /// Deep copy of a global entity into the team (R3): tools, context options, conversation
+    /// starters, files, OpenAPI schemas+operations, skill metas, auth config, sampling params,
+    /// avatar, default env config, sandbox wire config and metadata; same name; crew remapped -
+    /// global crew copied recursively, team-owned crew reused, foreign-team crew skipped.
+    /// </summary>
+    private async Task<Assistant> DuplicateAssistantEntityWithCrewRemapAsync(Assistant source, Guid teamId, string copyName)
+    {
+        var copy = new Assistant
+        {
+            Id = Guid.NewGuid(),
+            Kind = source.Kind,
+            OwnerTeamId = teamId,
+            Name = copyName,
+            Description = source.Description,
+            Instructions = source.Instructions,
+            HomePageMarkdown = source.HomePageMarkdown,
+            ModelId = source.ModelId,
+            Temperature = source.Temperature,
+            TopP = source.TopP,
+            ReasoningEffort = source.ReasoningEffort,
+            SamplingParametersJson = source.SamplingParametersJson,
+            MaxToolCallsPerTurn = source.MaxToolCallsPerTurn,
+            AvatarImageBytes = source.AvatarImageBytes,
+            AvatarContentType = source.AvatarContentType,
+            AuthConfigJson = source.AuthConfigJson,
+            SandboxWireApiConfigJson = source.SandboxWireApiConfigJson,
+            DefaultEnvironmentConfigJson = source.DefaultEnvironmentConfigJson,
+            IsActive = true,
+            Created = DateTime.UtcNow
+        };
+
+        _context.Assistants.Add(copy);
+        await _context.SaveChangesAsync();
+
+        var sourceTools = await _context.AssistantTools
+            .Where(t => t.AssistantId == source.Id).ToListAsync();
+        foreach (var tool in sourceTools)
+        {
+            _context.AssistantTools.Add(new AssistantTool
+            {
+                AssistantId = copy.Id,
+                ToolId = tool.ToolId,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceContextOptions = await _context.AssistantContextOptions
+            .Where(c => c.AssistantId == source.Id).ToListAsync();
+        foreach (var option in sourceContextOptions)
+        {
+            _context.AssistantContextOptions.Add(new AssistantContextOption
+            {
+                AssistantId = copy.Id,
+                Key = option.Key,
+                Value = option.Value,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceStarters = await _context.AssistantConversationStarters
+            .Where(c => c.AssistantId == source.Id).ToListAsync();
+        foreach (var starter in sourceStarters)
+        {
+            _context.AssistantConversationStarters.Add(new AssistantConversationStarter
+            {
+                Id = Guid.NewGuid(),
+                AssistantId = copy.Id,
+                Prompt = starter.Prompt,
+                OrderIndex = starter.OrderIndex,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceFiles = await _context.AssistantFiles
+            .Where(f => f.AssistantId == source.Id).ToListAsync();
+        foreach (var file in sourceFiles)
+        {
+            _context.AssistantFiles.Add(new AssistantFile
+            {
+                Id = Guid.NewGuid(),
+                AssistantId = copy.Id,
+                FolderKind = file.FolderKind,
+                VectorStoreName = file.VectorStoreName,
+                RelativePath = file.RelativePath,
+                ContentBytes = file.ContentBytes,
+                ContentType = file.ContentType,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceSchemas = await _context.AssistantOpenApiSchemas
+            .Include(s => s.AuthProvider)
+            .Where(s => s.AssistantId == source.Id).ToListAsync();
+        foreach (var schema in sourceSchemas)
+        {
+            AssistantAuthProvider? newAuthProvider = null;
+            if (schema.AuthProvider != null)
+            {
+                var sourceAuth = schema.AuthProvider;
+                newAuthProvider = new AssistantAuthProvider
+                {
+                    Id = Guid.NewGuid(),
+                    ProviderId = sourceAuth.ProviderId,
+                    AuthType = sourceAuth.AuthType,
+                    ClientId = sourceAuth.ClientId,
+                    Tenant = sourceAuth.Tenant,
+                    HeaderName = sourceAuth.HeaderName,
+                    ValueTemplate = sourceAuth.ValueTemplate,
+                    UserConfigPolicy = sourceAuth.UserConfigPolicy,
+                    Created = DateTime.UtcNow
+                };
+                var sourceScopes = await _context.AssistantAuthScopes
+                    .Where(sc => sc.AssistantAuthProviderId == sourceAuth.Id).ToListAsync();
+                foreach (var scope in sourceScopes)
+                {
+                    newAuthProvider.Scopes.Add(new AssistantAuthScope
+                    {
+                        AssistantAuthProviderId = newAuthProvider.Id,
+                        Scope = scope.Scope,
+                        Created = DateTime.UtcNow
+                    });
+                }
+                _context.AssistantAuthProviders.Add(newAuthProvider);
+            }
+
+            var newSchema = new AssistantOpenApiSchema
+            {
+                Id = Guid.NewGuid(),
+                AssistantId = copy.Id,
+                Name = schema.Name,
+                SpecificationJson = schema.SpecificationJson,
+                ApiHost = schema.ApiHost,
+                AuthProviderId = newAuthProvider?.Id,
+                Created = DateTime.UtcNow
+            };
+            _context.AssistantOpenApiSchemas.Add(newSchema);
+
+            var sourceOperations = await _context.AssistantOpenApiOperations
+                .Where(op => op.SchemaId == schema.Id).ToListAsync();
+            foreach (var operation in sourceOperations)
+            {
+                _context.AssistantOpenApiOperations.Add(new AssistantOpenApiOperation
+                {
+                    Id = Guid.NewGuid(),
+                    SchemaId = newSchema.Id,
+                    OperationId = operation.OperationId,
+                    Method = operation.Method,
+                    Path = operation.Path,
+                    Summary = operation.Summary,
+                    SchemaFragmentJson = operation.SchemaFragmentJson,
+                    ToolDefinitionJson = operation.ToolDefinitionJson,
+                    Created = DateTime.UtcNow
+                });
+            }
+        }
+
+        var sourceSkillMetas = await _context.AssistantSkillMetas
+            .Where(s => s.AssistantId == source.Id).ToListAsync();
+        foreach (var meta in sourceSkillMetas)
+        {
+            _context.AssistantSkillMetas.Add(new AssistantSkillMeta
+            {
+                Id = Guid.NewGuid(),
+                AssistantId = copy.Id,
+                SkillName = meta.SkillName,
+                Description = meta.Description,
+                Enabled = meta.Enabled,
+                DisplayOrder = meta.DisplayOrder,
+                SkillId = meta.SkillId,
+                CatalogVersion = meta.CatalogVersion,
+                ContentHash = meta.ContentHash,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        // Crew remap (R3): global crew members are copied into the team (recursively for
+        // guides); team-owned crew are reused; foreign-team crew are skipped with a warning.
+        var sourceCrew = await _context.GuideMembers
+            .Where(m => m.GuideId == source.Id)
+            .OrderBy(m => m.DisplayOrder ?? int.MaxValue)
+            .ToListAsync();
+        var crewIds = sourceCrew.Select(m => m.AssistantId).Distinct().ToList();
+        var crewRows = await _context.Assistants
+            .AsNoTracking()
+            .Where(a => crewIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.Name, a.OwnerTeamId, a.Kind })
+            .ToListAsync();
+
+        var crewByTeamName = new Dictionary<(Guid, string), Guid>();
+
+        foreach (var member in sourceCrew)
+        {
+            var crew = crewRows.FirstOrDefault(o => o.Id == member.AssistantId);
+            if (crew == null)
+            {
+                _logger.LogWarning("Copy-on-edit: crew member {AssistantId} of guide {GuideId} vanished; skipped.", member.AssistantId, source.Id);
+                continue;
+            }
+
+            Guid resolvedAssistantId;
+            if (crew.OwnerTeamId == teamId)
+            {
+                resolvedAssistantId = member.AssistantId;
+            }
+            else if (crew.OwnerTeamId != null)
+            {
+                _logger.LogWarning("Copy-on-edit: skipping foreign-team crew member {AssistantId} of guide {GuideId}.", member.AssistantId, source.Id);
+                continue;
+            }
+            else if (crew.Kind == AssistantKind.Guide)
+            {
+                var key = (teamId, crew.Name);
+                if (crewByTeamName.TryGetValue(key, out var remapped))
+                {
+                    resolvedAssistantId = remapped;
+                }
+                else
+                {
+                    var existing = await _context.Assistants.AsNoTracking().FirstOrDefaultAsync(a =>
+                        a.OwnerTeamId == teamId && a.Name == crew.Name);
+                    if (existing != null)
+                    {
+                        resolvedAssistantId = existing.Id;
+                    }
+                    else
+                    {
+                        var globalCrew = await _context.Assistants.AsNoTracking()
+                            .FirstOrDefaultAsync(a => a.Id == member.AssistantId);
+                        resolvedAssistantId = globalCrew == null
+                            ? member.AssistantId
+                            : (await DuplicateAssistantEntityWithCrewRemapAsync(globalCrew, teamId, globalCrew.Name)).Id;
+                    }
+                    crewByTeamName[key] = resolvedAssistantId;
+                }
+            }
+            else
+            {
+                // Global assistant (non-guide crew): reuse by team-scope name, else copy.
+                var existing = await _context.Assistants.AsNoTracking().FirstOrDefaultAsync(a =>
+                    a.OwnerTeamId == teamId && a.Name == crew.Name);
+                if (existing != null)
+                {
+                    resolvedAssistantId = existing.Id;
+                }
+                else
+                {
+                    var globalCrew = await _context.Assistants.AsNoTracking()
+                        .FirstOrDefaultAsync(a => a.Id == member.AssistantId);
+                    resolvedAssistantId = globalCrew == null
+                        ? member.AssistantId
+                        : (await DuplicateAssistantEntityWithCrewRemapAsync(globalCrew, teamId, globalCrew.Name)).Id;
+                }
+            }
+
+            _context.GuideMembers.Add(new GuideMember
+            {
+                GuideId = copy.Id,
+                AssistantId = resolvedAssistantId,
+                DisplayOrder = member.DisplayOrder,
+                MaxToolCallsPerInvocation = member.MaxToolCallsPerInvocation,
+                ExcludeCurrentTurnToolContext = member.ExcludeCurrentTurnToolContext,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        await _context.SaveChangesAsync();
+
+        AssistantDefinitionCacheInvalidator.Invalidate(copy.Name, teamId);
+        return copy;
     }
 
     #endregion
 
     #region Assistants
 
-    public async Task<IEnumerable<AssistantDto>> GetAssistantsAsync()
+    public async Task<IEnumerable<AssistantDto>> GetAssistantsAsync(Guid? teamId = null)
     {
+        await EnsureGuideManageAccessAsync(teamId);
         return await _context.Assistants
-            .Where(a => a.Kind == AssistantKind.Assistant)
+            .Where(a => a.Kind == AssistantKind.Assistant
+                && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value))
             .OrderBy(a => a.Name)
             .Select(a => new AssistantDto(
                 a.Id,
@@ -783,8 +1279,9 @@ public class GuidesService(
             .ToListAsync();
     }
 
-    public async Task<AssistantDetailsDto?> GetAssistantAsync(Guid assistantId, Guid? projectId = null)
+    public async Task<AssistantDetailsDto?> GetAssistantAsync(Guid? teamId, Guid assistantId, Guid? projectId = null)
     {
+        await EnsureGuideManageAccessAsync(teamId);
         var assistant = await _context.Assistants
             .Include(a => a.Model)
             .Include(a => a.Tools).ThenInclude(t => t.Tool)
@@ -795,7 +1292,10 @@ public class GuidesService(
             .Include(a => a.SkillMetas)
             .Include(a => a.ConversationStarters)
             .Include(a => a.GuideMemberships).ThenInclude(ga => ga.Guide)
-            .Where(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant)
+            // Team context also READS global rows (R2/R3); writes stay team-scoped.
+            .Where(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant
+                && (teamId == null ? a.OwnerTeamId == null
+                    : (a.OwnerTeamId == teamId.Value || a.OwnerTeamId == null)))
             .FirstOrDefaultAsync();
 
         if (assistant == null)
@@ -960,8 +1460,10 @@ public class GuidesService(
         };
     }
 
-    public async Task<AssistantDto> CreateAssistantAsync(CreateAssistantDto dto)
+    public async Task<AssistantDto> CreateAssistantAsync(Guid? teamId, CreateAssistantDto dto)
     {
+        await EnsureGuideManageAccessAsync(teamId);
+        await EnsureNameAvailableInScopeAsync(teamId, dto.Name, null);
         var modelParameters = await NormalizeAndValidateModelParametersAsync(
             dto.ModelId,
             dto.Temperature,
@@ -992,7 +1494,8 @@ public class GuidesService(
             dto.ConversationStarters,
             null,
             dto.MaxToolCallsPerTurn,
-            null
+            null,
+            teamId
         );
         _context.Assistants.Add(assistant);
         if (dto.ProjectId.HasValue && dto.ProjectId.Value != Guid.Empty)
@@ -1046,8 +1549,14 @@ public class GuidesService(
         );
     }
 
-    public async Task<AssistantDto> UpdateAssistantAsync(Guid assistantId, UpdateAssistantDto dto)
+    public async Task<AssistantDto> UpdateAssistantAsync(Guid? teamId, Guid assistantId, UpdateAssistantDto dto)
     {
+        await EnsureGuideManageAccessAsync(teamId);
+        if (await LoadInScopeAsync(assistantId, AssistantKind.Assistant, teamId) == null)
+        {
+            throw new KeyNotFoundException($"Assistant {assistantId} not found");
+        }
+        await EnsureNameAvailableInScopeAsync(teamId, dto.Name, assistantId);
         var modelParameters = await NormalizeAndValidateModelParametersAsync(
             dto.ModelId,
             dto.Temperature,
@@ -1082,7 +1591,7 @@ public class GuidesService(
                 }
             }
 
-            var validation = await ValidateRuntimeCompatibilityAsync(new GuideRuntimeValidationRequest(members));
+            var validation = await ValidateRuntimeCompatibilityAsync(teamId, new GuideRuntimeValidationRequest(members));
             if (!validation.IsValid)
             {
                 throw new InvalidOperationException($"Cannot update assistant because it would break compatibility in guide '{membership.Guide.Name}': {string.Join(" ", validation.Conflicts)}");
@@ -1114,7 +1623,8 @@ public class GuidesService(
             dto.ConversationStarters,
             null,
             dto.MaxToolCallsPerTurn,
-            null
+            null,
+            teamId
         );
         if (dto.ProjectId.HasValue && dto.ProjectId.Value != Guid.Empty)
         {
@@ -1144,12 +1654,10 @@ public class GuidesService(
         );
     }
 
-    public async Task<bool> DeleteAssistantAsync(Guid assistantId)
+    public async Task<bool> DeleteAssistantAsync(Guid? teamId, Guid assistantId)
     {
-        var assistant = await _context.Assistants
-            .Where(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant)
-            .FirstOrDefaultAsync();
-
+        await EnsureGuideManageAccessAsync(teamId);
+        var assistant = await LoadInScopeAsync(assistantId, AssistantKind.Assistant, teamId);
         if (assistant == null)
             return false;
 
@@ -1159,31 +1667,245 @@ public class GuidesService(
         await _context.SaveChangesAsync();
 
         // Invalidate caches to ensure deleted assistant is no longer accessible
-        AssistantDefinitionCacheInvalidator.Invalidate(assistantName);
+        AssistantDefinitionCacheInvalidator.Invalidate(assistantName, teamId);
 
         return true;
     }
 
-    public Task<AssistantDto> DuplicateAssistantAsync(Guid assistantId)
+    public async Task<AssistantDto> DuplicateAssistantAsync(Guid? teamId, Guid assistantId)
     {
-        throw new NotImplementedException("DuplicateAssistantAsync - to be implemented");
+        await EnsureGuideManageAccessAsync(teamId);
+        var source = await LoadInScopeAsync(assistantId, AssistantKind.Assistant, teamId)
+            ?? throw new KeyNotFoundException($"Assistant {assistantId} not found");
+        var copy = await DuplicateAssistantEntityAsync(source, teamId);
+        return new AssistantDto(
+            copy.Id, copy.Name, copy.Description ?? string.Empty,
+            copy.AvatarImageBytes != null ? $"/api/assistants/{copy.Id}/avatar" : null,
+            copy.ModelId, null, copy.Tools.Count, [], copy.Created, copy.Updated);
     }
 
-    public async Task<byte[]?> GetAssistantAvatarBytesAsync(Guid assistantId)
+    public async Task<byte[]?> GetAssistantAvatarBytesAsync(Guid? teamId, Guid assistantId)
     {
-        var assistant = await _context.Assistants
-            .Where(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant)
-            .FirstOrDefaultAsync();
-
+        await EnsureGuideManageAccessAsync(teamId);
+        var assistant = await LoadInScopeAsync(assistantId, AssistantKind.Assistant, teamId);
         return assistant?.AvatarImageBytes;
+    }
+
+    public async Task<IEnumerable<AssistantDto>> GetMergedAssistantsAsync(Guid teamId)
+    {
+        // R2 + R6: global UNION team, Owner-only; non-owners 404 via the guard.
+        await EnsureGuideManageAccessAsync(teamId);
+        return await _context.Assistants
+            .Where(a => a.Kind == AssistantKind.Assistant
+                && (a.OwnerTeamId == null || a.OwnerTeamId == teamId))
+            .OrderBy(a => a.Name)
+            .Select(a => new AssistantDto(
+                a.Id,
+                a.Name,
+                a.Description ?? string.Empty,
+                a.AvatarImageBytes != null ? $"/api/assistants/{a.Id}/avatar" : null,
+                a.ModelId,
+                a.Model != null ? a.Model.DisplayName : null,
+                a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+                a.GuideMemberships.Select(ga => ga.Guide.Name).ToList(),
+                a.Created,
+                a.Updated
+            )
+            {
+                OwnerTeamId = a.OwnerTeamId
+            })
+            .ToListAsync();
+    }
+
+    public async Task<AssistantDto> CopyGlobalAssistantToTeamAsync(Guid teamId, Guid assistantId)
+    {
+        // R3: copy-on-edit for assistants. Global source only; one-way; same name or 409.
+        await EnsureGuideManageAccessAsync(teamId);
+        var source = await _context.Assistants
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant && a.OwnerTeamId == null)
+            ?? throw new KeyNotFoundException($"Global assistant {assistantId} not found");
+        await EnsureNameAvailableInScopeAsync(teamId, source.Name, excludeId: null);
+        var copy = await DuplicateAssistantEntityWithCrewRemapAsync(source, teamId, source.Name);
+        return new AssistantDto(
+            copy.Id, copy.Name, copy.Description ?? string.Empty,
+            copy.AvatarImageBytes != null ? $"/api/assistants/{copy.Id}/avatar" : null,
+            copy.ModelId, null, copy.Tools.Count, [], copy.Created, copy.Updated)
+        {
+            OwnerTeamId = teamId
+        };
+    }
+
+    public async Task<List<EnvironmentVariableDto>> GetGuideEnvironmentAsync(Guid teamId, Guid guideId, Guid? projectId)
+    {
+        await EnsureGuideManageAccessAsync(teamId);
+        return await GetScopedEnvironmentAsync(teamId, guideId, projectId);
+    }
+
+    public async Task SaveGuideEnvironmentAsync(
+        Guid teamId,
+        Guid guideId,
+        Guid? projectId,
+        IReadOnlyCollection<EnvironmentVariableDto>? variables)
+    {
+        await EnsureGuideManageAccessAsync(teamId);
+        await SaveScopedEnvironmentAsync(teamId, guideId, projectId, variables);
+    }
+
+    public async Task<List<EnvironmentVariableDto>> GetAssistantEnvironmentAsync(Guid teamId, Guid assistantId, Guid? projectId)
+    {
+        await EnsureGuideManageAccessAsync(teamId);
+        return await GetScopedEnvironmentAsync(teamId, assistantId, projectId);
+    }
+
+    public async Task SaveAssistantEnvironmentAsync(
+        Guid teamId,
+        Guid assistantId,
+        Guid? projectId,
+        IReadOnlyCollection<EnvironmentVariableDto>? variables)
+    {
+        await EnsureGuideManageAccessAsync(teamId);
+        await SaveScopedEnvironmentAsync(teamId, assistantId, projectId, variables);
+    }
+
+    private async Task<List<EnvironmentVariableDto>> GetScopedEnvironmentAsync(Guid teamId, Guid assistantId, Guid? projectId)
+    {
+        if (projectId is null)
+        {
+            var teamJson = await _context.TeamAssistantEnvironments
+                .AsNoTracking()
+                .Where(environment => environment.TeamId == teamId && environment.AssistantId == assistantId)
+                .Select(environment => environment.EnvironmentConfigJson)
+                .FirstOrDefaultAsync();
+            return EnvironmentVariableConfigSerializer.DeserializeForClient(teamJson);
+        }
+
+        var project = await _context.Projects
+            .AsNoTracking()
+            .Where(project => project.Id == projectId.Value && !project.Deleted && project.TeamId == teamId)
+            .Select(project => project.Id)
+            .FirstOrDefaultAsync();
+        if (project == default)
+        {
+            throw new NotFoundException($"Project '{projectId.Value}' was not found in team '{teamId}'.");
+        }
+
+        var projectJson = await _context.ProjectAssistantEnvironments
+            .AsNoTracking()
+            .Where(environment => environment.ProjectId == projectId.Value && environment.AssistantId == assistantId)
+            .Select(environment => environment.EnvironmentConfigJson)
+            .FirstOrDefaultAsync();
+        return EnvironmentVariableConfigSerializer.DeserializeForClient(projectJson);
+    }
+
+    private async Task SaveScopedEnvironmentAsync(
+        Guid teamId,
+        Guid assistantId,
+        Guid? projectId,
+        IReadOnlyCollection<EnvironmentVariableDto>? variables)
+    {
+        // Global rows are never environment-written from a team context (R3): the client
+        // copies first, so only team-owned rows are valid targets here.
+        var exists = await _context.Assistants
+            .AsNoTracking()
+            .AnyAsync(a => a.Id == assistantId && a.OwnerTeamId == teamId);
+        if (!exists)
+        {
+            throw new KeyNotFoundException($"Assistant {assistantId} not found in team {teamId}.");
+        }
+
+        if (projectId is null)
+        {
+            // Team scope: exactly the team-Owner gate already applied by the caller path.
+            var existing = await _context.TeamAssistantEnvironments
+                .FirstOrDefaultAsync(environment => environment.TeamId == teamId && environment.AssistantId == assistantId);
+            var serialized = EnvironmentVariableConfigSerializer.SerializeFromClient(
+                variables,
+                existing?.EnvironmentConfigJson,
+                _settingsSecretsOptions.CurrentValue);
+
+            if (serialized is null)
+            {
+                if (existing is not null)
+                {
+                    _context.TeamAssistantEnvironments.Remove(existing);
+                }
+                await _context.SaveChangesAsync();
+                return;
+            }
+
+            if (existing is null)
+            {
+                _context.TeamAssistantEnvironments.Add(new TeamAssistantEnvironment
+                {
+                    TeamId = teamId,
+                    AssistantId = assistantId,
+                    EnvironmentConfigJson = serialized,
+                    Created = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.EnvironmentConfigJson = serialized;
+                existing.Updated = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync();
+            return;
+        }
+
+        // Project override scope: the project must belong to this team; access beyond the
+        // team-Owner guard is the project surface's own concern (single-gate rule, plan 3.3).
+        var projectExists = await _context.Projects
+            .AnyAsync(project => project.Id == projectId.Value && !project.Deleted && project.TeamId == teamId);
+        if (!projectExists)
+        {
+            throw new NotFoundException($"Project '{projectId.Value}' was not found in team '{teamId}'.");
+        }
+
+        var existingProject = await _context.ProjectAssistantEnvironments
+            .FirstOrDefaultAsync(environment => environment.ProjectId == projectId.Value && environment.AssistantId == assistantId);
+        var projectSerialized = EnvironmentVariableConfigSerializer.SerializeFromClient(
+            variables,
+            existingProject?.EnvironmentConfigJson,
+            _settingsSecretsOptions.CurrentValue);
+
+        if (projectSerialized is null)
+        {
+            if (existingProject is not null)
+            {
+                _context.ProjectAssistantEnvironments.Remove(existingProject);
+            }
+            await _context.SaveChangesAsync();
+            return;
+        }
+
+        if (existingProject is null)
+        {
+            _context.ProjectAssistantEnvironments.Add(new ProjectAssistantEnvironment
+            {
+                ProjectId = projectId.Value,
+                AssistantId = assistantId,
+                EnvironmentConfigJson = projectSerialized,
+                Created = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            existingProject.EnvironmentConfigJson = projectSerialized;
+            existingProject.Updated = DateTime.UtcNow;
+        }
+
+        await _context.SaveChangesAsync();
     }
 
     #endregion
 
     #region OpenAPI Operations
 
-    public async Task<OpenApiOperationDto?> GetOperationAsync(Guid operationId)
+    public async Task<OpenApiOperationDto?> GetOperationAsync(Guid? teamId, Guid operationId)
     {
+        await EnsureGuideManageAccessAsync(teamId);
         var operation = await _context.AssistantOpenApiOperations
             .Include(o => o.Schema)
             .ThenInclude(s => s.Assistant)
@@ -1204,8 +1926,9 @@ public class GuidesService(
         );
     }
 
-    public async Task<OpenApiOperationDto> UpdateOperationAsync(Guid operationId, UpdateOperationDto dto)
+    public async Task<OpenApiOperationDto> UpdateOperationAsync(Guid? teamId, Guid operationId, UpdateOperationDto dto)
     {
+        await EnsureGuideManageAccessAsync(teamId);
         var operation = await _context.AssistantOpenApiOperations
             .Include(o => o.Schema)
             .ThenInclude(s => s.Assistant)
@@ -1268,12 +1991,20 @@ public class GuidesService(
         }
     }
 
-    public Task<ToolDefinitionPreviewResultDto> PreviewToolDefinitionAsync(PreviewToolDefinitionDto dto)
+    public async Task<ToolDefinitionPreviewResultDto> PreviewToolDefinitionAsync(Guid? teamId, PreviewToolDefinitionDto dto)
     {
+        // The global group's RequireAdmin policy gates the global path; the
+        // team path is guarded here by the team-Owner check. Awaited, never
+        // blocked: the preview itself is synchronous (ToolSourceValidator).
+        if (teamId != null)
+        {
+            await EnsureGuideManageAccessAsync(teamId);
+        }
+
         try
         {
             var result = ToolSourceValidator.PreviewOperation(dto.SchemaFragmentJson, dto.OpenApiSpecJson);
-            return Task.FromResult(result);
+            return result;
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
         {
@@ -1285,8 +2016,9 @@ public class GuidesService(
 
     #region Validation
 
-    public async Task<GuideRuntimeValidationDto> ValidateRuntimeCompatibilityAsync(GuideRuntimeValidationRequest request)
+    public async Task<GuideRuntimeValidationDto> ValidateRuntimeCompatibilityAsync(Guid? teamId, GuideRuntimeValidationRequest request)
     {
+        await EnsureGuideManageAccessAsync(teamId);
         var result = new GuideRuntimeValidationDto(
             IsValid: true,
             Profiles: new List<string>(),
@@ -1634,12 +2366,14 @@ public class GuidesService(
         List<string>? conversationStarters,
         List<Guid>? crewMemberIds,
         int? maxToolCallsPerTurn,
-        List<CrewMemberLimitDto>? crewMemberLimits)
+        List<CrewMemberLimitDto>? crewMemberLimits,
+        Guid? ownerTeamId = null)
     {
         var assistant = new Assistant
         {
             Id = Guid.NewGuid(),
             Kind = kind,
+            OwnerTeamId = ownerTeamId,
             Name = name,
             Description = description,
             Instructions = instructions,
@@ -1879,6 +2613,127 @@ public class GuidesService(
     /// Core logic for updating an assistant or guide entity. Handles all shared logic.
     /// Returns the updated entity for caller to build response DTOs.
     /// </summary>
+    /// <summary>
+    /// Copies a row (and its dependent collections) into a new row in the same
+    /// scope under a unique "name (copy)" name. Crew memberships are copied by
+    /// reference (crew rows stay in scope: validated on create/update).
+    /// </summary>
+    private async Task<Assistant> DuplicateAssistantEntityAsync(Assistant source, Guid? teamId)
+    {
+        var baseName = source.Name + " (copy)";
+        var name = baseName;
+        var suffix = 2;
+        while (await _context.Assistants.AsNoTracking().AnyAsync(a =>
+                   a.Name.ToLower() == name.ToLower()
+                   && (teamId == null ? a.OwnerTeamId == null : a.OwnerTeamId == teamId.Value)))
+        {
+            name = $"{baseName} {suffix++}";
+        }
+
+        var copy = new Assistant
+        {
+            Id = Guid.NewGuid(),
+            Kind = source.Kind,
+            OwnerTeamId = teamId,
+            Name = name,
+            Description = source.Description,
+            Instructions = source.Instructions,
+            HomePageMarkdown = source.HomePageMarkdown,
+            ModelId = source.ModelId,
+            Temperature = source.Temperature,
+            TopP = source.TopP,
+            ReasoningEffort = source.ReasoningEffort,
+            SamplingParametersJson = source.SamplingParametersJson,
+            MaxToolCallsPerTurn = source.MaxToolCallsPerTurn,
+            AvatarImageBytes = source.AvatarImageBytes,
+            AvatarContentType = source.AvatarContentType,
+            IsActive = true,
+            Created = DateTime.UtcNow
+        };
+
+        _context.Assistants.Add(copy);
+        await _context.SaveChangesAsync();
+
+        var sourceTools = await _context.AssistantTools
+            .Where(t => t.AssistantId == source.Id).ToListAsync();
+        foreach (var tool in sourceTools)
+        {
+            _context.AssistantTools.Add(new AssistantTool
+            {
+                AssistantId = copy.Id,
+                ToolId = tool.ToolId,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceContextOptions = await _context.AssistantContextOptions
+            .Where(c => c.AssistantId == source.Id).ToListAsync();
+        foreach (var option in sourceContextOptions)
+        {
+            _context.AssistantContextOptions.Add(new AssistantContextOption
+            {
+                AssistantId = copy.Id,
+                Key = option.Key,
+                Value = option.Value,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceStarters = await _context.AssistantConversationStarters
+            .Where(c => c.AssistantId == source.Id).ToListAsync();
+        foreach (var starter in sourceStarters)
+        {
+            _context.AssistantConversationStarters.Add(new AssistantConversationStarter
+            {
+                Id = Guid.NewGuid(),
+                AssistantId = copy.Id,
+                Prompt = starter.Prompt,
+                OrderIndex = starter.OrderIndex,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        var sourceFiles = await _context.AssistantFiles
+            .Where(f => f.AssistantId == source.Id).ToListAsync();
+        foreach (var file in sourceFiles)
+        {
+            _context.AssistantFiles.Add(new AssistantFile
+            {
+                Id = Guid.NewGuid(),
+                AssistantId = copy.Id,
+                FolderKind = file.FolderKind,
+                VectorStoreName = file.VectorStoreName,
+                RelativePath = file.RelativePath,
+                ContentBytes = file.ContentBytes,
+                ContentType = file.ContentType,
+                Created = DateTime.UtcNow
+            });
+        }
+
+        if (source.Kind == AssistantKind.Guide)
+        {
+            var sourceCrew = await _context.GuideMembers
+                .Where(m => m.GuideId == source.Id).ToListAsync();
+            foreach (var member in sourceCrew)
+            {
+                _context.GuideMembers.Add(new GuideMember
+                {
+                    GuideId = copy.Id,
+                    AssistantId = member.AssistantId,
+                    DisplayOrder = member.DisplayOrder,
+                    MaxToolCallsPerInvocation = member.MaxToolCallsPerInvocation,
+                    ExcludeCurrentTurnToolContext = member.ExcludeCurrentTurnToolContext,
+                    Created = DateTime.UtcNow
+                });
+            }
+        }
+
+        await _context.SaveChangesAsync();
+
+        AssistantDefinitionCacheInvalidator.Invalidate(copy.Name, teamId);
+        return copy;
+    }
+
     private async Task<Assistant> UpdateAssistantEntityAsync(
         Guid assistantId,
         AssistantKind kind,
@@ -1902,7 +2757,8 @@ public class GuidesService(
         List<string>? conversationStarters,
         List<Guid>? crewMemberIds,
         int? maxToolCallsPerTurn,
-        List<CrewMemberLimitDto>? crewMemberLimits)
+        List<CrewMemberLimitDto>? crewMemberLimits,
+        Guid? ownerTeamId = null)
     {
         // Load ONLY the entity, no child collections
         var assistant = await _context.Assistants

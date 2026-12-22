@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.IntegrationTests.Infrastructure;
@@ -18,7 +20,12 @@ namespace GuideAntsApi.IntegrationTests.Services.Conversations;
 /// </summary>
 [TestClass]
 public sealed class AttachmentMessageBuilderIntegrationTests : BaseEndpointTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static Task ClassInitialize(TestContext context) => InitializeSharedFactoryAsync(context);
 
@@ -36,7 +43,7 @@ public sealed class AttachmentMessageBuilderIntegrationTests : BaseEndpointTest
     {
         var projectResp = await Client.PostAsJsonAsync("/api/projects", new { title = "Attachment Project", description = "d" });
         projectResp.EnsureSuccessStatusCode();
-        var project = await projectResp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await projectResp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
 
         var guideId = await GetDefaultGuideIdAsync();
         var notebookResp = await Client.PostAsJsonAsync($"/api/projects/{project!.Id}/notebooks", new { title = "Attachment Notebook", guideId });

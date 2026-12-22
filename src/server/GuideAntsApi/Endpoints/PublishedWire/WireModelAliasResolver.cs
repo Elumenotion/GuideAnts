@@ -94,6 +94,7 @@ internal static string ResolveConfiguredAlias(PublishedWireApiConfigDto config, 
 private sealed class PublishedWireApiConfigWireContextAdapter(PublishedWireApiConfigDto config) : IWireExecutionContext
 {
     public Guid ProjectId => Guid.Empty;
+    public Guid TeamId => Guid.Empty;
     public Guid NotebookId => Guid.Empty;
     public Guid OwnerAssistantId => Guid.Empty;
     public Guid TargetAssistantId => Guid.Empty;

@@ -1,10 +1,13 @@
-﻿using GuideAntsApi.Models;
+using GuideAntsApi.Models;
 using GuideAntsApi.Services.Components;
 using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
 using GuideAntsApi.Services;
 using GuideAntsApi.Services.SystemGuide;
 using Microsoft.EntityFrameworkCore;
+using GuideAntsApi.Services.Team;
+using GuideAntsApi.Services.Auth;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -73,8 +76,9 @@ public static class NotebookEndpoints
             .WithOpenApi();
 
         // Create a new notebook
-        group.MapPost("/", async ([FromRoute] Guid projectId, CreateNotebookDto createNotebookDto, INotebookService notebookService) =>
+        group.MapPost("/", async ([FromRoute] Guid projectId, CreateNotebookDto createNotebookDto, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var notebook = await notebookService.CreateAsync(projectId, createNotebookDto);
             return Results.Created($"/api/projects/{projectId}/notebooks/{notebook.Id}", notebook);
         })
@@ -86,8 +90,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status404NotFound);
 
         // Update a notebook
-        group.MapPut("/{notebookId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, UpdateNotebookDto updateNotebookDto, INotebookService notebookService) =>
+        group.MapPut("/{notebookId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, UpdateNotebookDto updateNotebookDto, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var notebook = await notebookService.UpdateAsync(projectId, notebookId, updateNotebookDto);
             if (notebook == null)
                 return Results.NotFound();
@@ -101,8 +106,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Delete a notebook
-        group.MapDelete("/{notebookId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, INotebookService notebookService) =>
+        group.MapDelete("/{notebookId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var result = await notebookService.DeleteAsync(projectId, notebookId);
             if (!result)
                 return Results.NotFound();
@@ -116,8 +122,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get a specific notebook
-        group.MapGet("/{notebookId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, INotebookService notebookService) =>
+        group.MapGet("/{notebookId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var notebook = await notebookService.GetAsync(projectId, notebookId);
             if (notebook == null)
                 return Results.NotFound();
@@ -130,8 +137,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Get all notebooks for a project
-        group.MapGet("/", async ([FromRoute] Guid projectId, INotebookService notebookService) =>
+        group.MapGet("/", async ([FromRoute] Guid projectId, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var notebooks = await notebookService.GetAllForProjectAsync(projectId);
             return Results.Ok(notebooks);
         })
@@ -140,8 +148,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Set notebook home page file
-        group.MapPost("/{notebookId}/homepage/{fileId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, [FromRoute] Guid fileId, INotebookService notebookService) =>
+        group.MapPost("/{notebookId}/homepage/{fileId}", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, [FromRoute] Guid fileId, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var ok = await notebookService.SetHomePageFileAsync(projectId, notebookId, fileId);
             return ok ? Results.NoContent() : Results.NotFound();
         })
@@ -163,8 +172,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status401Unauthorized);
 
-        group.MapPost("/copy", async ([FromRoute] Guid projectId, CopyNotebookDto copyDto, INotebookCopyService svc) =>
+        group.MapPost("/copy", async ([FromRoute] Guid projectId, CopyNotebookDto copyDto, INotebookCopyService svc, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var nb = await svc.CopyAsync(projectId, copyDto);
             return Results.Created($"/api/projects/{projectId}/notebooks/{nb.Id}", nb);
         })
@@ -180,8 +190,10 @@ public static class NotebookEndpoints
         fileGroup.MapGet("/", async (
             Guid projectId,
             Guid notebookId,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var files = await fsService.ListFilesAsync(projectId, notebookId);
             return Results.Ok(files);
         })
@@ -192,8 +204,10 @@ public static class NotebookEndpoints
         fileGroup.MapGet("/tree", async (
             Guid projectId,
             Guid notebookId,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var tree = await fsService.GetFolderTreeAsync(projectId, notebookId);
             return Results.Ok(tree);
         })
@@ -205,8 +219,10 @@ public static class NotebookEndpoints
             Guid projectId,
             Guid notebookId,
             string path,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             if (string.IsNullOrWhiteSpace(path))
             {
                 return Results.BadRequest(new { message = "Query parameter 'path' is required." });
@@ -224,8 +240,10 @@ public static class NotebookEndpoints
         fileGroup.MapPost("/sync", async (
             Guid projectId,
             Guid notebookId,
-            INotebookFileSyncService syncService) =>
+            INotebookFileSyncService syncService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             await syncService.QueueReconcileAsync(notebookId);
             return Results.NoContent();
         })
@@ -234,8 +252,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status401Unauthorized);
 
-        fileGroup.MapGet("/content", async (Guid projectId, Guid notebookId, string path, INotebookFileService service) =>
+        fileGroup.MapGet("/content", async (Guid projectId, Guid notebookId, string path, INotebookFileService service, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
 
 try
             {
@@ -259,8 +278,10 @@ try
             Guid projectId,
             Guid notebookId,
             CopyFileIntoNotebookDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await fsService.CopyFromProjectAsync(projectId, notebookId, dto.ContentFileId, dto.VersionNumber, dto.TargetRelativePath);
@@ -280,8 +301,10 @@ try
             Guid projectId,
             Guid notebookId,
             HttpContext ctx,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             if (!ctx.Request.HasFormContentType || ctx.Request.Form.Files.Count == 0)
             {
                 return Results.BadRequest("No files were provided for upload.");
@@ -319,8 +342,10 @@ try
             Guid projectId,
             Guid notebookId,
             NotebookCreateFolderDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var folderTree = await fsService.CreateFolderAsync(projectId, notebookId, dto.Path);
@@ -342,8 +367,10 @@ try
             Guid projectId,
             Guid notebookId,
             Guid fileId,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var success = await fsService.DeleteByIdAsync(projectId, notebookId, fileId);
@@ -376,8 +403,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromQuery] string path,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var success = await fsService.DeleteAsync(projectId, notebookId, path);
@@ -399,8 +428,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromBody] RenameItemDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var success = await fsService.RenameAsync(projectId, notebookId, dto.SourcePath, dto.NewName);
@@ -422,8 +453,10 @@ try
             Guid notebookId,
             Guid fileId,
             RenameByIdDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var success = await fsService.RenameByIdAsync(projectId, notebookId, fileId, dto.NewName);
@@ -443,8 +476,10 @@ try
             Guid notebookId,
             Guid fileId,
             MoveByIdDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var success = await fsService.MoveByIdAsync(projectId, notebookId, fileId, dto.DestinationPath);
@@ -466,8 +501,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromBody] MoveItemDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var success = await fsService.MoveAsync(projectId, notebookId, dto.SourcePath, dto.DestinationPath ?? string.Empty);
@@ -489,8 +526,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromBody] CopyItemDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await fsService.CopyAsync(projectId, notebookId, dto.SourcePath, dto.DestinationPath ?? string.Empty);
@@ -516,8 +555,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromBody] ClipboardItemDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await fsService.ClipboardCopyAsync(projectId, notebookId, dto.SourcePath, dto.Domain, dto.DestinationPath);
@@ -540,8 +581,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromBody] ClipboardItemDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await fsService.ClipboardMoveAsync(projectId, notebookId, dto.SourcePath, dto.Domain, dto.DestinationPath);
@@ -564,8 +607,10 @@ try
             Guid projectId,
             Guid notebookId,
             [FromQuery] Guid contentFileVersionId,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var originInfo = await fsService.GetOriginFileInfoAsync(projectId, contentFileVersionId);
@@ -583,8 +628,10 @@ try
             Guid projectId,
             Guid notebookId,
             PublishNotebookFileDto dto,
-            INotebookFileService fsService) =>
+            INotebookFileService fsService,
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             try
             {
                 var result = await fsService.PublishToProjectAsync(projectId, notebookId, dto.NotebookFileId, dto.DestinationFolderId, false);
@@ -615,8 +662,11 @@ try
         group.MapPost("/create-from-file", async (
             Guid projectId,
             CreateNotebookFromFileDto dto,
-            INotebookService notebookService) =>
+            INotebookService notebookService,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
 
 var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
             return Results.Created($"/api/projects/{projectId}/notebooks/{result.NotebookId}", result);
@@ -636,9 +686,16 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
         templatesGroup.MapGet("/", async (
             Guid? projectId,
             INotebookTemplateService service,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService,
             ILogger<Program> logger,
             CancellationToken ct) =>
         {
+            if (projectId.HasValue)
+            {
+                await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId.Value);
+            }
+
             logger.LogInformation("GetNotebookTemplates called for projectId {ProjectId}", LogValueSanitizer.Sanitize(projectId));
 
             // Return lightweight summaries - no home page content, auth providers, etc.
@@ -653,8 +710,15 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
             Guid templateId,
             Guid? projectId,
             INotebookTemplateService service,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService,
             CancellationToken ct) =>
         {
+            if (projectId.HasValue)
+            {
+                await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId.Value);
+            }
+
             var template = await service.GetTemplateByIdAsync(templateId, projectId);
             return template is null ? Results.NotFound() : Results.Ok(template);
         })
@@ -664,11 +728,13 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
 
         templatesGroup.MapGet("/avatar/{templateName}", async (
             string templateName,
+            Guid? projectId,
             HttpContext context,
             CancellationToken ct) =>
         {
+            var avatarTeamId = await ResolveTeamIdAsync(context.RequestServices, projectId, ct);
             var dbAvatar = await AntRunner.ToolCalling.AssistantDefinitions.Storage.AssistantDefinitionFiles.GetAssistantAvatarAsync(
-                templateName, ct);
+                templateName, avatarTeamId, ct);
             
             if (dbAvatar.HasValue)
             {
@@ -688,8 +754,11 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
             Guid templateId,
             Guid projectId,
             INotebookTemplateService svc,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService,
             CancellationToken ct) =>
         {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
             var list = await svc.GetAssistantsAsync(templateId, projectId);
             return Results.Ok(list);
         })
@@ -699,11 +768,13 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
         // Serve assistant avatar images
         app.MapGet("/api/assistants/avatar/{assistantName}", async (
             string assistantName,
+            Guid? projectId,
             HttpContext context,
             CancellationToken ct) =>
         {
+            var avatarTeamId = await ResolveTeamIdAsync(context.RequestServices, projectId, ct);
             var dbAvatar = await AntRunner.ToolCalling.AssistantDefinitions.Storage.AssistantDefinitionFiles.GetAssistantAvatarAsync(
-                assistantName, ct);
+                assistantName, avatarTeamId, ct);
             
             if (dbAvatar.HasValue)
             {
@@ -722,10 +793,13 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
         // Serve assistant-specific conversation starters if present
         app.MapGet("/api/assistants/conversation-starters/{assistantName}", async (
             string assistantName,
+            Guid? projectId,
+            HttpContext context,
             CancellationToken ct) =>
         {
+            var startersTeamId = await ResolveTeamIdAsync(context.RequestServices, projectId, ct);
             var dbStarters = await AntRunner.ToolCalling.AssistantDefinitions.Storage.AssistantDefinitionFiles.GetAssistantConversationStartersAsync(
-                assistantName, ct);
+                assistantName, startersTeamId, ct);
             
             if (dbStarters != null)
             {
@@ -738,4 +812,19 @@ var result = await notebookService.CreateNotebookFromFileAsync(projectId, dto);
         .RequireAuthorization("RequireApprovedUser")
         .Produces<List<string>>(StatusCodes.Status200OK);
     }
-} 
+
+    private static async Task<Guid?> ResolveTeamIdAsync(IServiceProvider services, Guid? projectId, CancellationToken ct)
+    {
+        if (!projectId.HasValue || projectId.Value == Guid.Empty)
+        {
+            return null;
+        }
+
+        var db = services.GetRequiredService<GuideAntsApi.DataModel.ApplicationDbContext>();
+        return await db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == projectId.Value)
+            .Select(p => (Guid?)p.TeamId)
+            .FirstOrDefaultAsync(ct);
+    }
+}

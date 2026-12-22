@@ -25,6 +25,11 @@ import {
 } from './configTabs/ApisTab';
 
 interface PublishGuideDialogProps {
+  /** Team scope (P6). When set, publishing calls api.teamGuides (same-team
+   * projects only, enforced server-side) and friendly-name validation uses
+   * the team route. Edit-mode actions (update/deactivate/reactivate/api-key)
+   * have no team endpoints in P5, so team mode is publish-only. */
+  teamId?: string;
   guideName: string;
   guideId: string;
   publishedGuide?: PublishedGuideDto | null;
@@ -87,6 +92,7 @@ function compactNumberRecord<T extends string>(record: Partial<Record<T, number>
 }
 
 export function PublishGuideDialog({ 
+  teamId,
   guideName, 
   guideId, 
   publishedGuide,
@@ -191,7 +197,9 @@ export function PublishGuideDialog({
     setFriendlyNameValidation({ validating: true });
 
     try {
-      const result = await api.guides.guides.validateFriendlyName(guideId, name);
+      const result = teamId
+        ? await api.teamGuides.guides.validateFriendlyName(teamId, guideId, name)
+        : await api.guides.guides.validateFriendlyName(guideId, name);
       setFriendlyNameValidation({
         validating: false,
         available: result.available,
@@ -329,6 +337,9 @@ export function PublishGuideDialog({
       throw new Error('Publish the guide first');
     }
 
+    if (teamId) {
+      throw new Error('API keys are not available for team guides yet');
+    }
     let apiKey = sessionApiKey;
     if (!hasApiKey) {
       const response = await api.guides.guides.generateApiKey(guideId, pubId);

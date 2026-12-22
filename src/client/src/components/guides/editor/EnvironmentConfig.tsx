@@ -6,6 +6,15 @@ import {
   validateEnvironmentVariableName,
 } from './environmentVariableValidation';
 
+/** Team-context environment scope control (R4): one extra selector on the same tab. */
+export interface EnvironmentScopeOption {
+  /** '__team__' for the team layer, otherwise a project id. */
+  value: string;
+  /** Team projects offered as overrides. */
+  projects: Array<{ id: string; title: string }>;
+  onChange: (value: string) => void;
+}
+
 interface EnvironmentConfigProps {
   entityLabel: 'guide' | 'assistant';
   variables: EnvironmentVariableDto[];
@@ -18,6 +27,8 @@ interface EnvironmentConfigProps {
   mode?: 'default' | 'project';
   /** Guide default environment variables, shown read-only in project mode. */
   inheritedVariables?: EnvironmentVariableDto[];
+  /** Team context only: the Team/Project scope selector (R4). Undefined elsewhere. */
+  scope?: EnvironmentScopeOption;
 }
 
 export function EnvironmentConfig({
@@ -26,6 +37,7 @@ export function EnvironmentConfig({
   onChange,
   mode = 'project',
   inheritedVariables = [],
+  scope,
 }: EnvironmentConfigProps) {
   const updateVariables = (
     updater: (variables: EnvironmentVariableDto[]) => EnvironmentVariableDto[]
@@ -46,10 +58,32 @@ export function EnvironmentConfig({
       <div>
         <h2 className="text-lg font-semibold text-gray-900">
           {entityLabel === 'guide' ? 'Guide' : 'Assistant'} Environment
-          {mode === 'default' ? ' (Default)' : ''}
+          {mode === 'default' && !scope ? ' (Default)' : ''}
         </h2>
+        {scope && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <label className="text-sm font-medium text-gray-700" htmlFor="environment-scope">
+              Scope
+            </label>
+            <select
+              id="environment-scope"
+              className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value={scope.value}
+              onChange={(e) => scope.onChange(e.target.value)}
+            >
+              <option value="__team__">Team (shared by all projects)</option>
+              {scope.projects.map((p) => (
+                <option key={p.id} value={p.id}>{`This project (${p.title})`}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <p className="text-sm text-gray-600">
-          {mode === 'default'
+          {scope
+            ? scope.value === '__team__'
+              ? 'Team environment for this guide, shared by every project in the team. Projects can override individual variables; everything else is inherited. Script execution and MCP tool sources resolve secrets from here.'
+              : `Project override for this guide. Overrides the team environment on a per-name basis; everything else is inherited.`
+            : mode === 'default'
             ? 'Default environment for this guide, inherited by every project that does not override a variable by name. Changing these values applies across all projects at once. Script execution and MCP tool sources resolve secrets from here.'
             : entityLabel === 'guide'
               ? 'Configured for this guide in this project. Overrides the guide default on a per-name basis; everything else is inherited. Script execution hydrates this guide plus its crew member environments. MCP tool sources reference secrets from here for API keys and auth headers.'
@@ -154,7 +188,7 @@ export function EnvironmentConfig({
         Add Variable
       </button>
 
-      {mode === 'project' && (
+      {mode === 'project' && !scope && (
         <div className="border-t border-gray-200 pt-4">
           <h3 className="text-sm font-semibold text-gray-900">Inherited from default</h3>
           <p className="mt-1 text-xs text-gray-500">

@@ -1,8 +1,10 @@
 using GuideAntsApi.DataModel;
 using GuideAntsApi.Models;
+using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Core;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.Conversations;
+using GuideAntsApi.Services.Team;
 using GuideAntsApi.Endpoints;
 
 namespace GuideAntsApi.Services;
@@ -19,31 +21,59 @@ public class QuickStartService : IQuickStartService
     private readonly IConversationService _conversationService;
     private readonly INotebookTemplateService _templateService;
     private readonly ApplicationDbContext _context;
+    private readonly ITeamAccessService? _teamAccessService;
+    private readonly ICurrentUserService? _currentUserService;
 
     public QuickStartService(
         IProjectService projectService,
         INotebookService notebookService,
         IConversationService conversationService,
         INotebookTemplateService templateService,
-        ApplicationDbContext context)
+        ApplicationDbContext context,
+        ITeamAccessService? teamAccessService = null,
+        ICurrentUserService? currentUserService = null)
     {
         _projectService = projectService;
         _notebookService = notebookService;
         _conversationService = conversationService;
         _templateService = templateService;
         _context = context;
+        _teamAccessService = teamAccessService;
+        _currentUserService = currentUserService;
     }
 
     public async Task<QuickStartResultDto> CreateQuickStartProjectAsync()
     {
-        // Get user information
+        // Resolve the caller so the quick-start project can be created inside
+        // one of the caller's teams (D4). When no access services are wired
+        // (unit tests), fall back to the historical no-team behaviour.
         var userId = Guid.Empty;
         var userName = "User";
+        Guid? teamId = null;
+        if (_teamAccessService is not null && _currentUserService is not null)
+        {
+            var currentUser = await _currentUserService.GetCurrentUserAsync().ConfigureAwait(false);
+            if (currentUser is null)
+            {
+                throw new NotFoundException("The current user was not found.");
+            }
+
+            userId = currentUser.UserId;
+            userName = currentUser.Name;
+            var teams = await _teamAccessService.GetCurrentUserTeamsAsync().ConfigureAwait(false);
+            if (teams.Count == 0)
+            {
+                throw new NotFoundException("The current user does not belong to a team.");
+            }
+
+            teamId = teams[0].Id;
+        }
 
         // Create project
         var projectDto = new CreateProjectDto(
             Title: $"{userName}'s Quick Start Project",
-            Description: "A starter project to help you learn ways to use GuideAnts Notebooks"
+            Description: "A starter project to help you learn ways to use GuideAnts Notebooks",
+            TeamId: teamId
         );
 
         var project = await _projectService.CreateProjectAsync(projectDto);

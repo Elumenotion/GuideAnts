@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
@@ -18,7 +19,12 @@ namespace GuideAntsApi.IntegrationTests.Endpoints;
 /// </summary>
 [TestClass]
 public class ProjectPublishedApiEndpointsTests : BaseIntegrationTest
+
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
     [ClassInitialize]
     public static async Task ClassInit(TestContext ctx)
     {
@@ -35,7 +41,7 @@ public class ProjectPublishedApiEndpointsTests : BaseIntegrationTest
     {
         var resp = await Client.PostAsJsonAsync("/api/projects", new { title = $"projwire-{Guid.NewGuid():N}", description = "d" });
         resp.EnsureSuccessStatusCode();
-        var project = await resp.Content.ReadFromJsonAsync<ProjectDto>();
+        var project = await resp.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
         return project!.Id;
     }
 

@@ -21,10 +21,10 @@ public sealed class GuideExportImportServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var act = async () => await service.ExportGuideAsync(Guid.NewGuid());
+        var act = async () => await service.ExportGuideAsync(null, Guid.NewGuid());
 
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*Guide not found*");
+        await act.Should().ThrowAsync<GuideAntsApi.Services.Team.NotFoundException>()
+            .WithMessage("*not found in this scope*");
     }
 
     [TestMethod]
@@ -63,7 +63,7 @@ public sealed class GuideExportImportServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var bytes = await service.ExportGuideAsync(guideId);
+        var bytes = await service.ExportGuideAsync(null, guideId);
 
         bytes.Should().NotBeNull();
         bytes!.Length.Should().BeGreaterThan(0);
@@ -112,7 +112,7 @@ public sealed class GuideExportImportServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var exportBytes = await service.ExportGuideAsync(guideId);
+        var exportBytes = await service.ExportGuideAsync(null, guideId);
         exportBytes.Should().NotBeNull();
 
         await using var previewStream = new MemoryStream(exportBytes!);
@@ -171,7 +171,7 @@ public sealed class GuideExportImportServiceTests
 
         await using var zip = CreateGuideZip(manifestName: string.Empty);
 
-        var act = async () => await service.ImportGuideAsync(zip);
+        var act = async () => await service.ImportGuideAsync(null, zip);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Guide name is required*");
@@ -188,7 +188,7 @@ public sealed class GuideExportImportServiceTests
 
         await using var zip = CreateGuideZip(guideName);
 
-        var result = await service.ImportGuideAsync(zip);
+        var result = await service.ImportGuideAsync(null, zip);
 
         result.Success.Should().BeTrue();
         result.GuideId.Should().NotBe(Guid.Empty);
@@ -204,10 +204,10 @@ public sealed class GuideExportImportServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var act = async () => await service.ExportAssistantAsync(Guid.NewGuid());
+        var act = async () => await service.ExportAssistantAsync(null, Guid.NewGuid());
 
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*Assistant not found*");
+        await act.Should().ThrowAsync<GuideAntsApi.Services.Team.NotFoundException>()
+            .WithMessage("*not found in this scope*");
     }
 
     [TestMethod]
@@ -232,7 +232,7 @@ public sealed class GuideExportImportServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var bytes = await service.ExportAssistantAsync(assistantId);
+        var bytes = await service.ExportAssistantAsync(null, assistantId);
 
         bytes.Should().NotBeEmpty();
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
@@ -260,7 +260,7 @@ public sealed class GuideExportImportServiceTests
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
         await using var zip = CreateAssistantZip(name);
 
-        var act = async () => await service.ImportAssistantAsync(zip);
+        var act = async () => await service.ImportAssistantAsync(null, zip);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage($"*'{name}' already exists*");
@@ -276,7 +276,7 @@ public sealed class GuideExportImportServiceTests
         var name = $"New Assistant {Guid.NewGuid():N}";
         await using var zip = CreateAssistantZip(name);
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         result.Success.Should().BeTrue();
         (await context.Assistants.AnyAsync(a => a.Name == name && a.Kind == AssistantKind.Assistant))
@@ -293,7 +293,7 @@ public sealed class GuideExportImportServiceTests
         var name = $"Reasoning Assistant {Guid.NewGuid():N}";
         await using var zip = CreateAssistantZip(name, reasoningEffort: 4);
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         result.Success.Should().BeTrue();
         var assistant = await context.Assistants.SingleAsync(a => a.Id == result.GuideId);
@@ -524,7 +524,7 @@ public sealed class GuideExportImportServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = GuidesServiceTestHelper.CreateExportImportService(context, options);
 
-        var bytes = await service.ExportGuideAsync(guideId);
+        var bytes = await service.ExportGuideAsync(null, guideId);
 
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         var manifestEntry = archive.GetEntry("manifest.json");
@@ -592,7 +592,6 @@ public sealed class GuideExportImportServiceTests
                 Id = globalAssistantId,
                 Name = "Global Crew",
                 Kind = AssistantKind.Assistant,
-                IsGlobal = true,
                 Created = DateTime.UtcNow
             });
 
@@ -617,7 +616,7 @@ public sealed class GuideExportImportServiceTests
             existingCrewName: "Global Crew",
             missingCrewName: "Missing Crew");
 
-        var result = await service.ImportGuideAsync(zip);
+        var result = await service.ImportGuideAsync(null, zip);
 
         result.Success.Should().BeTrue();
         result.CustomAssistantsCreated.Should().Be(1);
@@ -666,7 +665,7 @@ public sealed class GuideExportImportServiceTests
 
         await using var zip = CreateAssistantZipWithMaskedServiceHttpAuth("Masked Assistant");
 
-        var result = await service.ImportAssistantAsync(zip);
+        var result = await service.ImportAssistantAsync(null, zip);
 
         result.Success.Should().BeTrue();
         var provider = await context.AssistantAuthProviders.SingleAsync();
