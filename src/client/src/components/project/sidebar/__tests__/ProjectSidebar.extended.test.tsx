@@ -8,15 +8,18 @@ import { FolderTreeDto, ProjectDetailsDto } from '../../../../types/project';
 
 const mockNavigate = vi.fn();
 
+// Per-test gate override (R1/R6/Q3 tests flip canAccessTeamGuides).
+let gateOverrides: { canAccessTeamGuides?: boolean; isTeamOwner?: boolean } = {};
+
 vi.mock('../../../../hooks/useProjectOwnerGates', () => ({
   useProjectOwnerGates: (project: { userRole?: string; teamId?: string | null }) => {
     const isProjectOwner = project?.userRole === 'Owner';
     return {
       isProjectOwner,
-      isTeamOwner: false,
+      isTeamOwner: gateOverrides.isTeamOwner ?? false,
       canManageProjectMembers: isProjectOwner,
       canManageProjectSurfaces: isProjectOwner,
-      canAccessTeamGuides: false,
+      canAccessTeamGuides: gateOverrides.canAccessTeamGuides ?? false,
     };
   },
 }));
@@ -171,7 +174,13 @@ const folderTree: FolderTreeDto = {
   files: [],
 };
 
-const setup = (overrides?: Partial<React.ComponentProps<typeof ProjectSidebar>>) => {
+const setup = (
+  overrides?: Partial<React.ComponentProps<typeof ProjectSidebar>> & {
+    gates?: { canAccessTeamGuides?: boolean; isTeamOwner?: boolean };
+  }
+) => {
+  gateOverrides = overrides?.gates ?? {};
+  const { gates: _gates, ...componentOverrides } = overrides ?? {};
   const props = {
     project: sampleProject,
     expandedSections: new Set(['notebooks', 'contentFiles'] as const),
@@ -193,7 +202,7 @@ const setup = (overrides?: Partial<React.ComponentProps<typeof ProjectSidebar>>)
     onRenameFile: vi.fn().mockResolvedValue(undefined),
     onCreateNotebookFromFile: vi.fn().mockResolvedValue(undefined),
     onCreateNotebookFromFiles: vi.fn().mockResolvedValue(undefined),
-    ...overrides,
+    ...componentOverrides,
   } as React.ComponentProps<typeof ProjectSidebar>;
 
   return { ...render(<ProjectSidebar {...props} />), props };
@@ -274,11 +283,19 @@ describe('ProjectSidebar extended coverage', () => {
     }
   });
 
-  it('navigates to guides for project owner', async () => {
+  it('shows exactly one guide entry - Team Guides - and navigates to it', async () => {
     const user = userEvent.setup();
-    setup();
-    await user.click(screen.getByText('Guides'));
-    expect(mockNavigate).toHaveBeenCalledWith('/projects/p1/guides');
+    setup({ project: { ...sampleProject, teamId: 't1' }, gates: { canAccessTeamGuides: true, isTeamOwner: true } });
+    // R1: the project-Owner "Guides" button is gone; Team Guides is the only entry.
+    expect(screen.queryByText('Guides')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Team Guides')).toHaveLength(1);
+    await user.click(screen.getByText('Team Guides'));
+    expect(mockNavigate).toHaveBeenCalledWith('/teams/t1/guides');
+  });
+
+  it('hides the Team Guides entry for a user without team ownership (Admin without membership, Q3)', () => {
+    setup({ project: { ...sampleProject, teamId: 't1' }, gates: { canAccessTeamGuides: false, isTeamOwner: false } });
+    expect(screen.queryByText('Team Guides')).not.toBeInTheDocument();
   });
 
   it('shows guide authorization section for owner with templates', async () => {
@@ -449,9 +466,10 @@ describe('ProjectSidebar extended coverage', () => {
     expect(screen.getByText('desc')).toBeInTheDocument();
   });
 
-  it('hides guides link for non-owners', () => {
-    setup({ project: { ...sampleProject, userRole: 'Reader' } });
+  it('hides every guide entry for readers', () => {
+    setup({ project: { ...sampleProject, userRole: 'Reader', teamId: 't1' }, gates: { canAccessTeamGuides: false, isTeamOwner: false } });
     expect(screen.queryByText('Guides')).not.toBeInTheDocument();
+    expect(screen.queryByText('Team Guides')).not.toBeInTheDocument();
   });
 
   it('toggles files section collapse', async () => {

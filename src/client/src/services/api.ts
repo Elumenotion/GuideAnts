@@ -55,6 +55,7 @@ import { broadcastAuthExpired } from './authEvents';
 interface CreateProjectDto {
     title: string;
     description?: string;
+    teamId?: string;
 }
 
 interface UpdateProjectDto {
@@ -2460,6 +2461,24 @@ copyContentFile: async (projectId: string, fileId: string, destinationFolderId?:
                 callApi<{ available: boolean; reason?: string }>(
                     `/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/publish/validate-friendly-name/${encodeURIComponent(friendlyName)}`
                 ),
+            // R2: merged list - every global guide plus the team's own, tagged ownerTeamId.
+            listMerged: (teamId: string, projectId?: string) => {
+                const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+                return callApi<any[]>(`/teams/${encodeURIComponent(teamId)}/guides/merged${qs}`);
+            },
+            // R3: copy-on-edit - copies a GLOBAL guide into the team (same name; 409 on collision).
+            copyToTeam: (teamId: string, guideId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/copy-to-team`, { method: 'POST' }),
+            // R4: environment at a scope - no projectId = team row; projectId = project override.
+            getEnvironment: (teamId: string, guideId: string, projectId?: string) => {
+                const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+                return callApi<import('../types/guides').EnvironmentVariableDto[]>(
+                    `/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/environment${qs}`);
+            },
+            saveEnvironment: (teamId: string, guideId: string, projectId: string | undefined, variables: import('../types/guides').EnvironmentVariableDto[]) => {
+                const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+                return callApi<void>(`/teams/${encodeURIComponent(teamId)}/guides/${encodeURIComponent(guideId)}/environment${qs}`, { method: 'PUT', body: JSON.stringify(variables) });
+            },
         },
         assistants: {
             list: (teamId: string) =>
@@ -2523,6 +2542,22 @@ copyContentFile: async (projectId: string, fileId: string, destinationFolderId?:
                     fileName = matches[1].replace(/['"]/g, '');
                 }
                 return { blob, contentType, fileName };
+            },
+            // R2: merged list - every global assistant plus the team's own, tagged ownerTeamId.
+            listMerged: (teamId: string) =>
+                callApi<any[]>(`/teams/${encodeURIComponent(teamId)}/assistants/merged`),
+            // R3: copy-on-edit for assistants.
+            copyToTeam: (teamId: string, assistantId: string) =>
+                callApi<any>(`/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/copy-to-team`, { method: 'POST' }),
+            // R4: environment at a scope.
+            getEnvironment: (teamId: string, assistantId: string, projectId?: string) => {
+                const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+                return callApi<import('../types/guides').EnvironmentVariableDto[]>(
+                    `/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/environment${qs}`);
+            },
+            saveEnvironment: (teamId: string, assistantId: string, projectId: string | undefined, variables: import('../types/guides').EnvironmentVariableDto[]) => {
+                const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+                return callApi<void>(`/teams/${encodeURIComponent(teamId)}/assistants/${encodeURIComponent(assistantId)}/environment${qs}`, { method: 'PUT', body: JSON.stringify(variables) });
             },
         },
         operations: {

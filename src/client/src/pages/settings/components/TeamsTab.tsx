@@ -448,7 +448,6 @@ function AdminTeamsTab() {
                   <tr>
                     <th className="px-3 py-2 font-semibold">Name</th>
                     <th className="px-3 py-2 font-semibold">Email</th>
-                    <th className="px-3 py-2 font-semibold">Global role</th>
                     <th className="px-3 py-2 font-semibold">Team role</th>
                     <th className="px-3 py-2 font-semibold text-right">Actions</th>
                   </tr>
@@ -458,7 +457,6 @@ function AdminTeamsTab() {
                     <tr key={member.userId} className="border-b border-gray-100">
                       <td className="px-3 py-2">{member.name}</td>
                       <td className="px-3 py-2">{member.email}</td>
-                      <td className="px-3 py-2">{member.globalRole}</td>
                       <td className="px-3 py-2">
                         <select
                           aria-label={`Team role for ${member.name}`}

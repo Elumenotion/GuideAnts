@@ -90,8 +90,11 @@ public class Program
         // and a non-admin host process cannot write to it (every Warning-level
         // log then throws from EventLogInternal.OpenForWrite). Disable the
         // provider; console/file logging is unaffected.
-        builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(
-            null, LogLevel.None);
+        if (OperatingSystem.IsWindows())
+        {
+            builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(
+                null, LogLevel.None);
+        }
         startupTimingLogger.LogInformation(
             "Startup context: env={EnvironmentName}, inContainer={InContainer}, reloadConfigOnChange={ReloadConfigOnChange}, contentRoot={ContentRoot}",
             builder.Environment.EnvironmentName,

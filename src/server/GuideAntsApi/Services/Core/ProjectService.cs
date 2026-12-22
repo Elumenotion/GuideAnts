@@ -312,6 +312,35 @@ public class ProjectService(
         }
         await context.SaveChangesAsync();
 
+        // Every member of the project team is in the new project, at the
+        // project role their membership grants in this team. The creator
+        // stays Owner (the row above); existing rows are left alone.
+        if (createProjectDto.TeamId.HasValue && currentUserId.HasValue)
+        {
+            var memberships = await context.TeamMemberships
+                .AsNoTracking()
+                .Where(membership => membership.TeamId == createProjectDto.TeamId.Value)
+                .ToListAsync()
+                .ConfigureAwait(false);
+            foreach (var membership in memberships.Where(m => m.UserId != currentUserId.Value))
+            {
+                var alreadyHasRow = await context.ProjectUserRoles
+                    .AsNoTracking()
+                    .AnyAsync(row => row.ProjectId == project.Id && row.UserId == membership.UserId)
+                    .ConfigureAwait(false);
+                if (!alreadyHasRow)
+                {
+                    context.ProjectUserRoles.Add(new ProjectUserRole
+                    {
+                        ProjectId = project.Id,
+                        UserId = membership.UserId,
+                        Role = membership.Role == TeamRole.Owner ? ProjectRole.Owner : ProjectRole.Contributor
+                    });
+                }
+            }
+            await context.SaveChangesAsync();
+        }
+
         var refreshedProject = await context.Projects
             .FirstOrDefaultAsync(p => p.Id == project.Id);
 

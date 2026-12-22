@@ -15,7 +15,6 @@ import Privacy from '@/pages/Privacy';
 import GuidesDashboard from '../pages/GuidesDashboard';
 import GuideEditor from '../pages/GuideEditor';
 import GlobalGuides from '../pages/GlobalGuides';
-import TeamGuidesDashboard from '../pages/TeamGuidesDashboard';
 import AssistantEditor from '../pages/AssistantEditor';
 import PublicGuide from '../pages/PublicGuide';
 import GuideUsagePage from '../pages/GuideUsagePage';
@@ -101,10 +100,11 @@ const AppContent = () => {
       <Route path="guides/assistant/:assistantId" element={withAdminProtection(<AssistantEditor />)} />
       <Route path="guides/assistant/:assistantId/usage" element={withAdminProtection(<GuideUsagePage />)} />
 
-      {/* Team-scoped guide routes: approved users only (ProtectedRoute); the
-          dashboard gates management by team role from /api/teams/me, and the
-          server guard returns 404 for non-owners. */}
-      <Route path="teams/:teamId/guides" element={withProtection(<TeamGuidesDashboard />)} />
+      {/* Team-scoped guide routes: approved users only (ProtectedRoute). The
+          surface renders the SAME builder component as the project route
+          (R7), in the team's context; the server guard returns 404 for
+          non-owners. Editor/usage deep links below are unchanged. */}
+      <Route path="teams/:teamId/guides" element={withProtection(<GuidesDashboard />)} />
       <Route path="teams/:teamId/guides/guide/new" element={withProtection(<GuideEditor />)} />
       <Route path="teams/:teamId/guides/guide/:guideId" element={withProtection(<GuideEditor />)} />
       <Route path="teams/:teamId/guides/assistant/new" element={withProtection(<AssistantEditor />)} />

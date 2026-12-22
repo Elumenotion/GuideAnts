@@ -1399,7 +1399,7 @@ export function ProjectSidebar({
                         />
                     )}
 
-                    {/* Team Guides: single link, gated to team Owners / global admins (FR-7) */}
+                    {/* Team Guides: the ONLY guide entry (R1), gated to team Owners only (Q3) */}
                     {project.teamId && canAccessTeamGuides && (
                         <div className="mb-4">
                             <button
@@ -1416,22 +1416,6 @@ export function ProjectSidebar({
                         </div>
                     )}
 
-                    {/* Guides: single link for project owners */}
-                    {canManageProjectSurfaces && (
-                        <div className="mb-4">
-                            <button
-                                type="button"
-                                onClick={() => navigate(`/projects/${project.id}/guides`)}
-                                className={`flex items-center p-2 w-full text-left font-medium rounded ${
-                                    location.pathname.includes('/guides') ? 'text-blue-600 bg-blue-50' : 'text-gray-900'
-                                } hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed`}
-                                disabled={disabled}
-                                data-tour-id="sidebar.section.guides"
-                            >
-                                Guides
-                            </button>
-                        </div>
-                    )}
                 </div>
             </div>
 

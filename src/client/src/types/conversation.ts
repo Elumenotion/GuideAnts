@@ -256,6 +256,7 @@ export interface UserConversationDto {
   projectTitle: string;
   created: string;
   lastActivity?: string;
+  teamName?: string | null;
 }
 
 export interface PagedUserConversationsDto {

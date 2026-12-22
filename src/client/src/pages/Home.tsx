@@ -27,6 +27,7 @@ interface ProjectSummary {
   title: string;
   description: string;
   created: string;
+  teamName?: string | null;
 }
 
 const ADD_AI_SERVICES_WIZARD_DISMISS_KEY = 'guideants.firstLaunch.addAiServicesWizard.dismissed.v1';

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace GuideAntsApi.DataModel.Models
@@ -23,5 +23,6 @@ namespace GuideAntsApi.DataModel.Models
 
         public ICollection<TeamMembership> Memberships { get; set; } = [];
         public ICollection<Project> Projects { get; set; } = [];
+        public ICollection<TeamAssistantEnvironment> AssistantEnvironments { get; set; } = [];
     }
 }

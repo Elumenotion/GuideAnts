@@ -1,9 +1,10 @@
+﻿using GuideAntsApi.Models;
 using GuideAntsApi.Models.Guides;
 
 namespace GuideAntsApi.Services.Guides;
 
 /// <summary>
-/// Guide/assistant management. Every method takes <paramref name="teamId"/> first:
+/// Guide/assistant management. Every method takes <c>teamId</c> first:
 /// null is the existing global path (global Admin only); a team id is the
 /// team-private path (team Owner only). All methods are guarded by
 /// EnsureGuideManageAccessAsync; non-members and cross-team rows surface as
@@ -30,6 +31,20 @@ public interface IGuidesService
 
     // Assistants (TeamAssistant where Kind=Assistant)
     Task<IEnumerable<AssistantDto>> GetAssistantsAsync(Guid? teamId = null);
+
+    // Merged lists (R2): global (OwnerTeamId null) UNION team-owned, each row tagged OwnerTeamId.
+    /// <summary>
+    /// Merged guide list for the team surface: every global guide plus the team's own guides,
+    /// each row tagged with OwnerTeamId so the client can distinguish them. Owner gate only
+    /// (EnsureGuideManageAccessAsync); non-owners get 404 via NotFoundException.
+    /// </summary>
+    Task<IEnumerable<GuideDto>> GetMergedGuidesAsync(Guid teamId, Guid? projectId = null);
+
+    /// <summary>
+    /// Merged assistant list for the team surface: every global assistant plus the team's own
+    /// assistants, each row tagged with OwnerTeamId. Owner gate only; non-owners get 404.
+    /// </summary>
+    Task<IEnumerable<AssistantDto>> GetMergedAssistantsAsync(Guid teamId);
     Task<AssistantDetailsDto?> GetAssistantAsync(Guid? teamId, Guid assistantId, Guid? projectId = null);
     Task<AssistantDto> CreateAssistantAsync(Guid? teamId, CreateAssistantDto dto);
     Task<AssistantDto> UpdateAssistantAsync(Guid? teamId, Guid assistantId, UpdateAssistantDto dto);
@@ -44,4 +59,39 @@ public interface IGuidesService
 
     // Validation
     Task<GuideRuntimeValidationDto> ValidateRuntimeCompatibilityAsync(Guid? teamId, GuideRuntimeValidationRequest request);
+
+    // Copy-on-edit (R3): the first SAVE of a global row from a team context creates a
+    // team-owned copy with the same name; the global row is never written. One-way.
+    /// <summary>
+    /// Copies a global guide into the team (same name; collision -> InvalidOperationException
+    /// "already exists in this scope" which surfaces as 409). Crew members are remapped:
+    /// global crew copied recursively, team-owned crew reused, foreign-team crew skipped.
+    /// </summary>
+    Task<GuideDto> CopyGlobalGuideToTeamAsync(Guid teamId, Guid guideId);
+
+    /// <summary>
+    /// Copies a global assistant into the team (same name; collision -> 409 semantics).
+    /// </summary>
+    Task<AssistantDto> CopyGlobalAssistantToTeamAsync(Guid teamId, Guid assistantId);
+
+    // Environment scopes (R4): one editor, team value or project override.
+    /// <summary>
+    /// Current environment variables for the guide at the requested scope:
+    /// projectId null -> the team row; projectId set -> the project row.
+    /// Team-Owner gate for team scope; project scope validates the project exists.
+    /// </summary>
+    Task<List<EnvironmentVariableDto>> GetGuideEnvironmentAsync(Guid teamId, Guid guideId, Guid? projectId);
+
+    /// <summary>
+    /// Writes the environment at the requested scope. projectId null -> team row
+    /// (team-Owner gate). projectId set -> project row (exactly the project's own
+    /// access - no team-Owner double gate). Definition saves never touch this.
+    /// </summary>
+    Task SaveGuideEnvironmentAsync(Guid teamId, Guid guideId, Guid? projectId, IReadOnlyCollection<EnvironmentVariableDto>? variables);
+
+    /// <summary>Current environment variables for the assistant at the requested scope.</summary>
+    Task<List<EnvironmentVariableDto>> GetAssistantEnvironmentAsync(Guid teamId, Guid assistantId, Guid? projectId);
+
+    /// <summary>Writes the environment for the assistant at the requested scope.</summary>
+    Task SaveAssistantEnvironmentAsync(Guid teamId, Guid assistantId, Guid? projectId, IReadOnlyCollection<EnvironmentVariableDto>? variables);
 }

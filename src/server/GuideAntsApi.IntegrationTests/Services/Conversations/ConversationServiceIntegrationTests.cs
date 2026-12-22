@@ -2686,6 +2686,126 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         byNotebook!.Items.Should().HaveCount(2);
     }
 
+    // ----- GetUserConversationsAsync: TeamName projection -----
+
+    [TestMethod]
+    public async Task GetUserConversations_projects_team_name_and_null_for_teamless_projects()
+    {
+        var currentUserId = Guid.NewGuid();
+        SetupAuthentication(userId: currentUserId, email: "teamname@example.com", name: "Team Name User");
+
+        const string teamName = "P8 Named Team";
+        using (var scope = SharedFactory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await EnsureUserAsync(db, currentUserId, "teamname@example.com", "Team Name User");
+
+            var guideId = await db.Assistants
+                .Where(a => a.Kind == AssistantKind.Guide && a.IsActive)
+                .Select(a => a.Id)
+                .FirstAsync();
+
+            var team = new GuideAntsApi.DataModel.Models.Team
+            {
+                Id = Guid.NewGuid(),
+                Name = teamName,
+                CreatedByUserId = ProjectAccessTestSeeding.DefaultUserId
+            };
+            db.Teams.Add(team);
+            await db.SaveChangesAsync();
+
+            var teamedProject = new Project
+            {
+                Id = Guid.NewGuid(),
+                Title = $"P8 Teamed Project {Guid.NewGuid():N}",
+                Slug = $"p8-team-{Guid.NewGuid():N}",
+                Description = "integration",
+                TeamId = team.Id,
+                Created = DateTime.UtcNow
+            };
+            db.Projects.Add(teamedProject);
+            await db.SaveChangesAsync();
+
+            var teamNotebook = new Notebook
+            {
+                Id = Guid.NewGuid(),
+                Title = $"P8 Teamed Notebook {Guid.NewGuid():N}",
+                Slug = $"p8-tnb-{Guid.NewGuid():N}",
+                ProjectId = teamedProject.Id,
+                GuideId = guideId,
+                Created = DateTime.UtcNow
+            };
+            db.Notebooks.Add(teamNotebook);
+            await db.SaveChangesAsync();
+
+            var teamedConv = new NotebookConversation { NotebookId = teamNotebook.Id, Title = "P8 teamed conversation", Created = DateTime.UtcNow.AddHours(-2) };
+            db.NotebookConversations.Add(teamedConv);
+            await db.SaveChangesAsync();
+            AddTurn(db, teamedConv.Id, 1);
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = teamedConv.Id,
+                TurnIndex = 1,
+                MessageSequence = 1,
+                Role = DataModelChatRole.User,
+                UserId = currentUserId,
+                Content = "hello",
+                Created = DateTime.UtcNow.AddHours(-1)
+            });
+
+            var teamlessProject = new Project
+            {
+                Id = Guid.NewGuid(),
+                Title = $"P8 Teamless Project {Guid.NewGuid():N}",
+                Slug = $"p8-free-{Guid.NewGuid():N}",
+                Description = "integration",
+                TeamId = null,
+                Created = DateTime.UtcNow
+            };
+            db.Projects.Add(teamlessProject);
+            await db.SaveChangesAsync();
+
+            var teamlessNotebook = new Notebook
+            {
+                Id = Guid.NewGuid(),
+                Title = $"P8 Teamless Notebook {Guid.NewGuid():N}",
+                Slug = $"p8-fnb-{Guid.NewGuid():N}",
+                ProjectId = teamlessProject.Id,
+                GuideId = guideId,
+                Created = DateTime.UtcNow
+            };
+            db.Notebooks.Add(teamlessNotebook);
+            await db.SaveChangesAsync();
+
+            var teamlessConv = new NotebookConversation { NotebookId = teamlessNotebook.Id, Title = "P8 teamless conversation", Created = DateTime.UtcNow.AddHours(-3) };
+            db.NotebookConversations.Add(teamlessConv);
+            await db.SaveChangesAsync();
+            AddTurn(db, teamlessConv.Id, 1);
+            db.NotebookConversationMessages.Add(new NotebookConversationMessage
+            {
+                NotebookConversationId = teamlessConv.Id,
+                TurnIndex = 1,
+                MessageSequence = 1,
+                Role = DataModelChatRole.User,
+                UserId = currentUserId,
+                Content = "hi",
+                Created = DateTime.UtcNow.AddMinutes(-30)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await Client.GetFromJsonAsync<PagedUserConversationsDto>(
+            "/api/conversations?search=P8&page=1&pageSize=50&sortBy=date&sortOrder=desc");
+        result.Should().NotBeNull();
+        result!.Items.Should().HaveCount(2);
+
+        var teamed = result.Items.Single(i => i.Title == "P8 teamed conversation");
+        teamed.TeamName.Should().Be(teamName);
+
+        var teamless = result.Items.Single(i => i.Title == "P8 teamless conversation");
+        teamless.TeamName.Should().BeNull();
+    }
+
     // ----- SearchConversationsAsync (scoped full-text search, weight, ordering) -----
     /// <summary>
     /// SQL Server only: waits until the conversation-search full-text catalog is idle and has

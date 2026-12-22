@@ -7,7 +7,6 @@ using AntRunner.Chat;
 using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Services.Conversations;
-using GuideAntsApi.Services.Routing;
 using GuideAntsApi.Tests.TestUtils;
 
 namespace GuideAntsApi.Tests.Services;
@@ -52,18 +51,7 @@ public class ConversationManagerTests
         _loggerMock = new Mock<ILogger<ConversationManager>>();
 
         var scopeFactory = new TestServiceScopeFactory(_context);
-        var chatModelResolverMock = new Mock<IChatModelResolver>();
-        chatModelResolverMock
-            .Setup(r => r.Resolve(It.IsAny<string?>()))
-            .Returns((string? id) => new ResolvedChatModel(
-                string.IsNullOrWhiteSpace(id) ? "gpt-4o-mini" : id!,
-                ChatModelReferenceKind.Direct,
-                new AntRunner.Chat.Abstractions.ResolvedExecutionPolicy(
-                    string.IsNullOrWhiteSpace(id) ? "gpt-4o-mini" : id!,
-                    "openai-chat",
-                    AntRunner.Chat.Abstractions.ParameterAuthority.AssistantDefinition,
-                    new Dictionary<string, System.Text.Json.JsonElement>())));
-        _manager = new ConversationManager(scopeFactory, _cache, _loggerMock.Object, chatModelResolverMock.Object);
+        _manager = new ConversationManager(scopeFactory, _cache, _loggerMock.Object);
 
         // Seed test data
         SeedTestData();
@@ -104,19 +92,6 @@ public class ConversationManagerTests
         _context.SaveChanges();
     }
 
-    #region LoadConversationAsync Tests
-    [TestMethod]
-    public async Task LoadConversationAsync_WithNonExistentConversation_ShouldThrowException()
-    {
-        // Arrange
-        var nonExistentId = Guid.NewGuid();
-
-        // Act & Assert
-        await Assert.ThrowsExactlyAsync<KeyNotFoundException>(
-            () => _manager.LoadConversationAsync(nonExistentId));
-    }
-    #endregion
-
     #region GetCurrentStateAsync Tests
     [TestMethod]
     public async Task GetCurrentStateAsync_WithNonExistentConversation_ShouldThrowException()
@@ -128,7 +103,6 @@ public class ConversationManagerTests
         await Assert.ThrowsExactlyAsync<KeyNotFoundException>(
             () => _manager.GetCurrentStateAsync(nonExistentId));
     }
-
 
     #endregion
 
@@ -294,96 +268,6 @@ public class ConversationManagerTests
     }
 
     [TestMethod]
-    public async Task LoadConversationAsync_WithSystemAndUserMessages_Throws_when_assistant_definition_missing()
-    {
-        _context.ConversationTurns.Add(new ConversationTurn
-        {
-            NotebookConversationId = _conversationId,
-            TurnIndex = 1,
-            AssistantName = "Code Executor",
-            ModelDeploymentId = "gpt-4o-mini",
-            Instructions = "Seed turn",
-            Created = DateTime.UtcNow.AddMinutes(-3)
-        });
-        _context.NotebookConversationMessages.AddRange(
-            new NotebookConversationMessage
-            {
-                NotebookConversationId = _conversationId,
-                TurnIndex = 1,
-                MessageSequence = 1,
-                Role = ChatRole.System,
-                Content = "System context",
-                Created = DateTime.UtcNow.AddMinutes(-2)
-            },
-            new NotebookConversationMessage
-            {
-                NotebookConversationId = _conversationId,
-                TurnIndex = 1,
-                MessageSequence = 2,
-                Role = ChatRole.User,
-                Content = "Hello",
-                Created = DateTime.UtcNow.AddMinutes(-1)
-            });
-        await _context.SaveChangesAsync();
-
-        var act = () => _manager.LoadConversationAsync(_conversationId);
-
-        await act.Should().ThrowAsync<Exception>()
-            .WithMessage("*Can't find assistant definition*");
-    }
-
-    [TestMethod]
-    public async Task LoadConversationAsync_WithToolMessage_Throws_when_assistant_definition_missing()
-    {
-        _context.ConversationTurns.Add(new ConversationTurn
-        {
-            NotebookConversationId = _conversationId,
-            TurnIndex = 1,
-            AssistantName = "Code Executor",
-            ModelDeploymentId = "gpt-4o-mini",
-            Instructions = "Use search tool",
-            Created = DateTime.UtcNow.AddMinutes(-2)
-        });
-        _context.NotebookConversationMessages.AddRange(
-            new NotebookConversationMessage
-            {
-                NotebookConversationId = _conversationId,
-                TurnIndex = 1,
-                MessageSequence = 1,
-                Role = ChatRole.User,
-                Content = "Find docs",
-                Created = DateTime.UtcNow.AddMinutes(-2)
-            },
-            new NotebookConversationMessage
-            {
-                NotebookConversationId = _conversationId,
-                TurnIndex = 1,
-                MessageSequence = 2,
-                Role = ChatRole.Assistant,
-                AssistantName = "Code Executor",
-                Content = "Calling tool",
-                Created = DateTime.UtcNow.AddMinutes(-1)
-            },
-            new NotebookConversationMessage
-            {
-                NotebookConversationId = _conversationId,
-                TurnIndex = 1,
-                MessageSequence = 3,
-                Role = ChatRole.Tool,
-                FunctionName = "SearchDocs",
-                ToolCallId = "call_123",
-                Content = "{\"result\":\"ok\"}",
-                Created = DateTime.UtcNow
-            });
-        await _context.SaveChangesAsync();
-
-        var act = () => _manager.LoadConversationAsync(_conversationId);
-
-        await act.Should().ThrowAsync<Exception>()
-            .WithMessage("*Can't find assistant definition*");
-    }
-
-    [TestMethod]
     public async Task InvalidateCache_ShouldForceAssistantRefresh()
     {
         _context.ConversationTurns.Add(new ConversationTurn
@@ -420,10 +304,6 @@ public class ConversationManagerTests
         refreshedAssistant.Should().Be("assistant-two");
     }
     #endregion
-
-
-
-
 
     #region Helper Methods
     private async Task AddTestMessagesAndTurns()

@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
+using GuideAntsApi.Models;
 using GuideAntsApi.Models.Guides;
 using GuideAntsApi.Services.Guides;
 using GuideAntsApi.Services.Team;
@@ -22,6 +23,18 @@ public static class TeamAssistantsEndpoints
             }
             catch (NotFoundException) { return Results.NotFound(); }
         }).WithName("GetTeamAssistants")
+          .Produces<IEnumerable<AssistantDto>>(StatusCodes.Status200OK)
+          .Produces(StatusCodes.Status404NotFound);
+
+        // Static segments are declared before "/{assistantId}" so they never bind as an id.
+        group.MapGet("/merged", async (Guid teamId, IGuidesService guidesService) =>
+        {
+            try
+            {
+                return Results.Ok(await guidesService.GetMergedAssistantsAsync(teamId));
+            }
+            catch (NotFoundException) { return Results.NotFound(); }
+        }).WithName("GetMergedTeamAssistants")
           .Produces<IEnumerable<AssistantDto>>(StatusCodes.Status200OK)
           .Produces(StatusCodes.Status404NotFound);
 
@@ -98,6 +111,48 @@ public static class TeamAssistantsEndpoints
             catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).WithName("DuplicateTeamAssistant")
           .Produces<AssistantDto>(StatusCodes.Status201Created)
+          .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPost("/{assistantId}/copy-to-team", async (Guid teamId, Guid assistantId, IGuidesService guidesService) =>
+        {
+            try
+            {
+                var assistant = await guidesService.CopyGlobalAssistantToTeamAsync(teamId, assistantId);
+                return Results.Created($"/api/teams/{teamId}/assistants/{assistant.Id}", assistant);
+            }
+            catch (NotFoundException) { return Results.NotFound(); }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("already exists in this scope"))
+            { return Results.Conflict(new { error = ex.Message }); }
+        }).WithName("CopyGlobalAssistantToTeam")
+          .Produces<AssistantDto>(StatusCodes.Status201Created)
+          .Produces(StatusCodes.Status404NotFound)
+          .Produces(StatusCodes.Status409Conflict);
+
+        group.MapGet("/{assistantId}/environment", async (Guid teamId, Guid assistantId, Guid? projectId, IGuidesService guidesService) =>
+        {
+            try
+            {
+                return Results.Ok(await guidesService.GetAssistantEnvironmentAsync(teamId, assistantId, projectId));
+            }
+            catch (NotFoundException) { return Results.NotFound(); }
+        }).WithName("GetTeamAssistantEnvironment")
+          .Produces<IReadOnlyList<EnvironmentVariableDto>>(StatusCodes.Status200OK)
+          .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPut("/{assistantId}/environment", async (Guid teamId, Guid assistantId, Guid? projectId, IReadOnlyCollection<EnvironmentVariableDto> variables, IGuidesService guidesService) =>
+        {
+            try
+            {
+                await guidesService.SaveAssistantEnvironmentAsync(teamId, assistantId, projectId, variables);
+                return Results.NoContent();
+            }
+            catch (NotFoundException) { return Results.NotFound(); }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).WithName("SaveTeamAssistantEnvironment")
+          .Produces(StatusCodes.Status204NoContent)
+          .Produces(StatusCodes.Status400BadRequest)
           .Produces(StatusCodes.Status404NotFound);
 
         group.MapGet("/{assistantId}/avatar", async (Guid teamId, Guid assistantId, IGuidesService guidesService, HttpContext context) =>

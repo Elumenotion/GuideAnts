@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import type { ProjectDetailsDto } from '../types/project';
-import { useAuth } from '../contexts/AuthContext';
 
 export interface ProjectOwnerGates {
   /** Project userRole === 'Owner' (server-populated, live per request). */
@@ -12,7 +11,7 @@ export interface ProjectOwnerGates {
   canManageProjectMembers: boolean;
   /** Project Owner alone: Job Schedule, Guide Authorization, host mounts. */
   canManageProjectSurfaces: boolean;
-  /** Team Guides link audience: team Owner or global Admin. */
+  /** Team Guides link audience: team Owner only (Q3 - no Admin bypass into team surfaces). */
   canAccessTeamGuides: boolean;
 }
 
@@ -23,7 +22,6 @@ export interface ProjectOwnerGates {
  * UX only — the server remains authoritative.
  */
 export function useProjectOwnerGates(project: ProjectDetailsDto | null | undefined): ProjectOwnerGates {
-  const { role } = useAuth();
   const [teamRoles, setTeamRoles] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -53,7 +51,10 @@ export function useProjectOwnerGates(project: ProjectDetailsDto | null | undefin
       isTeamOwner,
       canManageProjectMembers: isProjectOwner || isTeamOwner,
       canManageProjectSurfaces: isProjectOwner,
-      canAccessTeamGuides: isTeamOwner || role === 'Admin',
+      // Q3: global Admins are NOT team members - the Admin bypass is removed.
+      // Admins keep global scope only (the /guides surface); team surfaces require
+      // a TeamMembership Owner row.
+      canAccessTeamGuides: isTeamOwner,
     };
-  }, [project?.userRole, project?.teamId, teamRoles, role]);
+  }, [project?.userRole, project?.teamId, teamRoles]);
 }

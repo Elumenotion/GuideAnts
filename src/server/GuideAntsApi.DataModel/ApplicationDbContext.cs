@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using GuideAntsApi.DataModel.Database;
 using GuideAntsApi.DataModel.Models;
 
@@ -22,6 +22,7 @@ namespace GuideAntsApi.DataModel
         public DbSet<TeamMembership> TeamMemberships { get; set; } = null!;
         public DbSet<ProjectUserRole> ProjectUserRoles { get; set; } = null!;
         public DbSet<ProjectAssistantEnvironment> ProjectAssistantEnvironments { get; set; } = null!;
+        public DbSet<TeamAssistantEnvironment> TeamAssistantEnvironments { get; set; } = null!;
         
         public DbSet<NotebookTemplate> NotebookTemplates { get; set; } = null!;
         public DbSet<Notebook> Notebooks { get; set; } = null!;
@@ -851,6 +852,28 @@ namespace GuideAntsApi.DataModel
                 b.HasOne(x => x.Project)
                  .WithMany(p => p.AssistantEnvironments)
                  .HasForeignKey(x => x.ProjectId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(x => x.Assistant)
+                 .WithMany()
+                 .HasForeignKey(x => x.AssistantId)
+                 .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<TeamAssistantEnvironment>(b =>
+            {
+                b.HasKey(x => x.Id);
+                b.HasIndex(x => new { x.TeamId, x.AssistantId })
+                 .IsUnique()
+                 .HasDatabaseName("IX_TeamAssistantEnvironments_TeamId_AssistantId_Unique");
+                b.HasIndex(x => x.AssistantId)
+                 .HasDatabaseName("IX_TeamAssistantEnvironments_AssistantId");
+                b.Property(x => x.EnvironmentConfigJson).HasColumnType("nvarchar(max)");
+                b.Property(x => x.Created).HasDefaultValueSql("GETUTCDATE()");
+
+                b.HasOne(x => x.Team)
+                 .WithMany(t => t.AssistantEnvironments)
+                 .HasForeignKey(x => x.TeamId)
                  .OnDelete(DeleteBehavior.Cascade);
 
                 b.HasOne(x => x.Assistant)

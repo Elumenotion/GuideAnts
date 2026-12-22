@@ -121,7 +121,6 @@ export function TeamSharingView() {
                     <tr className="border-b border-gray-200 text-gray-500">
                       <th className="py-2 pr-4 font-medium">Name</th>
                       <th className="py-2 pr-4 font-medium">Email</th>
-                      <th className="py-2 pr-4 font-medium">Global role</th>
                       <th className="py-2 font-medium">Team role</th>
                     </tr>
                   </thead>
@@ -130,7 +129,6 @@ export function TeamSharingView() {
                       <tr key={member.userId} className="border-b border-gray-100">
                         <td className="py-2 pr-4">{member.name}</td>
                         <td className="py-2 pr-4">{member.email}</td>
-                        <td className="py-2 pr-4">{member.globalRole}</td>
                         <td className="py-2">{member.teamRole}</td>
                       </tr>
                     ))}

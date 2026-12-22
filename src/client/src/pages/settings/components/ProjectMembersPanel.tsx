@@ -129,7 +129,7 @@ export function ProjectMembersPanel({ projectId, title }: { projectId: string; t
             <option value="">Select a team member</option>
             {availableUsers.map((user) => (
               <option key={user.userId} value={user.userId}>
-                {user.name} ({user.email}) — {user.globalRole}
+                {user.name} ({user.email})
               </option>
             ))}
           </select>
@@ -176,7 +176,6 @@ export function ProjectMembersPanel({ projectId, title }: { projectId: string; t
               <tr>
                 <th className="px-3 py-2 font-semibold">Name</th>
                 <th className="px-3 py-2 font-semibold">Email</th>
-                <th className="px-3 py-2 font-semibold">Global role</th>
                 <th className="px-3 py-2 font-semibold">Project role</th>
                 <th className="px-3 py-2 font-semibold text-right">Actions</th>
               </tr>
@@ -186,7 +185,6 @@ export function ProjectMembersPanel({ projectId, title }: { projectId: string; t
                 <tr key={member.userId} className="border-b border-gray-100">
                   <td className="px-3 py-2">{member.name}</td>
                   <td className="px-3 py-2">{member.email}</td>
-                  <td className="px-3 py-2">{member.globalRole}</td>
                   <td className="px-3 py-2">
                     <select
                       aria-label={`Project role for ${member.name}`}

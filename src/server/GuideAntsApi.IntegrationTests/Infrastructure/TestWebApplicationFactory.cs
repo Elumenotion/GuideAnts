@@ -66,8 +66,13 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
         // fails the test before it runs. Disable the provider for the test
         // host only; production host behaviour is unchanged.
         builder.ConfigureLogging(logging =>
-            logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(
-                null, LogLevel.None));
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(
+                    null, LogLevel.None);
+            }
+        });
 
         if (string.IsNullOrWhiteSpace(_connectionString))
         {
@@ -110,9 +115,6 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
             
             config.AddEnvironmentVariables();
             
-            // Allow derived classes to add their own config before the final in-memory collection
-            ConfigureTestAppConfiguration(config, context);
-
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 // Default storage root for the test host. appsettings.json
@@ -138,6 +140,11 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
                 ["SandboxWireApi:SigningKey"] = "guideants-integration-tests-sandbox-wire-signing-key-2026",
                 ["SandboxWireApi:InternalBaseUrl"] = "http://localhost/api/internal/sandbox/openai/v1"
             });
+
+            // Derived factories add their config LAST so it wins over the base
+            // defaults above (e.g. SharedWorkingFolderTestWebApplicationFactory's
+            // FileStorage:Path must override the per-factory temp root here).
+            ConfigureTestAppConfiguration(config, context);
         });
 
         builder.ConfigureServices(services =>

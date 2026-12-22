@@ -456,6 +456,7 @@ public sealed class AdminTeamService : IAdminTeamService
                     "User is already a member of this team.");
             }
 
+            var defaultProjectRole = role == TeamRole.Owner ? ProjectRole.Owner : ProjectRole.Contributor;
             _db.TeamMemberships.Add(new TeamMembership
             {
                 TeamId = teamId,
@@ -464,6 +465,36 @@ public sealed class AdminTeamService : IAdminTeamService
                 Created = nowUtc
             });
             await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            // The added user is in every existing project of this team, at the
+            // project role their team role implies. Existing project rows are
+            // left alone.
+            var projectIds = await _db.Projects
+                .AsNoTracking()
+                .Where(project => project.TeamId == teamId && !project.Deleted)
+                .Select(project => project.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (projectIds.Count > 0)
+            {
+                var existingProjectIds = await _db.ProjectUserRoles
+                    .AsNoTracking()
+                    .Where(row => row.UserId == userId && projectIds.Contains(row.ProjectId))
+                    .Select(row => row.ProjectId)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var projectId in projectIds.Where(id => !existingProjectIds.Contains(id)))
+                {
+                    _db.ProjectUserRoles.Add(new ProjectUserRole
+                    {
+                        ProjectId = projectId,
+                        UserId = userId,
+                        Role = defaultProjectRole,
+                        Created = nowUtc
+                    });
+                }
+                await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
             return AdminTeamOperationResult<TeamDetailDto>.Success((await LoadDetailAsync(teamId, cancellationToken).ConfigureAwait(false)) ?? throw new InvalidOperationException("Team detail could not be loaded after mutation."));
         }, cancellationToken);
 

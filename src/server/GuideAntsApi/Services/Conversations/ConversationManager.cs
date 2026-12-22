@@ -4,10 +4,6 @@ using GuideAntsApi.DataModel;
 using GuideAntsApi.DataModel.Models;
 using AntRunner.Chat;
 using System.Text.Json;
-using AntRunner.Chat.Abstractions;
-using GuideAntsApi.Services.Routing;
-using ChatMessageRole = AntRunner.Chat.Abstractions.ChatRole;
-using DataModelChatRole = GuideAntsApi.DataModel.Models.ChatRole;
 
 namespace GuideAntsApi.Services.Conversations;
 
@@ -16,63 +12,16 @@ public class ConversationManager : IConversationManager
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IMemoryCache _cache;
     private readonly ILogger<ConversationManager> _logger;
-    private readonly IChatModelResolver _chatModelResolver;
     private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public ConversationManager(
         IServiceScopeFactory scopeFactory,
         IMemoryCache cache,
-        ILogger<ConversationManager> logger,
-        IChatModelResolver chatModelResolver)
+        ILogger<ConversationManager> logger)
     {
         _scopeFactory = scopeFactory;
         _cache = cache;
         _logger = logger;
-        _chatModelResolver = chatModelResolver ?? throw new ArgumentNullException(nameof(chatModelResolver));
-    }
-
-    [Obsolete("Global-only legacy loader; no team scope. Use the scoped runtime paths instead.")]
-    public async Task<AntRunner.Chat.Conversation> LoadConversationAsync(Guid conversationId)
-    {
-        using var scope = _scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-
-        var dbConversation = await db.NotebookConversations
-            .Include(c => c.Messages)
-                .ThenInclude(m => m.EditHistory)
-            .FirstOrDefaultAsync(c => c.Id == conversationId)
-            ?? throw new KeyNotFoundException($"Conversation not found: {conversationId}");
-
-        var currentState = await GetCurrentStateAsync(conversationId);
-        var assistantName = currentState.CurrentAssistantName ?? "assistant";
-
-        var assistantDef = await AssistantUtility.GetAssistantCreateRequest(assistantName);
-        var resolved = _chatModelResolver.Resolve(assistantDef?.Model);
-
-        var chatOptions = new ChatRunOptions
-        {
-            AssistantName = assistantName,
-            DeploymentId = resolved.ModelId,
-            ExecutionPolicy = resolved.ExecutionPolicy
-        };
-
-        var conversation = await AntRunner.Chat.Conversation.Create(chatOptions);
-
-        // Load message history
-        var chatMessages = dbConversation.Messages
-            .OrderBy(m => m.Created)
-            .Select(ToChatMessage)
-            .ToList();
-
-        if (chatMessages.Any())
-        {
-            conversation.AssistantMessages[assistantName] = chatMessages;
-        }
-
-        _logger.LogInformation("Loaded conversation {ConversationId} with {MessageCount} messages", 
-            conversationId, chatMessages.Count);
-
-        return conversation;
     }
 
     public async Task SaveConversationAsync(AntRunner.Chat.Conversation conversation)
@@ -83,12 +32,6 @@ public class ConversationManager : IConversationManager
         
         _logger.LogInformation("Conversation save requested - state managed through database");
         await Task.CompletedTask;
-    }
-
-    public async Task<AntRunner.Chat.Conversation> RestoreConversationStateAsync(Guid conversationId)
-    {
-        // This method restores a conversation from the database state
-        return await LoadConversationAsync(conversationId);
     }
 
     public async Task<ConversationStateDto> GetCurrentStateAsync(Guid conversationId)
@@ -253,27 +196,4 @@ public class ConversationManager : IConversationManager
         }
     }
 
-    private static ChatMessage ToChatMessage(NotebookConversationMessage m)
-    {
-        var role = m.Role switch
-        {
-            DataModelChatRole.User => ChatMessageRole.User,
-            DataModelChatRole.Assistant => ChatMessageRole.Assistant,
-            DataModelChatRole.Tool => ChatMessageRole.Tool,
-            _ => ChatMessageRole.System
-        };
-
-        if (role == ChatMessageRole.Assistant)
-        {
-            return new ChatMessage(role, m.Content);
-        }
-
-        if (role == ChatMessageRole.Tool && m.ToolCallId != null && m.FunctionName != null)
-        {
-            var content = string.IsNullOrEmpty(m.Content) ? Array.Empty<ChatContent>() : new[] { new ChatContent(m.Content) };
-            return new ChatMessage(m.ToolCallId, m.FunctionName, content);
-        }
-
-        return new ChatMessage(role, m.Content);
-    }
 }

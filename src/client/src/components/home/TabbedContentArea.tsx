@@ -9,6 +9,7 @@ interface ProjectSummary {
   title: string;
   description: string;
   created: string;
+  teamName?: string | null;
 }
 
 interface TabbedContentAreaProps {

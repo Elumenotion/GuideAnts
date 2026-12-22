@@ -3499,6 +3499,42 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.ToTable("Teams");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.TeamAssistantEnvironment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AssistantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("statement_timestamp()");
+
+                    b.Property<string>("EnvironmentConfigJson")
+                        .HasColumnType("text")
+                        .UseCollation("guideants_ci");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssistantId")
+                        .HasDatabaseName("IX_TeamAssistantEnvironments_AssistantId");
+
+                    b.HasIndex("TeamId", "AssistantId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TeamAssistantEnvironments_TeamId_AssistantId_Unique");
+
+                    b.ToTable("TeamAssistantEnvironments");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.TeamMembership", b =>
                 {
                     b.Property<Guid>("TeamId")
@@ -4983,6 +5019,25 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Navigation("CreatedByUser");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.TeamAssistantEnvironment", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Assistant", "Assistant")
+                        .WithMany()
+                        .HasForeignKey("AssistantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GuideAntsApi.DataModel.Models.Team", "Team")
+                        .WithMany("AssistantEnvironments")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Assistant");
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.TeamMembership", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.Team", "Team")
@@ -5211,6 +5266,8 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Team", b =>
                 {
+                    b.Navigation("AssistantEnvironments");
+
                     b.Navigation("Memberships");
 
                     b.Navigation("Projects");

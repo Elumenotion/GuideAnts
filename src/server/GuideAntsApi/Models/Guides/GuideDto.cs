@@ -1,4 +1,4 @@
-namespace GuideAntsApi.Models.Guides;
+﻿namespace GuideAntsApi.Models.Guides;
 
 // Summary view for guide list
 public record GuideDto(
@@ -12,7 +12,14 @@ public record GuideDto(
     int CrewMemberCount,
     DateTime Created,
     DateTime? Updated
-);
+) {
+    /// <summary>
+    /// Owning scope tag: null = global guide, otherwise the owning team.
+    /// Set only by scope-aware list endpoints (merged lists); positional
+    /// constructor callers leave it null exactly as before.
+    /// </summary>
+    public Guid? OwnerTeamId { get; init; }
+};
 
 // Full guide details including all relations
 public record GuideDetailsDto(

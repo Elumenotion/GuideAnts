@@ -21,6 +21,7 @@ interface Project {
   title: string;
   description: string;
   created: string;
+  teamName?: string | null;
 }
 
 const Projects = () => {
@@ -359,6 +360,9 @@ const Projects = () => {
                   <div>
                     <div className="text-sm font-medium">{project.title}</div>
                     <div className="text-xs text-gray-500">{project.description}</div>
+                    {project.teamName && (
+                      <div className="text-xs text-gray-400">{project.teamName}</div>
+                    )}
                   </div>
                 </div>
                 <div className="relative">

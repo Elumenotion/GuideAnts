@@ -152,7 +152,7 @@ public class ConversationManagerIntegrationTests : BaseEndpointTest
 
     #region ConversationManager Load/Save Tests
     [TestMethod]
-    public async Task LoadConversationAsync_ShouldLoadMessagesInChronologicalOrder()
+    public async Task GetConversation_ShouldLoadMessagesInChronologicalOrder()
     {
         // Arrange - Create conversation and send multiple messages
         var project = await CreateTestProjectAsync();
@@ -168,7 +168,7 @@ public class ConversationManagerIntegrationTests : BaseEndpointTest
         await SendMessageWithStreamingAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}/conversations/{conversation.Id}/messages", 
             new { instructions = "Second message", assistantName = "Code Executor" });
 
-        // Act - Load conversation through API (uses ConversationManager internally)
+        // Act - Load conversation through API
         var response = await Client.GetAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}/conversations/{conversation.Id}");
 
         // Assert

@@ -185,6 +185,7 @@ const RecentConversationsList = ({
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Title</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Notebook</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Project</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Team</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Date</th>
                   </tr>
                 </thead>
@@ -203,6 +204,9 @@ const RecentConversationsList = ({
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-600">
                         {conversation.projectTitle}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-600">
+                        {conversation.teamName || ''}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-500">
                         {formatDate(conversation.lastActivity || conversation.created)}

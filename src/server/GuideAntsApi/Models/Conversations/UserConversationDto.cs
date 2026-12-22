@@ -8,7 +8,8 @@ public record UserConversationDto(
     Guid ProjectId,
     string ProjectTitle,
     DateTime Created,
-    DateTime? LastActivity
+    DateTime? LastActivity,
+    string? TeamName = null
 );
 
 
