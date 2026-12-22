@@ -6,6 +6,7 @@ import type { GuideDto, AssistantDto, PublishedGuideDto, PublishGuideDto, Update
 import type { TeamReadDto } from '../types/team';
 import type { ProjectDetailsDto } from '../types/project';
 import { useToast } from '../components/common/Toast';
+import { useLoadErrorToast } from '../features/notifications/errorToasts';
 import { ProjectLayout } from '../components/layouts/ProjectLayout';
 import { SidebarContainer } from '../components/layouts/SidebarContainer';
 import { ProjectSidebar } from '../components/project/sidebar/ProjectSidebar';
@@ -52,6 +53,7 @@ function ProjectGuidesSurface() {
     renameFile
   } = useProject();
   const { showToast } = useToast();
+  const showLoadError = useLoadErrorToast();
 
   const activeTab = (searchParams.get('tab') || 'guides') as GuidesTab;
   const [guides, setGuides] = useState<GuideDto[]>([]);
@@ -137,6 +139,7 @@ function ProjectGuidesSurface() {
               : api.guides.guides.getPublishedInProject(guide.id, projectId))
               .catch(err => {
                 console.error('Failed to get publish status for guide', guide.id, err);
+                showLoadError('GuidesDashboard:publishStatus', "Couldn't load publish status", err);
                 return null;
               })
           )
@@ -152,12 +155,12 @@ function ProjectGuidesSurface() {
         setPublishedGuides(newMap);
       } catch (error: any) {
         console.error('Failed to load published guides:', error);
-        // Don't show toast for this, it's not critical
+        showLoadError('GuidesDashboard:publishedGuides', "Couldn't load published guides", error);
       }
     };
 
     loadPublishedGuides();
-  }, [projectId, guides]);
+  }, [projectId, guides, showLoadError]);
 
   // Filter guides and assistants based on search term
   const filteredGuides = useMemo(() => {

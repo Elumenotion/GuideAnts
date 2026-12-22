@@ -8,6 +8,7 @@ import { CreateNotebookDialog } from '../dialogs/CreateNotebookDialog';
 import { SidebarSection } from '../../common/SidebarSection';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import { useToast } from '../../common/Toast';
+import { useLoadErrorToast } from '../../../features/notifications/errorToasts';
 import { api } from '../../../services/api';
 import { useMultiSelect } from '../../../hooks/useMultiSelect';
 import { useListKeyboardNavigation } from '../../../hooks/useListKeyboardNavigation';
@@ -276,6 +277,7 @@ export function ProjectSidebar({
     selectedScheduledJobDetail,
 }: ProjectSidebarProps) {
     const { showToast } = useToast();
+    const showLoadError = useLoadErrorToast();
     const navigate = useNavigate();
     const location = useLocation();
     const [showUploadDialog, setShowUploadDialog] = useState(false);
@@ -470,6 +472,7 @@ export function ProjectSidebar({
                 if (process.env.NODE_ENV === 'development') {
                     console.warn('Failed to load notebook templates for Guide Authorization', e);
                 }
+                showLoadError('ProjectSidebar:notebookTemplates', "Couldn't load notebook templates", e);
                 setAuthTemplates([]);
             } finally {
                 if (!cancelled) setIsLoadingAuthTemplates(false);
@@ -477,7 +480,7 @@ export function ProjectSidebar({
         };
         load();
         return () => { cancelled = true; };
-    }, [canManageProjectSurfaces]);
+    }, [canManageProjectSurfaces, showLoadError]);
 
     // Close link context menu when clicking elsewhere
     useEffect(() => {

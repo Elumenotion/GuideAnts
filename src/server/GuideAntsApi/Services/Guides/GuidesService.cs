@@ -335,7 +335,8 @@ public class GuidesService(
                     s.Status,
                     s.ErrorMessage,
                     s.Created,
-                    s.ProcessedAt))
+                    s.ProcessedAt,
+                    s.IsIndexed))
             : new Dictionary<Guid, AssistantFileMarkdownShadowDto>();
 
         var files = nonSkillFiles
@@ -1385,7 +1386,8 @@ public class GuidesService(
                         shadow.Status,
                         shadow.ErrorMessage,
                         shadow.Created,
-                        shadow.ProcessedAt
+                        shadow.ProcessedAt,
+                        shadow.IsIndexed
                     );
                 }
             }

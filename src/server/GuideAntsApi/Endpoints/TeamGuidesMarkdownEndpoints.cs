@@ -71,7 +71,8 @@ public static class TeamGuidesMarkdownEndpoints
                 shadow.Status,
                 shadow.ErrorMessage,
                 shadow.Created,
-                shadow.ProcessedAt));
+                shadow.ProcessedAt,
+                shadow.IsIndexed));
         }).WithName("GetTeamAssistantFileMarkdownShadow")
           .Produces<AssistantFileMarkdownShadowDto>()
           .Produces(404);

@@ -39,7 +39,7 @@ public record IndexDirectTextFileJob(Guid FileId, bool IsContentFile);
 
 public record RetentionCleanupJob(Guid PublishedGuideId);
 
-public record ProjectScheduledJobExecutionJob(Guid ScheduledJobId, string TriggeredBy)
+public record ProjectScheduledJobExecutionJob(Guid ScheduledJobId, string TriggeredBy, Guid? StartedByUserId = null)
 {
     /// <summary>
     /// Must match <c>BackgroundJobs:JobTypes:ProjectScheduledJobExecution</c> in appsettings.
@@ -48,5 +48,5 @@ public record ProjectScheduledJobExecutionJob(Guid ScheduledJobId, string Trigge
     public const string JobType = "ProjectScheduledJobExecution";
 }
 
-public record RebuildEmbeddingsJob;
+public record RebuildEmbeddingsJob(Guid? StartedByUserId = null);
 

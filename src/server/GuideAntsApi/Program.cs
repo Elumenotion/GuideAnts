@@ -514,6 +514,7 @@ public class Program
         app.MapTeamGuideUsageEndpoints();
         app.MapSettingsEndpoints();
         app.MapDocumentServerEndpoints();
+        app.MapNotificationsEndpoints();
 
         app.MapMcp("/api/published/mcp")
             .AllowAnonymous()

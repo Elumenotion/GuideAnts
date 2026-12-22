@@ -231,6 +231,7 @@ public static class StartupConfiguration
         services.AddScoped<GuideAntsApi.Services.LlamaCpp.INotebookModelRuntimeService, GuideAntsApi.Services.LlamaCpp.NotebookModelRuntimeService>();
         services.AddSingleton<IRouterModelsConfigService, RouterModelsConfigService>();
         services.AddScoped<ILlamaRuntimeInventoryService, LlamaRuntimeInventoryService>();
+        services.AddScoped<GuideAntsApi.Services.Notifications.ILocalModelOperationNotifier, GuideAntsApi.Services.Notifications.LocalModelOperationNotifier>();
         services.AddHostedService<LocalModelStartupReconciliationService>();
 
         // Plane C — reachability + last-known inventory, out-of-band by mechanism (S-2).
@@ -486,6 +487,12 @@ public static class StartupConfiguration
         services.AddScoped<IVideoAudioExtractionService, VideoAudioExtractionService>();
         services.AddScoped<GuideAntsApi.BackgroundJobs.Services.ITranscriptionAdapter, SpeechTranscriptionAdapter>();
         services.AddScoped<IMarkdownExtractionService, MarkdownExtractionService>();
+        services.AddScoped<GuideAntsApi.Services.Notifications.INotificationQueryService, GuideAntsApi.Services.Notifications.NotificationQueryService>();
+        services.AddScoped<GuideAntsApi.Services.Notifications.IIndexingRequeueService, GuideAntsApi.Services.Notifications.IndexingRequeueService>();
+        services.AddScoped<GuideAntsApi.Services.Notifications.INotificationRetryService, GuideAntsApi.Services.Notifications.NotificationRetryService>();
+        services.AddScoped<GuideAntsApi.Services.Notifications.INotificationBackfill, GuideAntsApi.Services.Notifications.NotificationBackfill>();
+        services.AddScoped<GuideAntsApi.Services.Notifications.INotificationRetention, GuideAntsApi.Services.Notifications.NotificationRetention>();
+        services.AddHostedService<GuideAntsApi.Services.Notifications.NotificationMaintenanceService>();
         services.AddScoped<MarkdownExtractionService>();  // Also register concrete type for GuidesService
         phaseLogger?.Invoke("ConfigureServices.RegisterServices.NotebookAndMedia");
         

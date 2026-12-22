@@ -151,13 +151,15 @@ public static class ProjectScheduledJobEndpoints
             Guid projectId,
             Guid jobId,
             IProjectScheduledJobService service,
-            CancellationToken cancellationToken,
-            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService,
+            CancellationToken cancellationToken) =>
         {
             await ProjectAccessEnforcement.EnsureOwnerAsync(teamAccessService, currentUserService, projectId);
             try
             {
-                await service.EnqueueManualRunAsync(projectId, jobId, cancellationToken);
+                var starter = (await currentUserService.GetCurrentUserAsync(cancellationToken))?.UserId;
+                await service.EnqueueManualRunAsync(projectId, jobId, starter, cancellationToken);
                 return Results.Accepted($"/api/projects/{projectId}/scheduled-jobs/{jobId}/runs", null);
             }
             catch (KeyNotFoundException ex)

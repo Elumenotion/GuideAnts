@@ -121,3 +121,25 @@ describe('Files - Notebook Files sync to notebooks', () => {
     ).toBeTruthy();
   });
 });
+
+describe('Files - indexing status badge', () => {
+  it('shows a "Not indexed" badge for a completed but unindexed reference file', () => {
+    const file: FileDto = {
+      ...referenceFile,
+      markdownShadow: {
+        id: 's1',
+        originalAssistantFileId: 'file-2',
+        contentHash: 'h',
+        fileSize: 1,
+        status: 'Completed' as any,
+        errorMessage: 'Embedding service down',
+        isIndexed: false,
+        created: '2026-01-01T00:00:00Z',
+      },
+    };
+    render(<Files {...baseProps} existingFiles={[file]} />);
+    const badge = screen.getByText('Not indexed');
+    expect(badge).toBeInTheDocument();
+    expect(badge.closest('[title]')).toHaveAttribute('title', 'Embedding service down');
+  });
+});

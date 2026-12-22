@@ -1,9 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
+import { ToastProvider } from '../../../common/Toast';
 import '@testing-library/jest-dom';
 import ChatMarkdownViewer, { invalidateImageCacheForPaths } from '../ChatMarkdownViewer';
 import { api } from '../../../../services/api';
+
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 vi.mock('../../../common/MermaidRenderer', () => ({
   default: () => null,

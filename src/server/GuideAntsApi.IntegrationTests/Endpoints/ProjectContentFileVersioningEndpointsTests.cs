@@ -151,4 +151,13 @@ public class ProjectContentFileVersioningEndpointsTests : BaseEndpointTest
         var latestResponse = await Client!.GetStringAsync($"/api/projects/{_projectId}/files/{uploadedFile.Id}/content");
         latestResponse.Should().Be("version 2 content");
     }
+    [TestMethod]
+    public async Task GetMarkdown_ReturnsIsIndexedFlag()
+    {
+        var uploadedFile = await UploadTestFile("indexed.txt", "hello");
+
+        var json = await Client!.GetStringAsync($"/api/projects/{_projectId}/files/{uploadedFile.Id}/markdown");
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        doc.RootElement.TryGetProperty("isIndexed", out var isIndexed).Should().BeTrue();
+    }
 } 

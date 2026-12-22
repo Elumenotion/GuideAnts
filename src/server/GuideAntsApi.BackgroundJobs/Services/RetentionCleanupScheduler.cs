@@ -4,8 +4,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using GuideAntsApi.BackgroundJobs.Jobs;
+using GuideAntsApi.BackgroundJobs.Notifications;
 using GuideAntsApi.BackgroundJobs.Options;
 using GuideAntsApi.DataModel;
+using GuideAntsApi.DataModel.Models;
 
 namespace GuideAntsApi.BackgroundJobs.Services;
 
@@ -63,7 +65,7 @@ public class RetentionCleanupScheduler : BackgroundService
         }
     }
 
-    private async Task EnqueueRetentionCleanupJobsAsync(CancellationToken stoppingToken)
+    internal async Task EnqueueRetentionCleanupJobsAsync(CancellationToken stoppingToken)
     {
         // Enqueue one job per active guide with RetentionPeriod
         using var scope = _scopeFactory.CreateScope();
@@ -88,6 +90,24 @@ public class RetentionCleanupScheduler : BackgroundService
             catch (Exception ex)
             {
                 _log.LogError(ex, "Failed to enqueue retention cleanup job for guide {GuideId}", guideId);
+                try
+                {
+                    var recorder = scope.ServiceProvider.GetService<INotificationRecorder>();
+                    if (recorder is not null)
+                    {
+                        await recorder.RecordSystemFailureAsync(new SystemFailure(
+                            NotificationWorkKind.RetentionCleanup, NotificationSubjects.RetentionCleanup(guideId),
+                            "Retention cleanup couldn't be queued", ex.Message), ct: stoppingToken);
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception notifyEx)
+                {
+                    _log.LogWarning(notifyEx, "Could not record retention cleanup failure notification.");
+                }
             }
         }
 

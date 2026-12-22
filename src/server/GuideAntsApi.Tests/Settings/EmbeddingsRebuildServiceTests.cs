@@ -20,7 +20,7 @@ public sealed class EmbeddingsRebuildServiceTests
         var fakeQueue = new CapturingJobQueueService { NextJobId = Guid.NewGuid() };
         var service = new EmbeddingsRebuildService(factory, fakeQueue);
 
-        var result = await service.RequestRebuildAsync();
+        var result = await service.RequestRebuildAsync(null);
 
         result.Enqueued.Should().BeTrue();
         result.JobId.Should().Be(fakeQueue.NextJobId);
@@ -54,11 +54,27 @@ public sealed class EmbeddingsRebuildServiceTests
         var fakeQueue = new CapturingJobQueueService();
         var service = new EmbeddingsRebuildService(factory, fakeQueue);
 
-        var result = await service.RequestRebuildAsync();
+        var result = await service.RequestRebuildAsync(null);
 
         result.Enqueued.Should().BeFalse();
         result.Status.Should().Be("pending");
         fakeQueue.EnqueuedJobTypes.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task RequestRebuildAsync_RecordsStarterInPayload()
+    {
+        var options = CreateInMemoryOptions();
+        var factory = new TestDbContextFactory(options);
+        var fakeQueue = new CapturingJobQueueService();
+        var service = new EmbeddingsRebuildService(factory, fakeQueue);
+        var u = Guid.NewGuid();
+
+        await service.RequestRebuildAsync(u);
+
+        var payload = fakeQueue.Payloads.Should().ContainSingle().Which
+            .Should().BeOfType<RebuildEmbeddingsJob>().Subject;
+        payload.StartedByUserId.Should().Be(u);
     }
 
     private static DbContextOptions<ApplicationDbContext> CreateInMemoryOptions()
@@ -73,6 +89,7 @@ public sealed class EmbeddingsRebuildServiceTests
     {
         public Guid NextJobId { get; set; } = Guid.NewGuid();
         public List<string> EnqueuedJobTypes { get; } = [];
+        public List<object> Payloads { get; } = [];
 
         public Task<Guid> EnqueueAsync(
             string jobType,
@@ -84,6 +101,7 @@ public sealed class EmbeddingsRebuildServiceTests
             CancellationToken ct = default)
         {
             EnqueuedJobTypes.Add(jobType);
+            Payloads.Add(payload);
             return Task.FromResult(NextJobId);
         }
 

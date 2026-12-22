@@ -21,6 +21,7 @@ import {
 import { getContentTypeFromFileName, formatFileSize } from '../../../utils/fileUtils';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import { useToast } from '../../common/Toast';
+import { useActionErrorToast } from '../../../features/notifications/errorToasts';
 import { HostMountStateBadge } from '../../notebook/hostMounts/HostMountStateBadge';
 import type { HostFolderMountStatus } from '../../../types/hostFolderMount';
 import { deriveHostMountDisplayState } from '../../../utils/hostMountDisplayState';
@@ -330,6 +331,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
     parentInsideShared = false,
 }) => {
     const { showToast } = useToast();
+    const showActionError = useActionErrorToast();
     const insideMount = parentInsideMount || !!folder.isHostMount || !!folder.isLinked;
     // Shared working folders: the root node is the shared folder itself; children
     // inside it are `insideShared` (fully mutable per R-B, routed to the shared
@@ -745,6 +747,7 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                 }
             } catch (error) {
                 console.error('Failed to delete file:', error);
+                showActionError("Couldn't delete file", error);
             }
         }
         setShowDeleteFileConfirm(false);
@@ -776,12 +779,22 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             const sharedPaths = selectedItems
                 .filter(i => !(i.data as FolderTreeDto).isShared && isSharedChild((i.data as FolderTreeDto).relativePath))
                 .map(i => (i.data as FolderTreeDto).relativePath);
+            let failedCount = 0;
+            let lastError: unknown;
             for (const p of sharedPaths) {
                 try {
                     await sharedWorkingFoldersApi.deleteEntry(projectId, p);
                 } catch (error) {
                     console.error('Failed to delete shared entry:', error);
+                    failedCount++;
+                    lastError = error;
                 }
+            }
+            if (failedCount > 0) {
+                showActionError(
+                    `Couldn't delete ${failedCount} of ${sharedPaths.length} shared ${sharedPaths.length === 1 ? 'entry' : 'entries'}`,
+                    lastError,
+                );
             }
             if (sharedPaths.length > 0) {
                 try { window.dispatchEvent(new Event('refresh-project-files')); } catch {}
@@ -1059,6 +1072,8 @@ const FolderNode: React.FC<FolderNodeProps> = ({
             return;
         }
 
+        let failedCount = 0;
+        let lastError: unknown;
         for (const file of filesToDownload) {
             try {
                 const result = await api.projects.getMountedContentByPath(projectId, file.relativePath);
@@ -1075,9 +1090,17 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                 await new Promise(r => setTimeout(r, 200));
             } catch (err) {
                 console.error(`Failed to download file ${file.fileName}:`, err);
+                failedCount++;
+                lastError = err;
             }
         }
-    }, [folder, projectId, collectFilesRecursively, showToast]);
+        if (failedCount > 0) {
+            showActionError(
+                `Couldn't download ${failedCount} of ${filesToDownload.length} ${filesToDownload.length === 1 ? 'file' : 'files'}`,
+                lastError,
+            );
+        }
+    }, [folder, projectId, collectFilesRecursively, showToast, showActionError]);
 
     const handleDownloadSelectedFolders = useCallback(async () => {
         if (!context) {
@@ -1483,8 +1506,12 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                                 const selectedItems = context.multiSelect.getSelectedItems();
                                 setShowFileContextMenu(false);
 
+                                let failedCount = 0;
+                                let attemptedCount = 0;
+                                let lastError: unknown;
                                 for (const item of selectedItems) {
                                     if (item.type === 'file') {
+                                        attemptedCount++;
                                         const file = item.data as ProjectContentFile;
                                         try {
                                             const result = (insideMount || insideShared)
@@ -1503,8 +1530,16 @@ const FolderNode: React.FC<FolderNodeProps> = ({
                                             await new Promise(r => setTimeout(r, 200));
                                         } catch (err) {
                                             console.error(`Failed to download file ${file.fileName}:`, err);
+                                            failedCount++;
+                                            lastError = err;
                                         }
                                     }
+                                }
+                                if (failedCount > 0) {
+                                    showActionError(
+                                        `Couldn't download ${failedCount} of ${attemptedCount} ${attemptedCount === 1 ? 'file' : 'files'}`,
+                                        lastError,
+                                    );
                                 }
                             }}>
                                 Download {context.multiSelect.selectedCount} Items

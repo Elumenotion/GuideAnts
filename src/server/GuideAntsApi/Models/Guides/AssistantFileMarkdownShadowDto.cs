@@ -10,7 +10,8 @@ namespace GuideAntsApi.Models.Guides
         MarkdownExtractionStatus Status,
         string? ErrorMessage,
         DateTime Created,
-        DateTime? ProcessedAt
+        DateTime? ProcessedAt,
+        bool IsIndexed
     );
 }
 

@@ -59,17 +59,38 @@ public class JobQueueService : IJobQueueService
     private readonly IActiveJobExecutionRegistry _activeExecutionRegistry;
     private readonly JobRetryPolicy _retryPolicy;
     private readonly ILogger<JobQueueService> _logger;
+    private readonly IJobOutcomeObserver? _outcomeObserver;
 
     public JobQueueService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         IActiveJobExecutionRegistry activeExecutionRegistry,
         IOptions<JobRetryOptions> retryOptions,
-        ILogger<JobQueueService> logger)
+        ILogger<JobQueueService> logger,
+        IJobOutcomeObserver? outcomeObserver = null)
     {
         _dbFactory = dbFactory;
         _activeExecutionRegistry = activeExecutionRegistry;
         _retryPolicy = new JobRetryPolicy(retryOptions.Value);
         _logger = logger;
+        _outcomeObserver = outcomeObserver;
+    }
+
+    /// <summary>Calls the outcome observer; a failing observer never breaks the queue transition it watches.</summary>
+    private async Task NotifySafelyAsync(Func<IJobOutcomeObserver, Task> call)
+    {
+        if (_outcomeObserver is null) return;
+        try
+        {
+            await call(_outcomeObserver);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Job outcome observer failed; the job queue state is unaffected");
+        }
     }
 
     public async Task<Guid> EnqueueAsync(string jobType, object payload, int priority = 0, DateTime? availableAt = null, Guid? correlationId = null, int? maxAttempts = null, CancellationToken ct = default)
@@ -182,6 +203,17 @@ public class JobQueueService : IJobQueueService
         if (success)
         {
             _logger.LogInformation("Completed job with ID {JobId}", id);
+            if (_outcomeObserver is not null)
+            {
+                var done = await context.JobQueue
+                    .Where(j => j.Id == id)
+                    .Select(j => new { j.JobType, j.PayloadJson, j.ErrorMessage })
+                    .FirstOrDefaultAsync(ct);
+                if (done is not null)
+                {
+                    await NotifySafelyAsync(o => o.OnJobSucceededAsync(new JobOutcome(id, done.JobType, done.PayloadJson, done.ErrorMessage), ct));
+                }
+            }
         }
         else
         {
@@ -197,7 +229,7 @@ public class JobQueueService : IJobQueueService
 
         var meta = await context.JobQueue
             .Where(j => j.Id == id)
-            .Select(j => new { j.Attempts, j.MaxAttempts, j.Created })
+            .Select(j => new { j.Attempts, j.MaxAttempts, j.Created, j.JobType, j.PayloadJson })
             .FirstOrDefaultAsync(ct);
 
         if (meta == null) return false;
@@ -297,6 +329,7 @@ public class JobQueueService : IJobQueueService
             {
                 _logger.LogError("Job {JobId} permanently failed after {Attempts} attempts ({FailureClass}): {Error}", 
                     id, attemptsNext, failureClass, LogValueSanitizer.Sanitize(error));
+                await NotifySafelyAsync(o => o.OnJobFailedPermanentlyAsync(new JobOutcome(id, meta.JobType, meta.PayloadJson, error), ct));
             }
         }
 
@@ -323,7 +356,9 @@ public class JobQueueService : IJobQueueService
                 j.Attempts,
                 j.MaxAttempts,
                 j.Created,
-                j.LeaseUntil
+                j.LeaseUntil,
+                j.JobType,
+                j.PayloadJson
             })
             .ToListAsync(ct);
 
@@ -348,7 +383,8 @@ public class JobQueueService : IJobQueueService
 
             if (!canRetry)
             {
-                failed += await context.JobQueue
+                var leaseExpiredMessage = $"Job lease expired and max attempts reached at {now:O}";
+                var expiredFailed = await context.JobQueue
                     .Where(j => j.Id == candidate.Id && j.ClaimToken == candidate.ClaimToken && j.Status == JobStatus.Processing)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(j => j.Status, JobStatus.Failed)
@@ -356,6 +392,12 @@ public class JobQueueService : IJobQueueService
                         .SetProperty(j => j.ClaimToken, Guid.Empty)
                         .SetProperty(j => j.LeaseUntil, (DateTime?)null)
                         .SetProperty(j => j.UpdatedUtc, now), ct);
+                failed += expiredFailed;
+                if (expiredFailed == 1)
+                {
+                    await NotifySafelyAsync(o => o.OnJobFailedPermanentlyAsync(
+                        new JobOutcome(candidate.Id, candidate.JobType, candidate.PayloadJson, leaseExpiredMessage), ct));
+                }
             }
             else
             {
@@ -400,14 +442,38 @@ public class JobQueueService : IJobQueueService
 
         var now = DateTime.UtcNow;
 
-        var scheduledInterrupted = await context.JobQueue
+        const string interruptedMessage = "Interrupted by process restart; scheduled jobs are not automatically retried.";
+
+        var interruptedRows = await context.JobQueue
             .Where(j => j.Status == JobStatus.Processing && j.JobType == ProjectScheduledJobExecutionJob.JobType)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(j => j.Status, JobStatus.Failed)
-                .SetProperty(j => j.ClaimToken, Guid.Empty)
-                .SetProperty(j => j.LeaseUntil, (DateTime?)null)
-                .SetProperty(j => j.ErrorMessage, "Interrupted by process restart; scheduled jobs are not automatically retried.")
-                .SetProperty(j => j.UpdatedUtc, now), ct);
+            .Select(j => new { j.Id, j.PayloadJson })
+            .ToListAsync(ct);
+        var interruptedIds = interruptedRows.Select(r => r.Id).ToList();
+
+        var scheduledInterrupted = interruptedIds.Count == 0
+            ? 0
+            : await context.JobQueue
+                .Where(j => interruptedIds.Contains(j.Id) && j.Status == JobStatus.Processing)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(j => j.Status, JobStatus.Failed)
+                    .SetProperty(j => j.ClaimToken, Guid.Empty)
+                    .SetProperty(j => j.LeaseUntil, (DateTime?)null)
+                    .SetProperty(j => j.ErrorMessage, interruptedMessage)
+                    .SetProperty(j => j.UpdatedUtc, now), ct);
+
+        if (scheduledInterrupted > 0 && _outcomeObserver is not null)
+        {
+            // Rows are re-read so a row that left Processing between the select and the update isn't announced.
+            var failedIds = await context.JobQueue
+                .Where(j => interruptedIds.Contains(j.Id) && j.Status == JobStatus.Failed && j.ErrorMessage == interruptedMessage)
+                .Select(j => j.Id)
+                .ToListAsync(ct);
+            foreach (var row in interruptedRows.Where(r => failedIds.Contains(r.Id)))
+            {
+                await NotifySafelyAsync(o => o.OnJobFailedPermanentlyAsync(
+                    new JobOutcome(row.Id, ProjectScheduledJobExecutionJob.JobType, row.PayloadJson, interruptedMessage), ct));
+            }
+        }
 
         if (scheduledInterrupted > 0)
         {

@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '../../../../test/test-utils';
 import { FileContents } from '../FileContents';
+import * as textSniff from '../../../../utils/textSniff';
+import { resetLoadErrorKeysForTests } from '../../../../features/notifications/errorToasts';
 import { resolveHtmlResources, cleanupBlobUrls } from '../../../../utils/htmlResourceResolver';
 import {
   getDocumentServerCapabilities,
@@ -50,6 +52,7 @@ global.URL.revokeObjectURL = vi.fn();
 describe('FileContents extended branches', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     looksLikeDocumentServerFileMock.mockReturnValue(false);
     isDocumentServerSupportedByContentTypeMock.mockReturnValue(false);
     isDocumentServerSupportedByExtensionMock.mockReturnValue(false);
@@ -214,5 +217,39 @@ describe('FileContents extended branches', () => {
     await screen.findByTitle('HTML Preview');
     unmount();
     expect(cleanupBlobUrlsMock).toHaveBeenCalled();
+  });
+  it('shows a toast once when HTML resources fail to resolve', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const html = '<html><body>Fallback</body></html>';
+    getContentFileContent.mockResolvedValue({
+      blob: { text: async () => html, type: 'text/html', size: html.length } as unknown as Blob,
+      contentType: 'text/html',
+      fileName: 'index.html',
+    });
+    resolveHtmlResourcesMock.mockRejectedValue(new Error('resolve failed'));
+
+    const { rerender } = render(<FileContents projectId="p1" fileId="f1" contentType="text/html" />);
+    expect(await screen.findByText("Couldn't load HTML resources")).toBeInTheDocument();
+
+    rerender(<FileContents projectId="p1" fileId="f2" contentType="text/html" />);
+    await waitFor(() => expect(resolveHtmlResourcesMock).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText("Couldn't load HTML resources")).toHaveLength(1);
+  });
+
+  it('shows a toast once when inspecting an unknown file type fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    getContentFileContent.mockResolvedValue({
+      blob: new Blob(['???'], { type: 'application/octet-stream' }),
+      contentType: 'application/octet-stream',
+      fileName: 'data.zzzunknown',
+    });
+    vi.spyOn(textSniff, 'sniffBlobAsText').mockRejectedValue(new Error('sniff down'));
+
+    const { rerender } = render(<FileContents projectId="p1" fileId="f1" fileName="data.zzzunknown" contentType="application/octet-stream" />);
+    expect(await screen.findByText("Couldn't load content")).toBeInTheDocument();
+
+    rerender(<FileContents projectId="p1" fileId="f2" fileName="data.zzzunknown" contentType="application/octet-stream" />);
+    await waitFor(() => expect(getContentFileContent).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText("Couldn't load content")).toHaveLength(1);
   });
 });

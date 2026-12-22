@@ -3,6 +3,7 @@ import { useConversation } from '../../../contexts/ConversationContext';
 import { useNotebook } from '../../../contexts/NotebookContext';
 import AssistantSelector, { AssistantOption } from './AssistantSelector';
 import { HiPlus } from 'react-icons/hi';
+import { useActionErrorToast } from '../../../features/notifications/errorToasts';
 
 interface ConversationHeaderProps {
   onUndo: () => void;
@@ -23,6 +24,7 @@ export default function ConversationHeader({ onUndo: _onUndo, className = '', ca
   } = useConversation();
   
   const { createConversation } = useNotebook();
+  const showActionError = useActionErrorToast();
 
   const current = selectedAssistant ?? assistants[0]?.name ?? '';
 
@@ -40,8 +42,9 @@ export default function ConversationHeader({ onUndo: _onUndo, className = '', ca
       }
     } catch (error) {
       console.error('Failed to create conversation:', error);
+      showActionError("Couldn't create conversation", error);
     }
-  }, [createConversation, canEdit, onNewConversation]);
+  }, [createConversation, canEdit, onNewConversation, showActionError]);
 
   return (
     <div className={`border-b bg-white ${className}`} data-tour-id={dataTourId}>

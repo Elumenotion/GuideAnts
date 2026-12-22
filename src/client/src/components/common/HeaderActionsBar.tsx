@@ -42,6 +42,18 @@ function isDivider(child: ReactNode): boolean {
 }
 
 /**
+ * A child is pinned when its element type sets `headerPinned = true`. Pinned
+ * children always render inline in their original position and never fold into
+ * the "⋯" menu.
+ */
+function isPinned(child: ReactNode): boolean {
+  return (
+    isValidElement(child) &&
+    (child.type as { headerPinned?: boolean }).headerPinned === true
+  );
+}
+
+/**
  * Renders a single row of action buttons that never wraps. When the available
  * width is not enough for every button, the trailing buttons collapse into a
  * "⋯" menu that keeps the same relative position the buttons occupied
@@ -60,6 +72,14 @@ export function HeaderActionsBar({
 }: HeaderActionsBarProps) {
   const items = useMemo(() => Children.toArray(children).filter(Boolean), [children]);
   const total = items.length;
+  const pinnedFlags = useMemo(() => items.map(isPinned), [items]);
+  const pinnedFlagsRef = useRef<boolean[]>(pinnedFlags);
+  pinnedFlagsRef.current = pinnedFlags;
+  const unpinnedIndices = useMemo(
+    () => pinnedFlags.flatMap((pinned, i) => (pinned ? [] : [i])),
+    [pinnedFlags],
+  );
+  const unpinnedCount = unpinnedIndices.length;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLSpanElement | null>>([]);
@@ -84,25 +104,37 @@ export function HeaderActionsBar({
     const available = container.clientWidth;
     const moreWidth = MORE_BUTTON_WIDTH[variant];
 
+    const pinnedFlagsNow = pinnedFlagsRef.current;
+    const unpinned: number[] = [];
+    let pinnedWidth = 0;
+    for (let i = 0; i < n; i += 1) {
+      if (pinnedFlagsNow[i]) {
+        pinnedWidth += widths[i];
+      } else {
+        unpinned.push(i);
+      }
+    }
+    const pinnedCount = n - unpinned.length;
+
     const sumAll = widths.reduce((acc, w) => acc + w, 0) + gap * Math.max(0, n - 1);
     if (sumAll <= available + 0.5) {
-      setVisibleCount(n);
+      setVisibleCount(unpinned.length);
       return;
     }
 
     let fit = 0;
     let prefix = 0;
-    for (let i = 0; i < n; i += 1) {
-      prefix += widths[i];
-      // i + 1 visible buttons plus the trailing more button => (i + 1) gaps.
-      const required = prefix + moreWidth + gap * (i + 1);
+    for (let k = 0; k < unpinned.length; k += 1) {
+      prefix += widths[unpinned[k]];
+      // pinned + (k + 1) unpinned buttons plus the trailing more button.
+      const required = pinnedWidth + prefix + moreWidth + gap * (pinnedCount + k + 1);
       if (required <= available + 0.5) {
-        fit = i + 1;
+        fit = k + 1;
       } else {
         break;
       }
     }
-    setVisibleCount(Math.min(fit, n - 1));
+    setVisibleCount(Math.min(fit, Math.max(0, unpinned.length - 1)));
   }, [variant]);
 
   // Reset measurement whenever the set of children changes; render them all so
@@ -115,7 +147,7 @@ export function HeaderActionsBar({
   }, [total]);
 
   useLayoutEffect(() => {
-    if (measuredRef.current || visibleCount !== total) {
+    if (measuredRef.current || visibleCount < unpinnedCount) {
       return;
     }
     const measured = itemRefs.current
@@ -163,15 +195,20 @@ export function HeaderActionsBar({
   }, [menuOpen]);
 
   // Don't end the visible run on a divider.
-  let splitAt = measuredRef.current && visibleCount < total ? visibleCount : total;
-  while (splitAt > 0 && splitAt < total && isDivider(items[splitAt - 1])) {
+  // The run is the unpinned items; pinned items always stay inline.
+  let splitAt =
+    measuredRef.current && visibleCount < unpinnedCount ? visibleCount : unpinnedCount;
+  while (splitAt > 0 && splitAt < unpinnedCount && isDivider(items[unpinnedIndices[splitAt - 1]])) {
     splitAt -= 1;
   }
 
-  const hasOverflow = splitAt < total;
-  const inlineItems = hasOverflow ? items.slice(0, splitAt) : items;
+  const hasOverflow = splitAt < unpinnedCount;
+  const overflowIndexSet = new Set(hasOverflow ? unpinnedIndices.slice(splitAt) : []);
+  const inlineEntries = items
+    .map((child, index) => ({ child, index }))
+    .filter(({ index }) => !overflowIndexSet.has(index));
   // Dividers are meaningless in the vertical overflow menu.
-  const overflowItems = hasOverflow ? items.slice(splitAt).filter((child) => !isDivider(child)) : [];
+  const overflowItems = items.filter((child, index) => overflowIndexSet.has(index) && !isDivider(child));
 
   const moreButtonClass =
     variant === 'toolbar'
@@ -189,7 +226,7 @@ export function HeaderActionsBar({
         align === 'start' ? 'justify-start' : 'justify-end'
       } ${className}`.trim()}
     >
-      {inlineItems.map((child, index) => (
+      {inlineEntries.map(({ child, index }) => (
         <span
           key={index}
           ref={(el) => {

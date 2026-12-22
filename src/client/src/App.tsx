@@ -14,6 +14,7 @@ import OAuthCallback from './pages/OAuthCallback';
 import { UrlCorrector } from './components/common/UrlCorrector';
 import { AuthProvider } from './contexts/AuthContext';
 import AuthExpiredHandler from './components/AuthExpiredHandler';
+import { NotificationsProvider } from './features/notifications/NotificationsProvider';
 import { GuideAntsGuideProvider } from './features/guideantsGuide/GuideAntsGuideProvider';
 
 function App() {
@@ -51,12 +52,14 @@ function App() {
             <StartupGate enabled={routerType === 'browser'}>
               <Router>
                 <AuthProvider>
-                  <GuideAntsGuideProvider>
-                    <AuthExpiredHandler />
-                    <UrlCorrector />
-                    {isElectron() && <ZoomControl />}
-                    <AppContent />
-                  </GuideAntsGuideProvider>
+                  <NotificationsProvider>
+                    <GuideAntsGuideProvider>
+                      <AuthExpiredHandler />
+                      <UrlCorrector />
+                      {isElectron() && <ZoomControl />}
+                      <AppContent />
+                    </GuideAntsGuideProvider>
+                  </NotificationsProvider>
                 </AuthProvider>
               </Router>
             </StartupGate>

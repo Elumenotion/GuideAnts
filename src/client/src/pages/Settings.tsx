@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { ConfirmationDialog } from '../components/common/ConfirmationDialog';
 import { HomeButton } from '../components/common/HomeButton';
 import { GuidesButton } from '../components/common/GuidesButton';
 import { SettingsButton } from '../components/common/SettingsButton';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import { TourStartButton } from '../tour/TourStartButton';
 import { useToast } from '../components/common/Toast';
 import { api } from '../services/api';
@@ -44,13 +46,29 @@ import { HeaderIconLinkButton } from '../components/common/HeaderIconLinkButton'
 import { FiBookOpen } from 'react-icons/fi';
 import { usePublishGuideViewContext } from '../features/guideantsGuide/viewContext';
 
+const SETTINGS_TABS = ['overview', 'personalization', 'users', 'telemetry', 'services', 'sandbox', 'connections', 'models-runtime', 'infrastructure'] as const;
+
 const ACTIVE_MODEL_OPERATION_STORAGE_KEY = 'guideants.settings.activeModelOperation';
 
 export default function Settings() {
   const { showToast } = useToast();
   const { role } = useAuth();
   const isAdmin = role === 'Admin';
-  const [activeTab, setActiveTab] = useState<SettingsTab>(() => (isAdmin ? 'overview' : 'personalization'));
+  const location = useLocation();
+  const requestedTab = (() => {
+    const requested = new URLSearchParams(location.search).get('tab');
+    return requested && (SETTINGS_TABS as readonly string[]).includes(requested)
+      && (isAdmin || requested === 'personalization')
+      ? (requested as SettingsTab)
+      : null;
+  })();
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => requestedTab ?? (isAdmin ? 'overview' : 'personalization'));
+  const lastRequestedTab = useRef(requestedTab);
+  useEffect(() => {
+    // Re-navigating to /settings?tab=... while already on Settings (e.g. from the bell) switches tabs.
+    if (requestedTab && requestedTab !== lastRequestedTab.current) setActiveTab(requestedTab);
+    lastRequestedTab.current = requestedTab;
+  }, [requestedTab]);
 
   usePublishGuideViewContext({
     route: '/settings',
@@ -626,6 +644,7 @@ export default function Settings() {
             <HomeButton />
             <GuidesButton />
             <SettingsButton />
+            <NotificationBell />
             <HeaderUserMenu />
             <TourStartButton screenId="settings" inline />
           </HeaderActionsBar>

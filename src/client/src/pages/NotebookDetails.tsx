@@ -32,6 +32,7 @@ import { useNotebookFilesPolling } from '../hooks/useNotebookFilesPolling';
 import { useProjectFilesPolling } from '../hooks/useProjectFilesPolling';
 import { NotebookFolderTreeDto } from '../types/notebook';
 import { useToast } from '../components/common/Toast';
+import { useLoadErrorToast } from '../features/notifications/errorToasts';
 import { useAuth } from '../contexts/AuthContext';
 import { notebookPathMatches } from '../utils/notebookPath';
 import { usePublishGuideViewContext } from '../features/guideantsGuide/viewContext';
@@ -46,6 +47,7 @@ function NotebookDetailsContent() {
     const isAdmin = role === 'Admin';
     const isAuthenticatedAdmin = status === 'authenticated' && isAdmin;
     const { showToast } = useToast();
+    const showLoadError = useLoadErrorToast();
     const { 
         notebook, 
         // folderTree removed - use polling hook in components that need it
@@ -595,6 +597,7 @@ function NotebookDetailsContent() {
                     return;
                 }
                 console.error('Failed to resolve active conversation:', error);
+                showLoadError('NotebookDetails:activeConversation', "Couldn't load active conversation", error);
             }
         })();
 
@@ -607,7 +610,8 @@ function NotebookDetailsContent() {
         notebookId,
         selectedItem,
         setActiveConversationId,
-        fileTreeLastUpdated
+        fileTreeLastUpdated,
+        showLoadError
     ]);
 
     // Handle conversation ID from navigation state (consume once without overriding user selection)
@@ -917,6 +921,7 @@ function NotebookDetailsContent() {
                         return { fileId: file.id, originInfo };
                     } catch (error) {
                         console.error(`Failed to fetch origin file info for ${file.fileName}:`, error);
+                        showLoadError('NotebookDetails:originFile', "Couldn't load origin file", error);
                         return null;
                     }
                 });
@@ -1002,10 +1007,11 @@ function NotebookDetailsContent() {
                 }
             } catch (error) {
                 console.error('Failed to fetch guide by id:', error);
+                showLoadError('NotebookDetails:guide', "Couldn't load guide", error);
                 setAuthCheckComplete(true);
             }
         })();
-    }, [notebook, projectId]);
+    }, [notebook, projectId, showLoadError]);
 
     // Fetch home page file content when homePageFileId changes or file is updated
     // Uses refs to avoid re-running on every folderTree poll cycle
@@ -1071,12 +1077,13 @@ function NotebookDetailsContent() {
                 setHomePageContent(text);
             } catch (error) {
                 console.error('Failed to fetch home page content:', error);
+                showLoadError('NotebookDetails:homePage', "Couldn't load home page", error);
                 setHomePageContent(null);
             }
         })();
         // Note: folderTree is accessed via ref, folderTreeReady triggers initial load only
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [notebook?.homePageFileId, projectId, notebookId, findFileById, folderTreeReady]);
+    }, [notebook?.homePageFileId, projectId, notebookId, findFileById, folderTreeReady, showLoadError]);
 
     // Clear auto-display state when user manually selects something
     useEffect(() => {
@@ -1099,10 +1106,11 @@ function NotebookDetailsContent() {
                     }
                 } catch (error) {
                     console.error('Failed to check OAuth requirements:', error);
+                    showLoadError('NotebookDetails:oauthRequirements', "Couldn't load OAuth requirements", error);
                 }
             })();
         }
-    }, [notebookTemplate, projectId]);
+    }, [notebookTemplate, projectId, showLoadError]);
 
     // Note: Sidebar tour is baked into each view-specific tour below
     // This allows us to customize sidebar explanations based on context

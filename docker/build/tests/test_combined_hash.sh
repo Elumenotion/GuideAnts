@@ -44,4 +44,35 @@ if get_combined_hash "$worktree_a" "$scratch/outside.txt" 2>/dev/null; then
   exit 1
 fi
 
+# Dependency image reuse. Each line of $images is "tag=input-hash-label".
+images=""
+docker_image_exists() { printf '%s\n' "$images" | grep -q "^$1="; }
+docker() {
+  local tag
+  for tag in "$@"; do :; done
+  printf '%s\n' "$images" | sed -n "s|^$tag=||p"
+}
+reuse() {
+  find_reusable_deps_image 'guideants-ai-deps:cpu-new' 'guideants-ai-deps:cpu-legacy' 'newhash' cpu \
+    'guideants-ai-deps:cpu-other' 'guideants-ai-deps:cpu-cache' || true
+}
+expect() {
+  [[ "$1" == "$2" ]] || { echo "$3: expected '$2', got '$1'" >&2; exit 1; }
+}
+
+images='guideants-ai-deps:cpu-cache=oldhash'
+expect "$(reuse)" '' 'a stale cache image must not be reused'
+images='guideants-ai-deps:cpu-cache='
+expect "$(reuse)" '' 'an unlabeled cache image must not be reused'
+images='guideants-ai-deps:cpu-new=oldhash'
+expect "$(reuse)" '' 'a hashed tag whose label names other inputs must not be reused'
+images='guideants-ai-deps:cpu-legacy=oldhash'
+expect "$(reuse)" '' 'a legacy tag whose label names other inputs must not be reused'
+images='guideants-ai-deps:cpu-new=newhash'
+expect "$(reuse)" 'guideants-ai-deps:cpu-new' 'a matching hashed tag is reused'
+images='guideants-ai-deps:cpu-legacy='
+expect "$(reuse)" 'guideants-ai-deps:cpu-legacy' 'an unlabeled legacy tag is reused'
+images='guideants-ai-deps:cpu-cache=newhash'
+expect "$(reuse)" 'guideants-ai-deps:cpu-cache' 'a cache image with a matching label is reused'
+
 echo "test_combined_hash.sh: passed"

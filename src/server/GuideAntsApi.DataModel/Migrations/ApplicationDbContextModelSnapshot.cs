@@ -1736,6 +1736,9 @@ namespace GuideAntsApi.DataModel.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -2273,6 +2276,180 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("NotebookTemplates");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Audience")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Category")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ErrorText")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("FixedCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("FixedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("FoundAtUpgrade")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastActivityUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LinkKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid?>("NotebookId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ScheduledJobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SettingsTab")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<byte>("WorkKind")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Audience", "LastActivityUtc");
+
+                    b.HasIndex("GroupKey", "LastActivityUtc");
+
+                    b.HasIndex("RecipientUserId", "LastActivityUtc");
+
+                    b.ToTable("Notifications");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTime>("FailedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("FixedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("JobType")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("LinkKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid?>("NotebookId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RelativePath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("SubjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId", "SubjectKey")
+                        .IsUnique();
+
+                    b.HasIndex("SubjectKey", "FixedUtc");
+
+                    b.ToTable("NotificationItems");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationSystemState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("BackfillCompletedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("NotificationSystemStates");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationUserState", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClearedBeforeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastOpenedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationUserStates");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.OAuthAuthorizationState", b =>
@@ -4443,6 +4620,17 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Navigation("SemiStructuredProjectData");
                 });
 
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.NotificationItem", b =>
+                {
+                    b.HasOne("GuideAntsApi.DataModel.Models.Notification", "Notification")
+                        .WithMany("Items")
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
+                });
+
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.OAuthAuthorizationState", b =>
                 {
                     b.HasOne("GuideAntsApi.DataModel.Models.User", "User")
@@ -4905,6 +5093,11 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("EditHistory");
+                });
+
+            modelBuilder.Entity("GuideAntsApi.DataModel.Models.Notification", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("GuideAntsApi.DataModel.Models.Project", b =>

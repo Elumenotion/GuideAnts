@@ -99,7 +99,20 @@ try {
         -ImageExists { param($tag) [bool]$present[$tag] } `
         -GetLabel { param($tag) $labels[$tag] } `
         -CandidateTags @('guideants-ai-deps:rocm-cache')
-    Assert-Equal $unlabeledCache 'guideants-ai-deps:rocm-cache' 'Unlabeled backend cache image is the last-resort reuse when hashed tags are absent'
+    Assert-True ($null -eq $unlabeledCache) 'An unlabeled cache image must not be reused'
+
+    $present['guideants-ai-deps:rocm-newhash12'] = $true
+    $labels['guideants-ai-deps:rocm-newhash12'] = 'stale-hash'
+    $stale = Find-ReusableDepsImage `
+        -CanonicalTag 'guideants-ai-deps:rocm-newhash12' `
+        -LegacyTag 'guideants-ai-deps:rocm-oldpath12' `
+        -CanonicalFullHash $hashA `
+        -Backend 'rocm' `
+        -ImageExists { param($tag) [bool]$present[$tag] } `
+        -GetLabel { param($tag) $labels[$tag] } `
+        -CandidateTags @('guideants-ai-deps:rocm-cache')
+    Assert-True ($null -eq $stale) 'A hashed tag whose label names other inputs must not be reused'
+    $present.Remove('guideants-ai-deps:rocm-newhash12')
 
     $labels['guideants-ai-deps:rocm-cache'] = $hashA
     $labeledCache = Find-ReusableDepsImage `

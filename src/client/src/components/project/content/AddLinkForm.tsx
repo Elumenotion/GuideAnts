@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useActionErrorToast } from '../../../features/notifications/errorToasts';
 
 interface AddLinkFormProps {
     onAdd: (url: string) => Promise<void>;
@@ -15,6 +16,7 @@ function isValidUrl(urlString: string): boolean {
 }
 
 export function AddLinkForm({ onAdd, onCancel }: AddLinkFormProps) {
+    const showActionError = useActionErrorToast();
     const [url, setUrl] = useState('');
     const [isAdding, setIsAdding] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -57,6 +59,7 @@ export function AddLinkForm({ onAdd, onCancel }: AddLinkFormProps) {
             }
         } catch (error) {
             console.error('Failed to open link:', error);
+            showActionError("Couldn't open link", error);
         }
     };
 

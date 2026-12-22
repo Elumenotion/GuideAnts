@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../../../services/api';
+import { useLoadErrorToast } from '../../../../features/notifications/errorToasts';
 import { formatLimitDisplay } from '../toolLimits/toolLimitDisplay';
 
 interface CrewMemberLimitsRowProps {
@@ -19,6 +20,7 @@ export function CrewMemberLimitsRow({
   initialMaxToolCallsPerTurn,
 }: CrewMemberLimitsRowProps) {
   const navigate = useNavigate();
+  const showLoadError = useLoadErrorToast();
   const [loading, setLoading] = useState(initialMaxToolCallsPerTurn === undefined);
   const [maxToolCallsPerTurn, setMaxToolCallsPerTurn] = useState<number | null | undefined>(
     initialMaxToolCallsPerTurn,
@@ -45,6 +47,7 @@ export function CrewMemberLimitsRow({
       } catch (error) {
         if (!cancelled) {
           console.error('Failed to load crew member tool limits:', error);
+          showLoadError('CrewMemberLimitsRow:crewToolLimits', "Couldn't load crew tool limits", error);
           setMaxToolCallsPerTurn(null);
         }
       } finally {
@@ -59,7 +62,7 @@ export function CrewMemberLimitsRow({
     return () => {
       cancelled = true;
     };
-  }, [assistantId, teamId, projectId, initialMaxToolCallsPerTurn]);
+  }, [assistantId, teamId, projectId, initialMaxToolCallsPerTurn, showLoadError]);
 
   const handleEditLimits = () => {
     navigate(projectId ? `/projects/${projectId}/guides/assistant/${assistantId}?tab=tools&toolsSubTab=global` : `/guides/assistant/${assistantId}?tab=tools&toolsSubTab=global`);

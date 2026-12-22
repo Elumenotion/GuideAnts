@@ -20,6 +20,7 @@ import { API_BASE_URL, getApiHost } from '../../../config/apiConfig';
 import ImageFullscreenViewer from './ImageFullscreenViewer';
 import { encodeMarkdownLinkSpaces } from '../../../utils/markdownLinkEncoding';
 import { safeDecodeURIComponent } from '../../../utils/urlEncoding';
+import { useActionErrorToast } from '../../../features/notifications/errorToasts';
 
 // Convert HTML video/audio tags to a format ReactMarkdown can handle
 function preprocessHtmlMediaTags(text: string): string {
@@ -482,6 +483,7 @@ const AuthenticatedContent: React.FC<{
     };
 
     const url = normalizeUrl(resolveUrl(cleanedSource));
+    const showActionError = useActionErrorToast();
     // The cache key includes the notebook's media revision. When a turn re-emits a file
     // the revision is bumped (SSE complete / turnFilesModified), the key changes, and the
     // fetch effect below re-runs so THIS element gets the fresh bytes. Cells whose parent
@@ -857,6 +859,7 @@ const AuthenticatedContent: React.FC<{
             URL.revokeObjectURL(result.objectUrl);
         } catch (err) {
             console.error('Failed to download:', err);
+            showActionError("Couldn't download file", err);
         }
     };
 

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { ProjectSidebar } from '../ProjectSidebar';
 import { FolderTreeDto, ProjectDetailsDto } from '../../../../types/project';
+import { resetLoadErrorKeysForTests } from '../../../../features/notifications/errorToasts';
 
 const mockNavigate = vi.fn();
 
@@ -220,6 +221,7 @@ const findPortalButton = async (label: string | RegExp) =>
 describe('ProjectSidebar extended coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
     localStorage.clear();
   });
@@ -787,6 +789,24 @@ describe('ProjectSidebar extended coverage', () => {
       await waitFor(() => {
         expect(screen.queryByText('Guide Authorization')).not.toBeInTheDocument();
       });
+      warnSpy.mockRestore();
+    });
+
+    it('shows a toast once when notebook templates fail to load', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const mocks = (globalThis as { __projectSidebarApiMocks: { notebookTemplates: { getAll: ReturnType<typeof vi.fn> } } }).__projectSidebarApiMocks;
+      mocks.notebookTemplates.getAll
+        .mockRejectedValueOnce(new Error('templates down'))
+        .mockRejectedValueOnce(new Error('templates down'));
+      setup({ isCurrentUserOwner: true });
+
+      expect(await screen.findByText("Couldn't load notebook templates")).toBeInTheDocument();
+      expect(screen.getByText('templates down')).toBeInTheDocument();
+
+      // Opening the sidebar again in the same page load does not repeat the toast.
+      setup({ isCurrentUserOwner: true });
+      await waitFor(() => expect(mocks.notebookTemplates.getAll).toHaveBeenCalledTimes(2));
+      expect(screen.getAllByText("Couldn't load notebook templates")).toHaveLength(1);
       warnSpy.mockRestore();
     });
 

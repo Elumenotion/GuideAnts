@@ -52,6 +52,11 @@ namespace GuideAntsApi.Services.Core
         Task<NotebookFileMarkdownShadow> RetryNotebookExtractionAsync(Guid notebookFileId, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Retries a failed markdown extraction for an assistant/guide file
+        /// </summary>
+        Task<AssistantFileMarkdownShadow> RetryAssistantFileExtractionAsync(Guid assistantFileId, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Gets the extraction status for a notebook file
         /// </summary>
         Task<MarkdownExtractionStatus?> GetNotebookExtractionStatusAsync(Guid notebookFileId, CancellationToken cancellationToken = default);

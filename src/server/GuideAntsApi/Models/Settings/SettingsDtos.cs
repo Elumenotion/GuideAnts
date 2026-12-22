@@ -293,6 +293,12 @@ public sealed record EmbeddingsRebuildResponse(
     Guid JobId,
     string Status);
 
+public sealed record EmbeddingsRebuildStatusResponse(
+    Guid JobId,
+    string Status,
+    string? ErrorMessage,
+    DateTime UpdatedUtc);
+
 public sealed record EmbeddingsRebuildConflictResponse(
     string Error,
     Guid JobId,

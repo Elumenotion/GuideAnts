@@ -64,6 +64,7 @@ export interface ContentFileMarkdownShadowDto {
   errorMessage?: string;
   created: string;
   processedAt?: string;
+  isIndexed: boolean;
 }
 
 export interface NotebookFileMarkdownShadowDto {
@@ -75,4 +76,5 @@ export interface NotebookFileMarkdownShadowDto {
   errorMessage?: string;
   created: string;
   processedAt?: string;
+  isIndexed: boolean;
 } 

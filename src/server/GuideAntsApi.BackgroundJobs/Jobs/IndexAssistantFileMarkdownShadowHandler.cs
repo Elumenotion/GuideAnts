@@ -103,6 +103,21 @@ public sealed class IndexAssistantFileMarkdownShadowHandler : JobHandlerBase<Ind
         catch (Exception ex)
         {
             Logger.LogError(ex, "Hybrid indexing failed for AssistantFile {AssistantFileId}", payload.AssistantFileId);
+            if (!ct.IsCancellationRequested)
+            {
+                // Still retried; meanwhile the file page can say why the file isn't searchable (success clears both).
+                // The column is unbounded (nvarchar(max) / text), like the extraction handlers' ex.Message writes.
+                shadow.IsIndexed = false;
+                shadow.ErrorMessage = ex.Message;
+                try
+                {
+                    await context.SaveChangesAsync(ct);
+                }
+                catch (Exception saveEx)
+                {
+                    Logger.LogWarning(saveEx, "Could not record the indexing error for AssistantFile {AssistantFileId}", payload.AssistantFileId);
+                }
+            }
             return JobExecutionResult.RetryableTransient(ex.Message);
         }
     }

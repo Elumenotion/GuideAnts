@@ -183,6 +183,12 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
             // not readable off the descriptor. Enumerate every IHostedService registration, build it
             // against a throwaway provider, and remove the one that materializes as the recovery service.
             var recoveryType = typeof(GuideAntsApi.Services.Conversations.Recovery.ConversationTurnRecoveryService);
+            // Same reasoning for the notification maintenance service: 10 s after every host starts it runs the
+            // one-time backfill (racing the backfill tests' own RunOnceAsync on the single system-state row and
+            // importing other tests' failed shadows/jobs), then prunes items whose subjects don't exist (deleting
+            // the notifications endpoint tests' seeded items mid-test). NotificationStoreBehaviorTests calls
+            // NotificationBackfill and NotificationRetention directly, so both stay under test.
+            var notificationMaintenanceType = typeof(GuideAntsApi.Services.Notifications.NotificationMaintenanceService);
             using (var probeProvider = services.BuildServiceProvider())
             {
                 for (var i = services.Count - 1; i >= 0; i--)
@@ -210,7 +216,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IAsyncD
                         }
                     }
 
-                    if (concreteType == recoveryType)
+                    if (concreteType == recoveryType || concreteType == notificationMaintenanceType)
                     {
                         services.RemoveAt(i);
                     }

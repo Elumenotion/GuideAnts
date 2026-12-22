@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../services/api';
+import { useLoadErrorToast } from '../../features/notifications/errorToasts';
 import { ModelDto } from '../../types/guides';
 import { ModelSelector } from '../guides/editor/ModelSelector';
 import { ConfigParams } from '../guides/editor/ConfigParams';
@@ -39,6 +40,7 @@ export function ChatModelConfigurator({
 }: ChatModelConfiguratorProps) {
   const [models, setModels] = useState<ModelDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const showLoadError = useLoadErrorToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +53,7 @@ export function ChatModelConfigurator({
         }
       } catch (error) {
         console.error('Failed to load models:', error);
+        showLoadError('ChatModelConfigurator:models', "Couldn't load models", error);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -61,7 +64,7 @@ export function ChatModelConfigurator({
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, showLoadError]);
 
   const overrides = samplingOverrides ?? {};
 

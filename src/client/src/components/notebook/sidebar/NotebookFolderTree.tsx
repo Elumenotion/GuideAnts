@@ -28,6 +28,7 @@ import {
 } from '../../../types/notebook';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import { useToast } from '../../common/Toast';
+import { errorMessage } from '../../../features/notifications/errorToasts';
 import { useNotebookHostMounts } from '../../../hooks/useNotebookHostMounts';
 import { hostFolderMountsApi } from '../../../services/hostFolderMounts';
 import type { NotebookHostMountEntry } from '../../../types/hostFolderMount';
@@ -1230,12 +1231,25 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
       .filter(path => !(context.getMountForPath(path) || context.getEnclosingMount(path)) && !sharedRootSet.has(path));
 
     if (sharedChildPaths.length > 0 && projectId) {
+      let failedCount = 0;
+      let lastError: unknown;
       for (const path of sharedChildPaths) {
         try {
           await sharedWorkingFoldersApi.deleteEntry(projectId, path);
         } catch (error) {
           console.error('Failed to delete shared entry:', error);
+          failedCount++;
+          lastError = error;
         }
+      }
+      // One summary toast for the whole bulk delete, not one per failed entry.
+      // (This component calls its hooks after an early return, so it must not add a hook; use showToast directly.)
+      if (failedCount > 0) {
+        showToast({
+          type: 'error',
+          title: `Couldn't delete ${failedCount} of ${sharedChildPaths.length} shared ${sharedChildPaths.length === 1 ? 'entry' : 'entries'}`,
+          message: errorMessage(lastError),
+        });
       }
     }
 
@@ -1259,7 +1273,7 @@ const NotebookFolderNodeComponent: React.FC<NotebookFolderNodeProps> = ({
     context.multiSelect.clearSelection();
     setShowContextMenu(false);
     setShowFileContextMenu(false);
-  }, [context, isLinkedFile, onDeleteFile, onDeleteFolder, projectId]);
+  }, [context, isLinkedFile, onDeleteFile, onDeleteFolder, projectId, showToast]);
 
   const renderHostMountMenuItems = () => {
     if (!context?.isAdmin) {

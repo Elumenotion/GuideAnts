@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ChatModelConfigurator } from '../ChatModelConfigurator';
 import { api } from '../../../services/api';
+import { resetLoadErrorKeysForTests } from '../../../features/notifications/errorToasts';
+
+const showToast = vi.fn();
+vi.mock('../../common/Toast', () => ({
+  useToast: () => ({ showToast, removeToast: vi.fn() }),
+}));
 
 vi.mock('../../../services/api', () => ({
   api: {
@@ -23,6 +29,7 @@ vi.mock('../../../services/api', () => ({
 describe('ChatModelConfigurator', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoadErrorKeysForTests();
     vi.mocked(api.guides.catalogs.models).mockResolvedValue([
       {
         modelId: 'm-active',
@@ -264,5 +271,19 @@ describe('ChatModelConfigurator', () => {
 
     const reasoning = await screen.findByRole('combobox', { name: /reasoning effort/i });
     expect(reasoning).not.toBeDisabled();
+  });
+  it('shows a toast once when loading models fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(api.guides.catalogs.models).mockRejectedValue(new Error('models down'));
+    const { rerender } = render(
+      <ChatModelConfigurator mode="entity" modelId="" temperature={1} topP={1} onChange={vi.fn()} />
+    );
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', title: "Couldn't load models", message: 'models down' })
+      )
+    );
+    rerender(<ChatModelConfigurator mode="entity" modelId="" temperature={1} topP={1} onChange={vi.fn()} />);
+    expect(showToast).toHaveBeenCalledTimes(1);
   });
 });

@@ -44,14 +44,15 @@ RUN git clone --recursive --depth 1 --shallow-submodules --branch ${SDCPP_REF} h
         -DSD_WEBM=OFF \
         -DSD_VULKAN=ON \
         -DGGML_VULKAN=ON \
-    && cmake --build /src/stable-diffusion.cpp/build --config Release -j"$(nproc)" \
+    && SD_JOBS="$(awk -v n="$(nproc)" '/MemTotal/ { j = int($2 / 3145728); if (j < 1) j = 1; if (j > n) j = n; print j }' /proc/meminfo)" \
+    && cmake --build /src/stable-diffusion.cpp/build --config Release -j"$SD_JOBS" \
     && mkdir -p /out \
     && if [ -f /src/stable-diffusion.cpp/build/bin/sd-cli ]; then cp /src/stable-diffusion.cpp/build/bin/sd-cli /out/sd-cli; \
        elif [ -f /src/stable-diffusion.cpp/build/bin/sd ]; then cp /src/stable-diffusion.cpp/build/bin/sd /out/sd-cli; \
        else echo "sd-cli binary was not produced by stable-diffusion.cpp Vulkan build" && exit 1; fi \
     && if [ -f /src/stable-diffusion.cpp/build/bin/sd-server ]; then cp /src/stable-diffusion.cpp/build/bin/sd-server /out/sd-server; \
        else echo "sd-server binary was not produced by stable-diffusion.cpp Vulkan build" && exit 1; fi \
-    && strip /out/sd-cli /out/sd-server || true
+    && (strip /out/sd-cli /out/sd-server || true)
 
 FROM ubuntu:24.04 AS audiocpp-vulkan-builder
 ARG GA_UBUNTU_MIRROR_URL
@@ -307,6 +308,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && mv /etc/os-release.bak /etc/os-release
 
 FROM ${GA_DEPS_VULKAN_IMAGE} AS final-vulkan
+
+# The script agent targets .NET 10. Fail here if the dependency image is stale.
+RUN dotnet --list-runtimes | grep -q '^Microsoft\.AspNetCore\.App 10\.' \
+    || { echo "Dependency image has no .NET 10 runtime; rebuild it with --rebuild-base." >&2; exit 1; }
 
 # The server-vulkan base (Ubuntu 26.04) ships no 'render' group, which the
 # compose file references via group_add for /dev/dri access. Create both so

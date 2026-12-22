@@ -1,9 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
+import { ToastProvider } from '../../../common/Toast';
 import '@testing-library/jest-dom';
 import ChatMarkdownViewer from '../ChatMarkdownViewer';
 import { api } from '../../../../services/api';
+
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 vi.mock('../../../common/MermaidRenderer', () => ({
   default: () => <div data-testid="mermaid" />,
@@ -202,6 +207,23 @@ describe('ChatMarkdownViewer – media & authenticated content', () => {
     await waitFor(() => expect(mockGetAuthenticatedUrl).toHaveBeenCalled());
     expect(clickSpy).toHaveBeenCalled();
     clickSpy.mockRestore();
+  });
+
+  it('shows a toast when an authenticated download fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetAuthenticatedUrl.mockRejectedValue(new Error('403 forbidden'));
+
+    render(
+      <ChatMarkdownViewer
+        text="[file](./Output/doc.pdf)"
+        projectId="11111111-1111-1111-1111-111111111111"
+        notebookId="22222222-2222-2222-2222-222222222222"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: 'file' }));
+    expect(await screen.findByText("Couldn't download file")).toBeInTheDocument();
+    errorSpy.mockRestore();
   });
 
   it('falls back to window.open when electron is unavailable', () => {

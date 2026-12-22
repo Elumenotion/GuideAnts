@@ -45,7 +45,8 @@ public static class ProjectContentFileMarkdownEndpoints
                 shadow.Status,
                 shadow.ErrorMessage,
                 shadow.Created,
-                shadow.ProcessedAt
+                shadow.ProcessedAt,
+                shadow.IsIndexed
             );
 
             return Results.Ok(shadowDto);
@@ -77,7 +78,8 @@ public static class ProjectContentFileMarkdownEndpoints
                 shadow.Status,
                 shadow.ErrorMessage,
                 shadow.Created,
-                shadow.ProcessedAt
+                shadow.ProcessedAt,
+                shadow.IsIndexed
             );
 
             return Results.Ok(shadowDto);
@@ -176,7 +178,8 @@ public static class ProjectContentFileMarkdownEndpoints
                     shadow.Status,
                     shadow.ErrorMessage,
                     shadow.Created,
-                    shadow.ProcessedAt
+                    shadow.ProcessedAt,
+                    shadow.IsIndexed
                 );
 
                 return Results.Ok(shadowDto);
