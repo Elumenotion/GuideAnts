@@ -184,7 +184,7 @@ public sealed class TeamGuidesEndpointsTests
         db.Teams.Add(team);
         await db.SaveChangesAsync();
         db.TeamMemberships.Add(new TeamMembership { TeamId = team.Id, UserId = owner.UserId, Role = TeamRole.Owner });
-        db.TeamMemberships.Add(new TeamMembership { TeamId = team.Id, UserId = member.UserId, Role = TeamRole.Member });
+        db.TeamMemberships.Add(new TeamMembership { TeamId = team.Id, UserId = member.UserId, Role = TeamRole.Contributor });
         await db.SaveChangesAsync();
         return (admin, owner, member, outsider);
     }

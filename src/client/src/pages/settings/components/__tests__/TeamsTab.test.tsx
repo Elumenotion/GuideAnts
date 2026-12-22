@@ -125,7 +125,7 @@ describe('TeamsTab', () => {
     await user.click(screen.getByRole('button', { name: /Add member/i }));
 
     await waitFor(() => {
-      expect(api.adminTeams.addMember).toHaveBeenCalledWith('team-1', 'user-approved', 'Member');
+      expect(api.adminTeams.addMember).toHaveBeenCalledWith('team-1', 'user-approved', 'Contributor');
     });
   });
 

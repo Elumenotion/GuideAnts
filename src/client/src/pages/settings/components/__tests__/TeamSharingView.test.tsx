@@ -17,7 +17,7 @@ vi.mock('../../../../services/api', () => ({
 
 const myTeams = [
   { teamId: 'team-1', name: 'Alpha', teamRole: 'Owner' as const, memberCount: 2, projectCount: 1 },
-  { teamId: 'team-2', name: 'Beta', teamRole: 'Member' as const, memberCount: 1, projectCount: 0 },
+  { teamId: 'team-2', name: 'Beta', teamRole: 'Contributor' as const, memberCount: 1, projectCount: 0 },
 ];
 
 const detail = {

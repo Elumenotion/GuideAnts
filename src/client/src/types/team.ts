@@ -1,4 +1,4 @@
-export type TeamRole = 'Owner' | 'Member';
+export type TeamRole = 'Owner' | 'Contributor' | 'Reader';
 
 export type ProjectRole = 'Owner' | 'Contributor' | 'Reader';
 

@@ -94,7 +94,7 @@ public sealed class ProjectTeamServiceTests
         var outsider = await SeedUserAsync(db, "outsider@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var project = await SeedProjectAsync(db, team.Id, "proj");
         await SeedProjectRoleAsync(db, project.Id, owner.Id, ProjectRole.Owner, admin.Id);
         var service = new ProjectTeamService(db);
@@ -121,8 +121,8 @@ public sealed class ProjectTeamServiceTests
         var outsider = await SeedUserAsync(db, "outsider@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, onProject.Id, TeamRole.Member);
-        await SeedMembershipAsync(db, team.Id, available.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, onProject.Id, TeamRole.Contributor);
+        await SeedMembershipAsync(db, team.Id, available.Id, TeamRole.Contributor);
         var project = await SeedProjectAsync(db, team.Id, "proj");
         await SeedProjectRoleAsync(db, project.Id, owner.Id, ProjectRole.Owner);
         await SeedProjectRoleAsync(db, project.Id, onProject.Id, ProjectRole.Reader);
@@ -146,9 +146,9 @@ public sealed class ProjectTeamServiceTests
         var target = await SeedUserAsync(db, "target@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, teamOwner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, projectOwner.Id, TeamRole.Member);
-        await SeedMembershipAsync(db, team.Id, teamMember.Id, TeamRole.Member);
-        await SeedMembershipAsync(db, team.Id, target.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, projectOwner.Id, TeamRole.Contributor);
+        await SeedMembershipAsync(db, team.Id, teamMember.Id, TeamRole.Contributor);
+        await SeedMembershipAsync(db, team.Id, target.Id, TeamRole.Contributor);
         var project = await SeedProjectAsync(db, team.Id, "proj");
         await SeedProjectRoleAsync(db, project.Id, projectOwner.Id, ProjectRole.Owner);
         await SeedProjectRoleAsync(db, project.Id, plainContributor.Id, ProjectRole.Contributor);
@@ -178,7 +178,7 @@ public sealed class ProjectTeamServiceTests
         var member = await SeedUserAsync(db, "member@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var project = await SeedProjectAsync(db, team.Id, "proj");
         await SeedProjectRoleAsync(db, project.Id, owner.Id, ProjectRole.Owner);
         await SeedProjectRoleAsync(db, project.Id, member.Id, ProjectRole.Reader);
@@ -250,7 +250,7 @@ public sealed class ProjectTeamServiceTests
         var member = await SeedUserAsync(db, "member@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var project = await SeedProjectAsync(db, team.Id, "proj");
         await SeedProjectRoleAsync(db, project.Id, owner.Id, ProjectRole.Owner);
         await SeedProjectRoleAsync(db, project.Id, member.Id, ProjectRole.Reader);

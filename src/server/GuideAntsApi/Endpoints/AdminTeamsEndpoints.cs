@@ -174,9 +174,9 @@ public static class AdminTeamsEndpoints
             return false;
         }
 
-        // Only Owner and Member exist; reject numeric spellings that parse to
-        // undefined values.
-        if (parsedRole is not (TeamRole.Owner or TeamRole.Member))
+        // Only Owner, Contributor and Reader exist; reject numeric spellings
+        // that parse to undefined values.
+        if (!Enum.IsDefined(parsedRole))
         {
             return false;
         }

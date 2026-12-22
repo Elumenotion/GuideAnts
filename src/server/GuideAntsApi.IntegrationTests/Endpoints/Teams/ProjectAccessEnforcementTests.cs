@@ -145,6 +145,26 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     }
 
     [TestMethod]
+    public async Task Reader_GetSingleConversationAndCompact_EnforcedByProjectRole()
+    {
+        var (owner, _, _) = await SeedTeamWithOwnerAsync("convo-enforce");
+        var project = await SeedProjectAsync(Services, "P2 Convo Enforce Project");
+        await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
+        var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
+        var notebook = await SeedNotebookAsync(Services, project.Id, guideId);
+        var conversation = await SeedConversationAsync(Services, notebook.Id);
+
+        // Reader: GET conversation is read-level and passes; compact is
+        // write-level and must 404 (was previously ungated).
+        var reader = await SeedUserAsync(Services, "p2-convo-reader@example.com", Role.Contributor);
+        await SeedProjectRoleAsync(Services, project.Id, reader.Id, ProjectRole.Reader);
+        SetupAuthentication(Role.Contributor, reader.Email, "Convo Reader", reader.Id);
+
+        (await Client.GetAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}/conversations/{conversation.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Client.PostAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}/conversations/{conversation.Id}/compact", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
     public async Task Contributor_CanWrite_ButCannotDeleteProject()
     {
         var (owner, _, _) = await SeedTeamWithOwnerAsync("contributor");
@@ -208,7 +228,7 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
         created.UserRole.Should().Be(ProjectRole.Owner);
 
         var reader = await SeedUserAsync(Services, "p2-create-reader@example.com", Role.Reader);
-        await SeedTeamMembershipAsync(Services, team.Id, reader.Id, TeamRole.Member);
+        await SeedTeamMembershipAsync(Services, team.Id, reader.Id, TeamRole.Contributor);
         SetupAuthentication(Role.Reader, reader.Email, "Reader", reader.Id);
         // Global policy gate (RequireContributor) rejects before the D4
         // membership check; the membership-level 404 is the non-member leg.

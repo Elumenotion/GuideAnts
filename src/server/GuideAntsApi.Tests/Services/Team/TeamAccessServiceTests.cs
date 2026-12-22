@@ -75,11 +75,11 @@ public sealed class TeamAccessServiceTests
         var outsider = await SeedUserAsync(db, "outsider@guideants.local");
         var team = await SeedTeamAsync(db, owner.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var service = CreateService(db, owner.Id);
 
         (await service.GetTeamRoleAsync(owner.Id, team.Id)).Should().Be(TeamRole.Owner);
-        (await service.GetTeamRoleAsync(member.Id, team.Id)).Should().Be(TeamRole.Member);
+        (await service.GetTeamRoleAsync(member.Id, team.Id)).Should().Be(TeamRole.Contributor);
         (await service.GetTeamRoleAsync(outsider.Id, team.Id)).Should().BeNull();
     }
 
@@ -92,7 +92,7 @@ public sealed class TeamAccessServiceTests
         var outsider = await SeedUserAsync(db, "outsider@guideants.local");
         var team = await SeedTeamAsync(db, owner.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var service = CreateService(db, owner.Id);
 
         (await service.IsTeamOwnerAsync(owner.Id, team.Id)).Should().BeTrue();

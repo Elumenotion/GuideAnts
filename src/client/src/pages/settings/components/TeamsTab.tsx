@@ -52,7 +52,7 @@ function AdminTeamsTab() {
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [approvedUsers, setApprovedUsers] = useState<AdminUserSummaryDto[]>([]);
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedTeamRole, setSelectedTeamRole] = useState<TeamRole>('Member');
+  const [selectedTeamRole, setSelectedTeamRole] = useState<TeamRole>('Contributor');
   const [addingMember, setAddingMember] = useState(false);
 
   const loadTeams = useCallback(async () => {
@@ -431,7 +431,8 @@ function AdminTeamsTab() {
                 className="rounded border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
                 <option value="Owner">Owner</option>
-                <option value="Member">Member</option>
+                <option value="Contributor">Contributor</option>
+                <option value="Reader">Reader</option>
               </select>
             </label>
             <TextActionButton tone="primary" icon={addingMember ? <FaSpinner className="animate-spin" /> : <FaUserPlus />} disabled={addingMember || !selectedUserId} onClick={() => void handleAddMember()}>
@@ -466,7 +467,8 @@ function AdminTeamsTab() {
                           className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                         >
                           <option value="Owner">Owner</option>
-                          <option value="Member">Member</option>
+                          <option value="Contributor">Contributor</option>
+                          <option value="Reader">Reader</option>
                         </select>
                       </td>
                       <td className="px-3 py-2">

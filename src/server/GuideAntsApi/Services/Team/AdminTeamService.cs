@@ -456,7 +456,8 @@ public sealed class AdminTeamService : IAdminTeamService
                     "User is already a member of this team.");
             }
 
-            var defaultProjectRole = role == TeamRole.Owner ? ProjectRole.Owner : ProjectRole.Contributor;
+            // Team and project roles are now the same taxonomy; map 1:1.
+            var defaultProjectRole = (ProjectRole)role;
             _db.TeamMemberships.Add(new TeamMembership
             {
                 TeamId = teamId,

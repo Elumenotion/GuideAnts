@@ -74,7 +74,7 @@ public sealed class GuideScopeTests
         var owner = SeedUser("owner@test.local", Role.Contributor);
         var member = SeedUser("member@test.local", Role.Contributor);
         var otherOwner = SeedUser("other@test.local", Role.Contributor);
-        var teamA = SeedTeam(owner, (member, TeamRole.Member));
+        var teamA = SeedTeam(owner, (member, TeamRole.Contributor));
         var teamB = SeedTeam(otherOwner);
 
         var ownerService = CreateService(owner, Role.Contributor);

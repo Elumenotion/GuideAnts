@@ -334,7 +334,8 @@ public class ProjectService(
                     {
                         ProjectId = project.Id,
                         UserId = membership.UserId,
-                        Role = membership.Role == TeamRole.Owner ? ProjectRole.Owner : ProjectRole.Contributor
+                        // Team and project roles share a taxonomy; map 1:1.
+                        Role = (ProjectRole)membership.Role
                     });
                 }
             }

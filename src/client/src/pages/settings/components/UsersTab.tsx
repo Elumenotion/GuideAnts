@@ -30,7 +30,7 @@ export function UsersSubView() {
   const [assignTeams, setAssignTeams] = useState<TeamSummaryDto[]>([]);
   const [assignRole, setAssignRole] = useState<AppRole>('Contributor');
   const [assignTeamId, setAssignTeamId] = useState('');
-  const [assignTeamRole, setAssignTeamRole] = useState<TeamRole>('Member');
+  const [assignTeamRole, setAssignTeamRole] = useState<TeamRole>('Contributor');
   const [assignError, setAssignError] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
 
@@ -90,7 +90,7 @@ export function UsersSubView() {
   const openApproveAndAssign = async (user: AdminUserSummaryDto) => {
     setAssignUser(user);
     setAssignRole(selectedRoleByUser[user.userId] ?? 'Contributor');
-    setAssignTeamRole('Member');
+    setAssignTeamRole('Contributor');
     setAssignTeamId('');
     setAssignError(null);
     try {
@@ -473,7 +473,8 @@ export function UsersSubView() {
                 onChange={(event) => setAssignTeamRole(event.target.value as TeamRole)}
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
-                <option value="Member">Member</option>
+                <option value="Reader">Reader</option>
+                <option value="Contributor">Contributor</option>
                 <option value="Owner">Owner</option>
               </select>
             </label>

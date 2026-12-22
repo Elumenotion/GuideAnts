@@ -3,5 +3,6 @@ namespace GuideAntsApi.DataModel.Models;
 public enum TeamRole
 {
     Owner = 1,
-    Member = 2
+    Contributor = 2,
+    Reader = 3
 }

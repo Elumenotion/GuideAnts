@@ -165,7 +165,7 @@ public sealed class ProjectServiceAccessTests
         await SeedMembershipAsync(db, team.Id, creator.Id, TeamRole.Owner);
 
         var reader = await SeedUserAsync(db, "reader2@guideants.local", Role.Reader);
-        await SeedMembershipAsync(db, team.Id, reader.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, reader.Id, TeamRole.Contributor);
         var readerService = CreateService(db, reader.Id, Role.Reader);
         await ((Func<Task>)(() => readerService.CreateProjectAsync(new CreateProjectDto("X", "d", team.Id))))
             .Should().ThrowAsync<NotFoundException>();

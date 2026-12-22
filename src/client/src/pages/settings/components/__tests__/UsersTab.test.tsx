@@ -86,7 +86,7 @@ describe('UsersSubView', () => {
 
     await waitFor(() => {
       expect(api.adminUsers.approve).toHaveBeenCalledWith('user-pending', 'Contributor');
-      expect(api.adminTeams.addMember).toHaveBeenCalledWith('team-1', 'user-pending', 'Member');
+      expect(api.adminTeams.addMember).toHaveBeenCalledWith('team-1', 'user-pending', 'Contributor');
     });
   });
 

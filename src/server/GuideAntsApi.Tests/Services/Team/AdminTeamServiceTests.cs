@@ -120,7 +120,7 @@ public sealed class AdminTeamServiceTests
         var member = await SeedUserAsync(db, "member@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, admin.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         await SeedProjectAsync(db, team.Id, "p-one");
         await SeedProjectAsync(db, team.Id, "p-two");
         await SeedProjectAsync(db, null, "p-other");
@@ -161,17 +161,55 @@ public sealed class AdminTeamServiceTests
         await SeedMembershipAsync(db, team.Id, admin.Id, TeamRole.Owner);
         var service = CreateService(db);
 
-        var pendingResult = await service.AddMemberAsync(team.Id, pending.Id, TeamRole.Member);
+        var pendingResult = await service.AddMemberAsync(team.Id, pending.Id, TeamRole.Contributor);
         pendingResult.IsSuccess.Should().BeFalse();
         pendingResult.Failure!.Error.Should().Be(AdminTeamOperationError.InvalidState);
 
-        var added = await service.AddMemberAsync(team.Id, member.Id, TeamRole.Member);
+        var added = await service.AddMemberAsync(team.Id, member.Id, TeamRole.Contributor);
         added.IsSuccess.Should().BeTrue();
-        added.Value!.Members.Should().Contain(candidate => candidate.UserId == member.Id && candidate.TeamRole == TeamRole.Member);
+        added.Value!.Members.Should().Contain(candidate => candidate.UserId == member.Id && candidate.TeamRole == TeamRole.Contributor);
 
         var duplicate = await service.AddMemberAsync(team.Id, member.Id, TeamRole.Owner);
         duplicate.IsSuccess.Should().BeFalse();
         duplicate.Failure!.Error.Should().Be(AdminTeamOperationError.InvalidState);
+    }
+
+    [TestMethod]
+    public async Task AddMemberAsync_seeds_team_reader_as_project_reader()
+    {
+        await using var db = CreateDbContext();
+        var admin = await SeedUserAsync(db, "admin@guideants.local", Role.Admin);
+        var reader = await SeedUserAsync(db, "reader@guideants.local");
+        var team = await SeedTeamAsync(db, admin.Id);
+        await SeedMembershipAsync(db, team.Id, admin.Id, TeamRole.Owner);
+        await SeedProjectAsync(db, team.Id, "p-reader");
+        var service = CreateService(db);
+
+        var added = await service.AddMemberAsync(team.Id, reader.Id, TeamRole.Reader);
+        added.IsSuccess.Should().BeTrue();
+
+        var projectRole = await db.ProjectUserRoles
+            .SingleAsync(row => row.UserId == reader.Id);
+        projectRole.Role.Should().Be(ProjectRole.Reader);
+    }
+
+    [TestMethod]
+    public async Task AddMemberAsync_seeds_team_contributor_as_project_contributor()
+    {
+        await using var db = CreateDbContext();
+        var admin = await SeedUserAsync(db, "admin@guideants.local", Role.Admin);
+        var member = await SeedUserAsync(db, "member@guideants.local");
+        var team = await SeedTeamAsync(db, admin.Id);
+        await SeedMembershipAsync(db, team.Id, admin.Id, TeamRole.Owner);
+        await SeedProjectAsync(db, team.Id, "p-contrib");
+        var service = CreateService(db);
+
+        var added = await service.AddMemberAsync(team.Id, member.Id, TeamRole.Contributor);
+        added.IsSuccess.Should().BeTrue();
+
+        var projectRole = await db.ProjectUserRoles
+            .SingleAsync(row => row.UserId == member.Id);
+        projectRole.Role.Should().Be(ProjectRole.Contributor);
     }
 
     [TestMethod]
@@ -183,7 +221,7 @@ public sealed class AdminTeamServiceTests
         var team = await SeedTeamAsync(db, admin.Id);
         var otherTeam = await SeedTeamAsync(db, admin.Id, "Other");
         await SeedMembershipAsync(db, team.Id, admin.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var teamProject = await SeedProjectAsync(db, team.Id, "team-project");
         var otherProject = await SeedProjectAsync(db, otherTeam.Id, "other-project");
         await SeedProjectRoleAsync(db, teamProject.Id, member.Id, ProjectRole.Contributor);
@@ -207,7 +245,7 @@ public sealed class AdminTeamServiceTests
         var member = await SeedUserAsync(db, "member@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var service = CreateService(db);
 
         var result = await service.RemoveMemberAsync(team.Id, owner.Id);
@@ -227,16 +265,16 @@ public sealed class AdminTeamServiceTests
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
         var service = CreateService(db);
 
-        var demoted = await service.ChangeMemberRoleAsync(team.Id, owner.Id, TeamRole.Member);
+        var demoted = await service.ChangeMemberRoleAsync(team.Id, owner.Id, TeamRole.Contributor);
 
         demoted.IsSuccess.Should().BeFalse();
         demoted.Failure!.Error.Should().Be(AdminTeamOperationError.Guarded);
 
         var member = await SeedUserAsync(db, "member@guideants.local");
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var promoted = await service.ChangeMemberRoleAsync(team.Id, member.Id, TeamRole.Owner);
         promoted.IsSuccess.Should().BeTrue();
-        var demotedAfterPromotion = await service.ChangeMemberRoleAsync(team.Id, owner.Id, TeamRole.Member);
+        var demotedAfterPromotion = await service.ChangeMemberRoleAsync(team.Id, owner.Id, TeamRole.Contributor);
         demotedAfterPromotion.IsSuccess.Should().BeTrue();
     }
 
@@ -285,7 +323,7 @@ public sealed class AdminTeamServiceTests
         var member = await SeedUserAsync(db, "member@guideants.local");
         var team = await SeedTeamAsync(db, admin.Id, "Sharing Team");
         await SeedMembershipAsync(db, team.Id, owner.Id, TeamRole.Owner);
-        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Member);
+        await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
         var project = await SeedProjectAsync(db, team.Id, "sharing-project");
         await SeedProjectRoleAsync(db, project.Id, member.Id, ProjectRole.Reader);
         var service = CreateService(db);
@@ -295,11 +333,11 @@ public sealed class AdminTeamServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.TeamId.Should().Be(team.Id);
         result.Value.Name.Should().Be("Sharing Team");
-        result.Value.TeamRole.Should().Be(TeamRole.Member);
+        result.Value.TeamRole.Should().Be(TeamRole.Contributor);
         result.Value.Members.Should().HaveCount(2);
         result.Value.Members.Should().ContainSingle(m => m.UserId == owner.Id && m.TeamRole == TeamRole.Owner);
         result.Value.Members.Should().ContainSingle(m =>
-            m.UserId == member.Id && m.TeamRole == TeamRole.Member && m.GlobalRole == Role.Contributor
+            m.UserId == member.Id && m.TeamRole == TeamRole.Contributor && m.GlobalRole == Role.Contributor
             && m.ProjectRoles.ContainsKey(project.Id) && m.ProjectRoles[project.Id] == ProjectRole.Reader);
         result.Value.Projects.Should().ContainSingle(proj => proj.ProjectId == project.Id && proj.Title == "sharing-project");
     }

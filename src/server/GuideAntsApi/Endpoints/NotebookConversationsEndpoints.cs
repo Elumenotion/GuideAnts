@@ -90,10 +90,14 @@ public static class NotebookConversationsEndpoints
             [FromServices] IConversationService svc,
             [FromServices] IConversationContextStatusService contextStatus,
             [FromServices] ILoggerFactory loggerFactory,
+            Guid projectId,
             Guid convoId,
             CancellationToken ct,
             ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
-            await GetConversationAsync(svc, contextStatus, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct))
+        {
+            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            return await GetConversationAsync(svc, contextStatus, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct);
+        })
         .Produces<NotebookConversationWithMessagesDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
 
@@ -162,11 +166,15 @@ public static class NotebookConversationsEndpoints
         group.MapPost("/{convoId:guid}/compact", async (
                 [FromServices] ICompactionService compactionService,
                 [FromServices] ILoggerFactory loggerFactory,
+                Guid projectId,
                 Guid notebookId,
                 Guid convoId,
                 CancellationToken ct,
                 ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
-            await CompactConversationAsync(compactionService, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct))
+            {
+                await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+                return await CompactConversationAsync(compactionService, loggerFactory.CreateLogger("NotebookConversations"), convoId, ct);
+            })
             .RequireAuthorization("RequireContributor")
             .Produces<CompactionResultDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound)

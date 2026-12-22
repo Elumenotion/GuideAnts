@@ -427,7 +427,7 @@ public sealed class ProjectTeamEndpointsTests
         {
             var addResponse = await _client.PostAsJsonAsync(
                 $"/api/admin/teams/{created!.TeamId}/members",
-                new { userId = member.UserId, role = TeamRole.Member.ToString() });
+                new { userId = member.UserId, role = TeamRole.Contributor.ToString() });
             addResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 

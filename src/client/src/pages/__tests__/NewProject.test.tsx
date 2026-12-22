@@ -45,7 +45,7 @@ vi.mock('../../components/common/SettingsButton', () => ({
 const team = (teamId: string, name: string): TeamReadDto => ({
   teamId,
   name,
-  teamRole: 'Member',
+  teamRole: 'Contributor',
   memberCount: 2,
   projectCount: 0,
 });

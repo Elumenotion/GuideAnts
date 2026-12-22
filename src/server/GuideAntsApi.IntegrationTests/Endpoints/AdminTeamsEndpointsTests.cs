@@ -86,7 +86,7 @@ public sealed class AdminTeamsEndpointsTests
         var deleteResponse = await _client.DeleteAsync($"/api/admin/teams/{teamId}");
         var addMemberResponse = await _client.PostAsJsonAsync(
             $"/api/admin/teams/{teamId}/members",
-            new { userId = admin.UserId, role = TeamRole.Member.ToString() });
+            new { userId = admin.UserId, role = TeamRole.Contributor.ToString() });
         var changeRoleResponse = await _client.PutAsJsonAsync(
             $"/api/admin/teams/{teamId}/members/{admin.UserId}",
             new { role = TeamRole.Owner.ToString() });
@@ -125,7 +125,7 @@ public sealed class AdminTeamsEndpointsTests
         // A pending user cannot be added until approved.
         var addPendingResponse = await _client.PostAsJsonAsync(
             $"/api/admin/teams/{created.TeamId}/members",
-            new { userId = user.UserId, role = TeamRole.Member.ToString() });
+            new { userId = user.UserId, role = TeamRole.Contributor.ToString() });
         addPendingResponse.StatusCode.Should().Be(HttpStatusCode.Conflict);
 
         var approveResponse = await _client.PostAsJsonAsync(
@@ -134,11 +134,11 @@ public sealed class AdminTeamsEndpointsTests
 
         var addResponse = await _client.PostAsJsonAsync(
             $"/api/admin/teams/{created.TeamId}/members",
-            new { userId = user.UserId, role = TeamRole.Member.ToString() });
+            new { userId = user.UserId, role = TeamRole.Contributor.ToString() });
         addResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var detail = await addResponse.Content.ReadFromJsonAsync<TeamDetailDto>(JsonOptions);
         detail!.Members.Should().ContainSingle(member =>
-            member.UserId == user.UserId && member.TeamRole == TeamRole.Member && member.GlobalRole == Role.Contributor);
+            member.UserId == user.UserId && member.TeamRole == TeamRole.Contributor && member.GlobalRole == Role.Contributor);
 
         var renameResponse = await _client.PutAsJsonAsync(
             $"/api/admin/teams/{created.TeamId}", new { name = "Flow Team Renamed" });
@@ -156,7 +156,7 @@ public sealed class AdminTeamsEndpointsTests
         myTeamsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var myTeams = await myTeamsResponse.Content.ReadFromJsonAsync<List<TeamReadDto>>(JsonOptions);
         myTeams!.Should().ContainSingle(team =>
-            team.TeamId == created.TeamId && team.TeamRole == TeamRole.Member);
+            team.TeamId == created.TeamId && team.TeamRole == TeamRole.Contributor);
 
         var teamResponse = await _client.GetAsync($"/api/teams/{created.TeamId}");
         teamResponse.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -211,7 +211,7 @@ public sealed class AdminTeamsEndpointsTests
 
         var addResponse = await _client.PostAsJsonAsync(
             $"/api/admin/teams/{created.TeamId}/members",
-            new { userId = member.UserId, role = TeamRole.Member.ToString() });
+            new { userId = member.UserId, role = TeamRole.Contributor.ToString() });
         addResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Removing the only Owner is refused.
