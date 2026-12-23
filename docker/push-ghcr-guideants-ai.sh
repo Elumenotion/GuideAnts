@@ -257,54 +257,45 @@ if [[ "$SKIP_LOGIN" != "true" ]]; then
   fi
 fi
 
-cpu_info="$(get_latest_variant_image cpu)"
-cuda_info="$(get_latest_variant_image cuda13)"
-rocm_info=""
-if ! rocm_info="$(get_latest_variant_image rocm 2>/dev/null)"; then
-  echo "Warning: No local ROCm image found; skipping ROCm push. Build it first with docker/build/build_guideants_ai.sh --backend rocm." >&2
-fi
-slim_info=""
-if ! slim_info="$(get_latest_variant_image slim 2>/dev/null)"; then
-  echo "Warning: No local slim AI image found; skipping slim push. Build it first with docker/build/build_guideants_ai.sh --backend slim." >&2
-fi
-vulkan_info=""
-if ! vulkan_info="$(get_latest_variant_image vulkan 2>/dev/null)"; then
-  echo "Warning: No local Vulkan AI image found; skipping Vulkan push. Build it first with docker/build/build_guideants_ai.sh --backend vulkan." >&2
-fi
-spark_info=""
-if ! spark_info="$(get_latest_variant_image spark 2>/dev/null)"; then
-  echo "Warning: No local Spark AI image found; skipping Spark push. Build it first with docker/build/build_guideants_ai.sh --backend spark." >&2
+# Credential gate: verify the registry credentials actually work before
+# pushing anything. A dead credential helper (e.g. docker-credential-desktop
+# in a session without a logon) must fail here with its real error, not
+# silently after expensive builds. Probe uses `docker manifest inspect`,
+# which works headless/over SSH where buildx imagetools inspect fails on
+# credential helpers.
+if [[ "$DRY_RUN" != "true" ]]; then
+  if ! cred_probe="$(docker manifest inspect "$REGISTRY/$OWNER/guideants-ai-cpu:latest" 2>&1)"; then
+    echo "Registry credential check failed for $REGISTRY (cannot inspect an existing tag):" >&2
+    printf '%s\n' "$cred_probe" >&2
+    exit 1
+  fi
 fi
 
-CPU_SOURCE="${cpu_info%%|*}"
-CPU_BUILD="${cpu_info#*|}"
-CUDA_SOURCE="${cuda_info%%|*}"
-CUDA_BUILD="${cuda_info#*|}"
+# Every AI backend is required: a missing local image fails the run
+# immediately with the build instruction, instead of silently skipping
+# a variant (parity with push-ghcr-guideants-ai.ps1, which fails at the
+# end and never prints Done. for a partial push).
+declare -A variant_info
+for variant in cpu cuda13 rocm slim vulkan spark; do
+  variant_info[$variant]="$(get_latest_variant_image "$variant")" || exit 1
+done
 
-targets=(
-  "cpu|guideants-ai-cpu|$CPU_SOURCE|$CPU_BUILD"
-  "cuda13|guideants-ai-cuda13|$CUDA_SOURCE|$CUDA_BUILD"
-)
-if [[ -n "$rocm_info" ]]; then
-  ROCM_SOURCE="${rocm_info%%|*}"
-  ROCM_BUILD="${rocm_info#*|}"
-  targets+=("rocm|guideants-ai-rocm|$ROCM_SOURCE|$ROCM_BUILD")
-fi
-if [[ -n "$slim_info" ]]; then
-  SLIM_SOURCE="${slim_info%%|*}"
-  SLIM_BUILD="${slim_info#*|}"
-  targets+=("slim|guideants-ai-slim|$SLIM_SOURCE|$SLIM_BUILD")
-fi
-if [[ -n "$vulkan_info" ]]; then
-  VULKAN_SOURCE="${vulkan_info%%|*}"
-  VULKAN_BUILD="${vulkan_info#*|}"
-  targets+=("vulkan|guideants-ai-vulkan|$VULKAN_SOURCE|$VULKAN_BUILD")
-fi
-if [[ -n "$spark_info" ]]; then
-  SPARK_SOURCE="${spark_info%%|*}"
-  SPARK_BUILD="${spark_info#*|}"
-  targets+=("spark|guideants-ai-spark|$SPARK_SOURCE|$SPARK_BUILD")
-fi
+targets=()
+for variant in cpu cuda13 rocm slim vulkan spark; do
+  IFS='|' read -r source_ref build_tag <<< "${variant_info[$variant]}"
+  case "$variant" in
+    cpu)    package=guideants-ai-cpu ;;
+    cuda13) package=guideants-ai-cuda13 ;;
+    rocm)   package=guideants-ai-rocm ;;
+    slim)   package=guideants-ai-slim ;;
+    vulkan) package=guideants-ai-vulkan ;;
+    spark)  package=guideants-ai-spark ;;
+  esac
+  targets+=("$variant|$package|$source_ref|$build_tag")
+done
+
+# Support-image tags are derived from the cpu build tag.
+CPU_BUILD="${variant_info[cpu]#*|}"
 
 # Multi-arch variant policy: the cpu/cuda13/slim/vulkan Dockerfiles are arch-aware
 # (pwsh tarball via TARGETPLATFORM) and publish multi-arch manifests, matching
@@ -374,22 +365,54 @@ variant_deps_image_arg() {
 
 variant_requirements() {
   case "$1" in
-    cpu) echo "Sandboxes/python311TorchCPU/requirements.txt" ;;
-    cuda13) echo "Sandboxes/python311TorchCUDA/requirements.txt" ;;
-    slim) echo "Sandboxes/python311Slim/requirements.txt" ;;
-    vulkan) echo "Sandboxes/python311TorchVulkan/requirements.txt" ;;
-    rocm) echo "Sandboxes/python311TorchROCM/requirements.txt" ;;
-    spark) echo "Sandboxes/python311TorchCUDA/requirements.spark.txt" ;;
+    cpu) echo "build/Sandboxes/python311TorchCPU/requirements.txt" ;;
+    cuda13) echo "build/Sandboxes/python311TorchCUDA/requirements.txt" ;;
+    slim) echo "build/Sandboxes/python311Slim/requirements.txt" ;;
+    vulkan) echo "build/Sandboxes/python311TorchVulkan/requirements.txt" ;;
+    rocm) echo "build/Sandboxes/python311TorchROCM/requirements.txt" ;;
+    spark) echo "build/Sandboxes/python311TorchCUDA/requirements.spark.txt" ;;
     *) return 1 ;;
   esac
+}
+
+# Upstream llama.cpp server images: single source of truth is
+# build/lib/llama-cpp-images.ini (shared with build_guideants_ai.sh and
+# push-ghcr-guideants-ai.ps1).
+get_llama_cpp_image() {
+  local backend="$1"
+  local ini="$SCRIPT_DIR/build/lib/llama-cpp-images.ini"
+  [[ -f "$ini" ]] || { echo "llama.cpp image registry not found at $ini" >&2; exit 1; }
+  local line key value in_section=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"   # ltrim
+    line="${line%"${line##*[![:space:]]}"}"   # rtrim
+    [[ -z "$line" || "$line" == ';'* || "$line" == '#'* ]] && continue
+    if [[ "$line" == \[*\] ]]; then
+      if [[ "$line" == "[llama-cpp-images]" ]]; then in_section=1; else in_section=0; fi
+      continue
+    fi
+    (( in_section )) || continue
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    key="${key%"${key##*[![:space:]]}"}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ "$key" == "$backend" && -n "$value" ]]; then
+      printf '%s' "$value"
+      return 0
+    fi
+  done < "$ini"
+  echo "No llama.cpp image defined for backend '$backend' in $ini" >&2
+  return 1
 }
 
 # Stage the build context the same way build_guideants_ai.sh does: host-published
 # ScriptExecutionAgent (IL, arch-neutral) + the variant's sandbox requirements.txt
 # copied in as requirements.txt.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-GUIDEANTS_AI_CONTEXT="$SCRIPT_DIR/guideants-ai"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+GUIDEANTS_AI_CONTEXT="$SCRIPT_DIR/build/guideants-ai"
 SCRIPT_AGENT_PROJECT="$REPO_ROOT/src/server/ScriptExecutionAgent"
 [[ -d "$SCRIPT_AGENT_PROJECT" ]] || { echo "ScriptExecutionAgent directory not found at $SCRIPT_AGENT_PROJECT" >&2; exit 1; }
 
@@ -415,7 +438,7 @@ trap cleanup_push_staging EXIT
 invoke_variant_multi_arch_build() {
   local variant="$1"; shift
   local tags=("$@")
-  local platforms dockerfile requirements_src req_dest deps_tag
+  local platforms dockerfile requirements_src req_dest deps_tag llama_cpp_image
 
   platforms="$(variant_platforms "$variant")" || { echo "Unknown variant: $variant" >&2; exit 1; }
   dockerfile="$GUIDEANTS_AI_CONTEXT/$(variant_dockerfile "$variant")"
@@ -429,10 +452,13 @@ invoke_variant_multi_arch_build() {
   local cache_dir="$REPO_ROOT/docker/.build-state/push-buildx-cache-$variant"
   mkdir -p "$cache_dir"
 
-  deps_tag="guideants-ai-deps:$(variant_deps_target "$variant")-push"
+  llama_cpp_image="$(get_llama_cpp_image "$variant")"
+
+  deps_tag="$REGISTRY/$OWNER/guideants-ai-deps:$(variant_deps_target "$variant")-push"
   docker_cmd buildx build --platform "$platforms" --push \
     --cache-from "type=local,src=$cache_dir" \
     --cache-to "type=local,dest=$cache_dir,mode=max" \
+    --build-arg "GA_LLAMA_CPP_IMAGE=$llama_cpp_image" \
     --target "$(variant_deps_target "$variant")" \
     -t "$deps_tag" \
     -f "$dockerfile" \
@@ -441,6 +467,7 @@ invoke_variant_multi_arch_build() {
   local build_args=(buildx build --platform "$platforms" --push
     --cache-from "type=local,src=$cache_dir"
     --cache-to "type=local,dest=$cache_dir,mode=max"
+    --build-arg "GA_LLAMA_CPP_IMAGE=$llama_cpp_image"
     --build-arg "$(variant_deps_image_arg "$variant")=$deps_tag"
     --target "$(variant_target "$variant")")
   local tag
@@ -451,31 +478,15 @@ invoke_variant_multi_arch_build() {
   docker_cmd "${build_args[@]}"
 }
 
-# Checkpoint: true when the build tag already resolves with a manifest for every
-# expected platform. Re-runs skip already-pushed backends instead of rebuilding.
-test_remote_manifest_exists() {
-  local image_ref="$1"; shift
-  local expected=("$@")
+# Checkpoint: true when the tag resolves in the registry. The caller checks
+# only the release tag - a previous release of identical content does not
+# satisfy this one. Uses `docker manifest inspect` (not buildx imagetools
+# inspect), which works headless/over SSH where the credential helper has
+# no logon session.
+test_remote_tag_exists() {
+  local image_ref="$1"
   [[ "$DRY_RUN" == "true" ]] && return 1
-  local out
-  out="$(docker buildx imagetools inspect --format '{{json .Manifests}}' "$image_ref" 2>/dev/null)" || return 1
-  [[ -n "$out" ]] || return 1
-  local found
-  found="$(printf '%s' "$out" | python3 -c '
-import json, sys
-try:
-    for m in json.load(sys.stdin):
-        p = m.get("platform") or {}
-        if p.get("os") and p.get("architecture"):
-            print(p["os"] + "/" + p["architecture"])
-except Exception:
-    pass
-' 2>/dev/null || true)"
-  local platform
-  for platform in "${expected[@]}"; do
-    grep -qxF "$platform" <<<"$found" || return 1
-  done
-  return 0
+  docker manifest inspect "$image_ref" >/dev/null 2>&1
 }
 
 failed_backends=()
@@ -497,11 +508,12 @@ for target in "${targets[@]}"; do
   fi
   echo "  Latest tag:  $latest_ref"
 
-  # Checkpoint: skip a backend whose build tag already has every expected
-  # platform in the registry - a re-run after a late failure must not rebuild it.
-  IFS=',' read -ra expected_platforms <<< "$(variant_platforms "$variant")"
-  if test_remote_manifest_exists "$build_ref" "${expected_platforms[@]}"; then
-    echo "  Already pushed with all platforms (${expected_platforms[*]}); skipping $variant."
+  # Checkpoint: the release tag is the only thing that matters. If it already
+  # resolves, this release was pushed - skip. Any other tag being present is
+  # irrelevant.
+  if [[ -n "${release_ref:-}" ]]; then checkpoint_ref="$release_ref"; else checkpoint_ref="$build_ref"; fi
+  if test_remote_tag_exists "$checkpoint_ref"; then
+    echo "  Already pushed; skipping $variant."
     continue
   fi
 
@@ -530,8 +542,8 @@ for target in "${targets[@]}"; do
       docker_cmd push "$latest_ref"
     fi
   ); then
-    echo "Warning: Failed to push $variant. Continuing with remaining backends." >&2
-    failed_backends+=("$variant")
+    echo "Failed to push $variant." >&2
+    exit 1
   fi
 done
 
@@ -579,26 +591,37 @@ push_support_image() {
 plantuml_amd64_tags="$CPU_BUILD,1.2025.2,$COMPOSE_TAG,latest${RELEASE_TAG:+,$RELEASE_TAG}"
 mssql_amd64_tags="$CPU_BUILD,$COMPOSE_TAG,latest${RELEASE_TAG:+,$RELEASE_TAG}"
 searxng_amd64_tags="$CPU_BUILD,$COMPOSE_TAG,latest${RELEASE_TAG:+,$RELEASE_TAG}"
+webapi_slim_amd64_tags="$CPU_BUILD,$COMPOSE_TAG,latest${RELEASE_TAG:+,$RELEASE_TAG}"
+webapi_mssql_amd64_tags="$CPU_BUILD,$COMPOSE_TAG,latest${RELEASE_TAG:+,$RELEASE_TAG}"
 plantuml_arm64_tags="1.2025.2-arm64,$COMPOSE_TAG-arm64,latest-arm64${RELEASE_TAG:+,$RELEASE_TAG-arm64}"
 searxng_arm64_tags="$COMPOSE_TAG-arm64,latest-arm64${RELEASE_TAG:+,$RELEASE_TAG-arm64}"
 
+# Support pushes are fatal: a failed support push ends the run with the
+# real error (set -e), never warn-and-continue.
 push_support_image 'plantuml' 'plantuml-1.2025.2' 'guideants-plantuml' \
   "$plantuml_amd64_tags" \
   "$plantuml_arm64_tags" \
-  "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.sh." \
-  || { echo "Warning: Failed to push support image plantuml. Continuing." >&2; failed_backends+=("support:plantuml"); }
+  "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.sh."
 
 push_support_image 'mssql' 'mssql2025-express-fts' 'mssql2025-express-fts' \
   "$mssql_amd64_tags" \
   "" \
-  "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.sh." \
-  || { echo "Warning: Failed to push support image mssql. Continuing." >&2; failed_backends+=("support:mssql"); }
+  "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.sh."
 
 push_support_image 'searxng' 'guideants-searxng' 'guideants-searxng' \
   "$searxng_amd64_tags" \
   "$searxng_arm64_tags" \
-  "No local guideants-searxng image found. Build it first with docker/build/build_support_images.sh." \
-  || { echo "Warning: Failed to push support image searxng. Continuing." >&2; failed_backends+=("support:searxng"); }
+  "No local guideants-searxng image found. Build it first with docker/build/build_support_images.sh."
+
+push_support_image 'webapi-ui-slim' 'guideants-webapi-ui-slim' 'guideants-webapi-ui-slim' \
+  "$webapi_slim_amd64_tags" \
+  "" \
+  "No local guideants-webapi-ui-slim image found. Build it first with docker/build/build_webapi_ui.sh --flavor Slim --no-recreate."
+
+push_support_image 'webapi-ui-mssql' 'guideants-webapi-ui-mssql' 'guideants-webapi-ui-mssql' \
+  "$webapi_mssql_amd64_tags" \
+  "" \
+  "No local guideants-webapi-ui-mssql image found. Build it first with docker/build/build_webapi_ui.sh --flavor Mssql --no-recreate."
 
 echo
 echo
@@ -606,4 +629,4 @@ if [[ "${#failed_backends[@]}" -gt 0 ]]; then
   echo "Push completed with failures: ${failed_backends[*]}. Re-running only retries the failed ones (already-pushed build tags are skipped)." >&2
   exit 1
 fi
-echo "Done. Pushed AI images (cpu, cuda13, rocm, slim, vulkan, spark) plus PlantUML, MSSQL FTS, and SearXNG images to GHCR owner '$OWNER'."
+echo "Done. Pushed AI images (cpu, cuda13, rocm, slim, vulkan, spark) plus PlantUML, MSSQL FTS, SearXNG, and Web API UI (slim, mssql) images to GHCR owner '$OWNER'."

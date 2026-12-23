@@ -32,6 +32,8 @@ let mockWorkspaceControls: {
 };
 let mockFolderTree: Record<string, unknown>;
 let mockFileTreeLastUpdated: Date;
+let mockPolledConversations: { id: string; title: string; created: string }[];
+const mockRefreshPolledConversations = vi.fn();
 let mockPreviewByPathTarget = 'doc.md';
 const mockShowToast = vi.fn();
 const mockRefreshProject = vi.fn();
@@ -79,6 +81,13 @@ vi.mock('../../components/common/Toast', async (importOriginal) => {
     useToast: () => ({ showToast: mockShowToast }),
   };
 });
+
+vi.mock('../../hooks/useConversationListPolling', () => ({
+  useConversationListPolling: () => ({
+    conversations: mockPolledConversations,
+    refresh: mockRefreshPolledConversations,
+  }),
+}));
 
 vi.mock('../../hooks/useNotebookFilesPolling', () => ({
   useNotebookFilesPolling: () => ({
@@ -466,17 +475,20 @@ vi.mock('../../contexts/ConversationContext', () => ({
 vi.mock('../../components/notebook/conversations/ConversationPanel', () => ({
   ConversationPanel: ({
     conversationId,
+    conversationTitle,
     onNewConversation,
     isRuntimeLoading,
     isChatModelMissing,
   }: {
     conversationId: string;
+    conversationTitle?: string;
     onNewConversation?: (id: string) => void;
     isRuntimeLoading?: boolean;
     isChatModelMissing?: boolean;
   }) => (
     <div
       data-testid="conversation-panel"
+      data-conversation-title={conversationTitle ?? ''}
       data-runtime-loading={String(isRuntimeLoading)}
       data-chat-model-missing={String(isChatModelMissing)}
     >
@@ -678,6 +690,8 @@ describe('NotebookDetails page', () => {
     mockWorkspaceControls = defaultWorkspaceControls();
     mockFolderTree = defaultFolderTree();
     mockFileTreeLastUpdated = new Date('2024-06-01T12:00:00Z');
+    mockPolledConversations = [{ id: 'conv-123', title: 'User Authority Over Handoff Plan', created: '2024-06-01T12:00:00Z' }];
+    mockRefreshPolledConversations.mockClear();
     mockPreviewByPathTarget = 'doc.md';
 
     createReadyContexts();
@@ -1694,6 +1708,31 @@ describe('NotebookDetails page', () => {
       expect(refreshSpy).toHaveBeenCalled();
     });
     window.removeEventListener('refresh-conversations', refreshSpy);
+  });
+
+  it('passes the polled conversation title to the fork default source', async () => {
+    window.history.replaceState({}, '', `${route}?c=conv-123`);
+    await resolveConversationAfterTreeRefresh(`${route}?c=conv-123`, () => {
+      vi.mocked(api.projects.notebooks.conversations.get).mockResolvedValue({ id: 'conv-123' } as never);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('conversation-panel')).toHaveAttribute(
+        'data-conversation-title',
+        'User Authority Over Handoff Plan'
+      );
+    });
+  });
+
+  it('refreshes the shared conversation list on refresh-conversations', () => {
+    window.history.replaceState({}, '', `${route}?c=conv-123`);
+    renderNotebook(`${route}?c=conv-123`);
+
+    act(() => {
+      window.dispatchEvent(new Event('refresh-conversations'));
+    });
+
+    expect(mockRefreshPolledConversations).toHaveBeenCalled();
   });
 
   it('ignores navigation state conversation when URL already has c param', async () => {

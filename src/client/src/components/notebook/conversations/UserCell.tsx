@@ -15,8 +15,11 @@ interface UserCellProps {
   onFork?: (name: string) => void;
   /** Existing conversation title; default fork name is "[title] (Fork)". */
   conversationTitle?: string;
-  /** Disable Prune/Fork (streaming / locked / busy). */
+  /** Disable Prune (streaming / locked / busy). Fork is gated separately:
+   *  it only clones history, so it stays available while the source streams. */
   actionsDisabled?: boolean;
+  /** Disable Fork (a fork is already in flight). */
+  forkDisabled?: boolean;
   userId?: string;
   userName?: string;
   userEmail?: string;
@@ -40,6 +43,7 @@ export default function UserCell({
   onFork,
   conversationTitle,
   actionsDisabled = false,
+  forkDisabled = false,
   userId,
   userName,
   userEmail,
@@ -182,8 +186,9 @@ export default function UserCell({
 
         {/* Action buttons - horizontal row matching AssistantCell's layout.
             Exclusive modes are owned by the caller (CellList passes onUndo only on the
-            last turn, onPrune/onFork only elsewhere). Full screen and Undo keep their
-            original isLast gating - this change does not touch their behavior. */}
+            last turn, onPrune only elsewhere). Fork is offered on every user cell,
+            including the last one, and is gated only by forkDisabled. Full screen
+            and Undo keep their original isLast gating. */}
         <div className="absolute top-1 right-3 flex flex-row items-center space-x-2">
           {onPrune && (
             <button
@@ -205,7 +210,7 @@ export default function UserCell({
               className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-700 disabled:opacity-50"
               aria-label="Fork conversation"
               title="Fork conversation"
-              disabled={actionsDisabled}
+              disabled={forkDisabled}
             >
               <FaCodeBranch className="w-4 h-4" />
             </button>

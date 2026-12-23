@@ -71,8 +71,11 @@ interface CellListProps {
   onFork?: (messageId: string, name: string) => void;
   /** Existing conversation title, used to default the fork name. */
   conversationTitle?: string;
-  /** Disable Prune/Fork on user cells (streaming / locked / busy). */
+  /** Disable Prune on user cells (streaming / locked / busy). Fork is gated
+   *  separately: it only clones history, so it stays available mid-stream. */
   cellActionsDisabled?: boolean;
+  /** Disable Fork on user cells (a fork is already in flight). */
+  forkDisabled?: boolean;
   editError?: string;
   isEditLoading?: boolean;
   conversationId?: string;
@@ -98,6 +101,7 @@ function UserCellWrapper({
   onFork,
   conversationTitle,
   actionsDisabled,
+  forkDisabled,
   getUserInfo,
   attachments,
   onPreviewFile,
@@ -112,6 +116,7 @@ function UserCellWrapper({
   onFork?: (messageId: string, name: string) => void;
   conversationTitle?: string;
   actionsDisabled?: boolean;
+  forkDisabled?: boolean;
   getUserInfo: (userId?: string) => Promise<UserInfo | null>;
   attachments?: AttachedFile[];
   onPreviewFile?: (fileId: string) => void;
@@ -172,6 +177,7 @@ function UserCellWrapper({
       onFork={onFork ? (name) => onFork(message.id, name) : undefined}
       conversationTitle={conversationTitle}
       actionsDisabled={actionsDisabled}
+      forkDisabled={forkDisabled}
       userId={userInfo?.id ?? message.userId}
       userName={userInfo?.name ?? message.userName}
       userEmail={userInfo?.email ?? message.userEmail}
@@ -322,6 +328,7 @@ const CellList = React.memo(function CellList({
   onFork,
   conversationTitle,
   cellActionsDisabled = false,
+  forkDisabled = false,
   editError,
   isEditLoading = false,
   conversationId,
@@ -1112,9 +1119,10 @@ const CellList = React.memo(function CellList({
                         isLast={isLastUser}
                         onUndo={canUndo && isLastUser && isLastTurn ? onUndo : undefined}
                         onPrune={!isLastTurn ? onPrune : undefined}
-                        onFork={!isLastTurn ? onFork : undefined}
+                        onFork={onFork}
                         conversationTitle={conversationTitle}
                         actionsDisabled={cellActionsDisabled}
+                        forkDisabled={forkDisabled}
                         getUserInfo={getUserInfo}
                         attachments={turn.attachedFiles}
                         onPreviewFile={onPreviewFile}

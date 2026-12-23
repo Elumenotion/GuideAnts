@@ -216,6 +216,9 @@ COPY requirements.txt /tmp/requirements.txt
 
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --upgrade pip "setuptools<81" wheel \
+    && echo "setuptools<81" > /tmp/build-constraints.txt \
+    && export PIP_CONSTRAINT=/tmp/build-constraints.txt \
+    && export PIP_BUILD_CONSTRAINT=/tmp/build-constraints.txt \
     && pip install -r /tmp/emb-requirements.txt \
     && pip install -r /tmp/asr-requirements.txt \
     && pip install -r /tmp/tts-requirements.txt \

@@ -253,36 +253,19 @@ function Get-LocalImageRef {
     throw $MissingMessage
 }
 
-# Checkpoint: returns true when the tag already resolves in the registry with a
-# manifest for every expected platform. A variant whose build tag already exists
-# with all platforms is skipped on re-run, so a late failure never rebuilds it.
-function Test-RemoteManifestExists {
+# Checkpoint: returns true when the tag already resolves in the registry.
+# Tag exists -> it was pushed -> skip. Tag does not exist -> build.
+# Uses `docker manifest inspect` (not `docker buildx imagetools inspect`):
+# the latter fails headless/over SSH when the credential helper has no
+# logon session, while manifest inspect works in both.
+function Test-RemoteTagExists {
     param(
-        [Parameter(Mandatory = $true)][string]$ImageRef,
-        [Parameter(Mandatory = $true)][string[]]$ExpectedPlatforms
+        [Parameter(Mandatory = $true)][string]$ImageRef
     )
 
     if ($DryRun) { return $false }
-    $out = docker buildx imagetools inspect --format '{{json .Manifests}}' $ImageRef 2>$null
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($out)) {
-        return $false
-    }
-    try {
-        $manifests = $out | ConvertFrom-Json
-    }
-    catch {
-        return $false
-    }
-    $found = @()
-    foreach ($m in $manifests) {
-        if ($null -ne $m.platform -and $null -ne $m.platform.os -and $null -ne $m.platform.architecture) {
-            $found += "$($m.platform.os)/$($m.platform.architecture)"
-        }
-    }
-    foreach ($platform in $ExpectedPlatforms) {
-        if ($platform -notin $found) { return $false }
-    }
-    return $true
+    docker manifest inspect $ImageRef *>$null
+    return ($LASTEXITCODE -eq 0)
 }
 
 if ([string]::IsNullOrWhiteSpace($Owner)) {
@@ -325,6 +308,18 @@ if (-not $SkipLogin) {
         if ($LASTEXITCODE -ne 0) {
             throw "docker login failed for $Registry."
         }
+    }
+}
+
+# Credential gate: verify the registry credentials actually work before pushing
+# anything. A dead credential helper (e.g. docker-credential-desktop in a
+# session without a logon) must fail here with its real error, not silently
+# after expensive builds. The probe uses `docker manifest inspect`, which
+# works headless/over SSH where buildx imagetools inspect fails.
+if (-not $DryRun) {
+    $credProbe = docker manifest inspect "$Registry/$Owner/guideants-ai-cpu:latest" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Registry credential check failed for $Registry (cannot inspect an existing tag):`n$($credProbe | Out-String)"
     }
 }
 
@@ -395,19 +390,19 @@ $variantDepsImageArgs = @{
     spark  = 'GA_DEPS_CUDA_SPARK_IMAGE'
 }
 $variantRequirements = @{
-    cpu    = 'Sandboxes\python311TorchCPU\requirements.txt'
-    cuda13 = 'Sandboxes\python311TorchCUDA\requirements.txt'
-    slim   = 'Sandboxes\python311Slim\requirements.txt'
-    vulkan = 'Sandboxes\python311TorchVulkan\requirements.txt'
-    rocm   = 'Sandboxes\python311TorchROCM\requirements.txt'
-    spark  = 'Sandboxes\python311TorchCUDA\requirements.spark.txt'
+    cpu    = 'build\Sandboxes\python311TorchCPU\requirements.txt'
+    cuda13 = 'build\Sandboxes\python311TorchCUDA\requirements.txt'
+    slim   = 'build\Sandboxes\python311Slim\requirements.txt'
+    vulkan = 'build\Sandboxes\python311TorchVulkan\requirements.txt'
+    rocm   = 'build\Sandboxes\python311TorchROCM\requirements.txt'
+    spark  = 'build\Sandboxes\python311TorchCUDA\requirements.spark.txt'
 }
 
 # Stage the build context the same way build_guideants_ai.ps1 does: host-published
 # ScriptExecutionAgent (IL, arch-neutral) + the variant's sandbox requirements.txt
 # copied in as requirements.txt.
-$repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$guideantsAiContext = Join-Path $PSScriptRoot 'guideants-ai'
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$guideantsAiContext = Join-Path $PSScriptRoot 'build\guideants-ai'
 $scriptAgentProject = Join-Path $repoRoot 'src\server\ScriptExecutionAgent'
 if (-not (Test-Path $scriptAgentProject)) {
     throw "ScriptExecutionAgent directory not found at $scriptAgentProject"
@@ -465,7 +460,7 @@ function Invoke-VariantMultiArchBuild {
         New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
     }
 
-    $depsTag = "guideants-ai-deps:$($variantDepsTargets[$Variant])-push"
+    $depsTag = "$Registry/$Owner/guideants-ai-deps:$($variantDepsTargets[$Variant])-push"
     $depsBuildArgs = @('buildx', 'build', '--platform', $platforms, '--push',
         '--cache-from', "type=local,src=$cacheDir",
         '--cache-to', "type=local,dest=$cacheDir,mode=max",
@@ -510,13 +505,13 @@ try {
         }
         Write-Host "  Latest tag:  $latestRef"
 
-        # Checkpoint: if the build tag already exists with every expected
-        # platform, the variant was already pushed - skip it instead of
-        # rebuilding. Retagging local images for this check is never used:
-        # a single-arch local image would report only its own platform.
-        $expectedPlatforms = $variantPlatforms[$target.Variant] -split ','
-        if (Test-RemoteManifestExists -ImageRef $buildRef -ExpectedPlatforms $expectedPlatforms) {
-            Write-Host "  Already pushed with all platforms ($($expectedPlatforms -join ', ')); skipping $($target.Variant)." -ForegroundColor Green
+        # Checkpoint: the release tag is the only thing that matters. If it
+        # already resolves in the registry, this release was already pushed -
+        # skip. Any other tag (build, main, latest) being present is irrelevant:
+        # a previous release of identical content does not satisfy this one.
+        $checkpointRef = if ($null -ne $releaseRef) { $releaseRef } else { $buildRef }
+        if (Test-RemoteTagExists -ImageRef $checkpointRef) {
+            Write-Host "  Already pushed; skipping $($target.Variant)." -ForegroundColor Green
             continue
         }
 
@@ -545,8 +540,8 @@ try {
             }
         }
         catch {
-            Write-Warning "Failed to push $($target.Variant): $($_.Exception.Message). Continuing with remaining backends."
             $failedBackends += $target.Variant
+            throw "Failed to push $($target.Variant): $($_.Exception.Message)"
         }
     }
 }
@@ -604,15 +599,23 @@ finally {
         }
     }
 
+    if ($null -eq $cpuImage) {
+        throw "No local cpu image found; cannot determine the build tag used for support-image tags. Build it first with docker/build/build_guideants_ai.ps1 -Backend cpu."
+    }
+
     $plantUmlAmd64Tags = @($cpuImage.BuildTag, '1.2025.2', $ComposeTag, 'latest')
     $mssqlAmd64Tags    = @($cpuImage.BuildTag, $ComposeTag, 'latest')
     $searxngAmd64Tags  = @($cpuImage.BuildTag, $ComposeTag, 'latest')
+    $webapiSlimAmd64Tags = @($cpuImage.BuildTag, $ComposeTag, 'latest')
+    $webapiMssqlAmd64Tags = @($cpuImage.BuildTag, $ComposeTag, 'latest')
     $plantUmlArm64Tags = @('1.2025.2-arm64', "$ComposeTag-arm64", 'latest-arm64')
     $searxngArm64Tags  = @("$ComposeTag-arm64", 'latest-arm64')
     if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
         $plantUmlAmd64Tags = @($plantUmlAmd64Tags + $ReleaseTag | Select-Object -Unique)
         $mssqlAmd64Tags    = @($mssqlAmd64Tags + $ReleaseTag | Select-Object -Unique)
         $searxngAmd64Tags  = @($searxngAmd64Tags + $ReleaseTag | Select-Object -Unique)
+        $webapiSlimAmd64Tags = @($webapiSlimAmd64Tags + $ReleaseTag | Select-Object -Unique)
+        $webapiMssqlAmd64Tags = @($webapiMssqlAmd64Tags + $ReleaseTag | Select-Object -Unique)
         $plantUmlArm64Tags = @($plantUmlArm64Tags + "$ReleaseTag-arm64" | Select-Object -Unique)
         $searxngArm64Tags  = @($searxngArm64Tags + "$ReleaseTag-arm64" | Select-Object -Unique)
     }
@@ -620,15 +623,17 @@ finally {
     foreach ($supportCall in @(
         @{ Name = 'plantuml'; Repo = 'plantuml-1.2025.2'; Package = 'guideants-plantuml'; Amd64 = $plantUmlAmd64Tags; Arm64 = $plantUmlArm64Tags; Missing = "No local guideants-plantuml image found. Build it first with docker/build/build_support_images.ps1." },
         @{ Name = 'mssql'; Repo = 'mssql2025-express-fts'; Package = 'mssql2025-express-fts'; Amd64 = $mssqlAmd64Tags; Arm64 = @(); Missing = "No local mssql2025-express-fts:latest image found. Build it first with docker/build/build_support_images.ps1." },
-        @{ Name = 'searxng'; Repo = 'guideants-searxng'; Package = 'guideants-searxng'; Amd64 = $searxngAmd64Tags; Arm64 = $searxngArm64Tags; Missing = "No local guideants-searxng image found. Build it first with docker/build/build_support_images.ps1." }
+        @{ Name = 'searxng'; Repo = 'guideants-searxng'; Package = 'guideants-searxng'; Amd64 = $searxngAmd64Tags; Arm64 = $searxngArm64Tags; Missing = "No local guideants-searxng image found. Build it first with docker/build/build_support_images.ps1." },
+        @{ Name = 'webapi-ui-slim'; Repo = 'guideants-webapi-ui-slim'; Package = 'guideants-webapi-ui-slim'; Amd64 = $webapiSlimAmd64Tags; Arm64 = @(); Missing = "No local guideants-webapi-ui-slim image found. Build it first with docker/build/build_webapi_ui.ps1 -Flavor Slim -NoRecreate." },
+        @{ Name = 'webapi-ui-mssql'; Repo = 'guideants-webapi-ui-mssql'; Package = 'guideants-webapi-ui-mssql'; Amd64 = $webapiMssqlAmd64Tags; Arm64 = @(); Missing = "No local guideants-webapi-ui-mssql image found. Build it first with docker/build/build_webapi_ui.ps1 -Flavor Mssql -NoRecreate." }
     )) {
         try {
             Push-SupportImage -Name $supportCall.Name -LocalRepository $supportCall.Repo -PackageName $supportCall.Package `
                 -Amd64Tags $supportCall.Amd64 -Arm64Tags $supportCall.Arm64 -MissingMessage $supportCall.Missing
         }
         catch {
-            Write-Warning "Failed to push support image $($supportCall.Name): $($_.Exception.Message). Continuing."
             $failedBackends += "support:$($supportCall.Name)"
+            throw "Failed to push support image $($supportCall.Name): $($_.Exception.Message)"
         }
     }
 }
@@ -638,4 +643,4 @@ if ($failedBackends.Count -gt 0) {
     Write-Warning "Push completed with failures: $($failedBackends -join ', '). Re-running only retries the failed ones (already-pushed build tags are skipped)."
     exit 1
 }
-Write-Host "Done. Pushed AI images ($allBackends -join ', ') plus PlantUML, MSSQL FTS, and SearXNG images to GHCR owner '$Owner'." -ForegroundColor Green
+Write-Host "Done. Pushed AI images ($($allBackends -join ', ')) plus PlantUML, MSSQL FTS, SearXNG, and Web API UI (slim, mssql) images to GHCR owner '$Owner'." -ForegroundColor Green
