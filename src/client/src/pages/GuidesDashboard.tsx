@@ -982,8 +982,9 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
   // project-dependent action (sidebar carrier, publish target, environment
   // scope, usage scope, skill-store context) uses it, never an arbitrary
   // team project. The ?projectId= comes from the project sidebar/header;
-  // it is validated against the team's projects below and falls back to the
-  // team's first project only for direct URL entry.
+  // it is validated against the team's projects below; a direct entry with no
+  // query resolves to the team's first project ONLY when the team has exactly
+  // one project (never a silent guess among several).
   const urlProjectId = searchParams.get('projectId') ?? null;
   const [currentProject, setCurrentProject] = useState<{ id: string; title: string } | null>(null);
   const [guides, setGuides] = useState<GuideDto[]>([]);
@@ -1032,8 +1033,12 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
           .filter((p) => p.teamId === teamId)
           .map((p) => ({ id: p.id, title: p.title }));
         setTeamProjects(mine);
+        // User ruling: the builder always has a project, and silently falling back
+        // to the team's FIRST project is defective - it strands the user on a
+        // project they never chose. Resolve ONLY from the query param; when the
+        // team has exactly one project there is no ambiguity to resolve.
         const fromQuery = urlProjectId ? mine.find((p) => p.id === urlProjectId) : undefined;
-        const resolved = fromQuery ?? mine[0] ?? null;
+        const resolved = fromQuery ?? (mine.length === 1 ? mine[0] : null);
         setCurrentProject(resolved);
         // Keep the URL canonical so refresh/back share one project context.
         if (resolved && resolved.id !== urlProjectId) {

@@ -316,7 +316,11 @@ export default function GuideUsagePage() {
 
   const handleBack = () => {
     if (teamId) {
-      navigate(`/teams/${teamId}/guides?tab=${isAssistant ? 'assistants' : 'guides'}`);
+      // Carry ?projectId= back to the dashboard (user ruling: the builder always
+      // has a project; dropping it strands the surface on the wrong/no project).
+      const projectIdQuery = searchParams.get('projectId');
+      navigate(`/teams/${teamId}/guides?tab=${isAssistant ? 'assistants' : 'guides'}` +
+        (projectIdQuery ? `&projectId=${encodeURIComponent(projectIdQuery)}` : ''));
       return;
     }
     if (isGlobal) {

@@ -423,7 +423,13 @@ public class GuidesService(
             crewMembers.Count,
             guide.Created,
             guide.Updated
-        );
+        )
+        {
+            // The editor's copy-on-edit gate (R3) needs the owning scope: null = global,
+            // otherwise the owning team. Without this the client always sees null and
+            // misroutes team-owned rows into copy-to-team (409 dead-end defect).
+            OwnerTeamId = guide.OwnerTeamId
+        };
 
         // Guide has one crew (simplified from multiple crews)
         List<CrewSummaryDto> crews = [new CrewSummaryDto(guide.Id, $"{guide.Name} Crew", crewMembers)];
@@ -961,6 +967,38 @@ public class GuidesService(
             .ToListAsync();
     }
 
+    // Projection helpers for the copy-on-edit redirect paths (R3): build the list-shaped
+    // DTO from an already-loaded team-owned entity, tagged with its owning team.
+    private static GuideDto ProjectGuideToDto(Assistant a) => new GuideDto(
+        a.Id,
+        a.Name,
+        a.Description ?? string.Empty,
+        a.AvatarImageBytes != null ? $"/api/guides/{a.Id}/avatar" : null,
+        a.ModelId,
+        null,
+        a.Tools.Count,
+        a.CrewMembers.Count,
+        a.Created,
+        a.Updated)
+    {
+        OwnerTeamId = a.OwnerTeamId
+    };
+
+    private static AssistantDto ProjectAssistantToDto(Assistant a) => new AssistantDto(
+        a.Id,
+        a.Name,
+        a.Description ?? string.Empty,
+        a.AvatarImageBytes != null ? $"/api/assistants/{a.Id}/avatar" : null,
+        a.ModelId,
+        null,
+        a.Tools.Count + a.OpenApiSchemas.Sum(s => s.Operations.Count),
+        [.. a.GuideMemberships.Select(ga => ga.Guide.Name)],
+        a.Created,
+        a.Updated)
+    {
+        OwnerTeamId = a.OwnerTeamId
+    };
+
     public async Task<GuideDto> CopyGlobalGuideToTeamAsync(Guid teamId, Guid guideId)
     {
         // R3: copy-on-edit. The source must be a GLOBAL row (OwnerTeamId null); the global
@@ -968,9 +1006,34 @@ public class GuidesService(
         await EnsureGuideManageAccessAsync(teamId);
         var source = await _context.Assistants
             .AsNoTracking()
-            .FirstOrDefaultAsync(a => a.Id == guideId && a.Kind == AssistantKind.Guide && a.OwnerTeamId == null)
-            ?? throw new KeyNotFoundException($"Global guide {guideId} not found");
-        await EnsureNameAvailableInScopeAsync(teamId, source.Name, excludeId: null);
+            .FirstOrDefaultAsync(a => a.Id == guideId && a.Kind == AssistantKind.Guide && a.OwnerTeamId == null);
+        if (source == null)
+        {
+            // Already copied (or the id was never global): a team-owned row with this id is
+            // the natural target - hand it back so the client's save lands on the copy
+            // instead of dead-ending. Otherwise the row is missing/foreign -> 404.
+            var teamRow = await _context.Assistants
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == guideId && a.Kind == AssistantKind.Guide && a.OwnerTeamId == teamId);
+            if (teamRow != null)
+            {
+                return ProjectGuideToDto(teamRow);
+            }
+            throw new KeyNotFoundException($"Global guide {guideId} not found");
+        }
+        var existingTeamCopy = await _context.Assistants
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a =>
+                a.Kind == AssistantKind.Guide
+                && a.OwnerTeamId == teamId
+                && a.Name.ToLower() == source.Name.ToLower());
+        if (existingTeamCopy != null)
+        {
+            // A team copy already carries the name: redirect the save onto it rather than
+            // 409. The copy is the intended target of copy-on-edit; the global row stays
+            // untouched either way.
+            return ProjectGuideToDto(existingTeamCopy);
+        }
         var copy = await DuplicateAssistantEntityWithCrewRemapAsync(source, teamId, source.Name);
         return new GuideDto(
             copy.Id, copy.Name, copy.Description ?? string.Empty,
@@ -1312,7 +1375,12 @@ public class GuidesService(
             [.. assistant.GuideMemberships.Select(ga => ga.Guide.Name)],
             assistant.Created,
             assistant.Updated
-        );
+        )
+        {
+            // See GetGuideAsync: details must carry the owning scope tag for the
+            // client's copy-on-edit gate.
+            OwnerTeamId = assistant.OwnerTeamId
+        };
 
         var tools = assistant.Tools.Select(t => new ToolAssignmentDto(
             t.ToolId,
@@ -1723,9 +1791,28 @@ public class GuidesService(
         await EnsureGuideManageAccessAsync(teamId);
         var source = await _context.Assistants
             .AsNoTracking()
-            .FirstOrDefaultAsync(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant && a.OwnerTeamId == null)
-            ?? throw new KeyNotFoundException($"Global assistant {assistantId} not found");
-        await EnsureNameAvailableInScopeAsync(teamId, source.Name, excludeId: null);
+            .FirstOrDefaultAsync(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant && a.OwnerTeamId == null);
+        if (source == null)
+        {
+            var teamRow = await _context.Assistants
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == assistantId && a.Kind == AssistantKind.Assistant && a.OwnerTeamId == teamId);
+            if (teamRow != null)
+            {
+                return ProjectAssistantToDto(teamRow);
+            }
+            throw new KeyNotFoundException($"Global assistant {assistantId} not found");
+        }
+        var existingTeamCopy = await _context.Assistants
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a =>
+                a.Kind == AssistantKind.Assistant
+                && a.OwnerTeamId == teamId
+                && a.Name.ToLower() == source.Name.ToLower());
+        if (existingTeamCopy != null)
+        {
+            return ProjectAssistantToDto(existingTeamCopy);
+        }
         var copy = await DuplicateAssistantEntityWithCrewRemapAsync(source, teamId, source.Name);
         return new AssistantDto(
             copy.Id, copy.Name, copy.Description ?? string.Empty,
