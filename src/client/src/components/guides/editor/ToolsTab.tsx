@@ -96,6 +96,7 @@ export function ToolsTab({
             customTools={customTools}
             requiresRunPython={requiresRunPython}
             projectId={projectId}
+            teamId={teamId}
             guideId={guideId}
             crewMemberIds={crewMemberIds}
             sandboxWireApiConfig={sandboxWireApiConfig}

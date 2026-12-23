@@ -9,6 +9,7 @@ interface TargetAssistantOption {
 
 interface SandboxWireApiPanelProps {
   projectId?: string;
+  teamId?: string;
   guideId?: string;
   crewMemberIds: string[];
   config: SandboxWireApiConfigDto;
@@ -18,6 +19,7 @@ interface SandboxWireApiPanelProps {
 
 export function SandboxWireApiPanel({
   projectId,
+  teamId,
   guideId,
   crewMemberIds,
   config,
@@ -53,7 +55,7 @@ export function SandboxWireApiPanel({
   }, [projectId]);
 
   useEffect(() => {
-    if (!projectId) {
+    if (!projectId && !teamId) {
       setTargetAssistants([]);
       return;
     }
@@ -63,7 +65,28 @@ export function SandboxWireApiPanel({
 
     const loadAssistants = async () => {
       try {
-        if (guideId) {
+        if (teamId) {
+          // Team context: there is no project scope for the notebook-templates
+          // endpoint, so resolve the crew from the team/global catalogs instead.
+          const [teamAssistants, globalAssistants] = await Promise.all([
+            api.teamGuides.assistants.list(teamId),
+            api.guides.catalogs.globalAssistants(),
+          ]);
+          if (!cancelled) {
+            const crewSet = new Set(crewMemberIds);
+            const byId = new Map<string, TargetAssistantOption>();
+            for (const assistant of [...teamAssistants, ...globalAssistants]) {
+              if (!assistant.id || assistant.id === guideId || !crewSet.has(assistant.id)) {
+                continue;
+              }
+              byId.set(assistant.id, { id: assistant.id, name: assistant.name });
+            }
+            setTargetAssistants([...byId.values()]);
+          }
+          return;
+        }
+
+        if (projectId && guideId) {
           const assistants = await api.projects.notebookTemplates.getAssistants(guideId, projectId);
           if (!cancelled) {
             setTargetAssistants(
@@ -105,7 +128,7 @@ export function SandboxWireApiPanel({
     return () => {
       cancelled = true;
     };
-  }, [projectId, guideId, crewMemberIds]);
+  }, [projectId, teamId, guideId, crewMemberIds]);
 
   const patchConfig = (patch: Partial<SandboxWireApiConfigDto>) => {
     onChange({ ...config, ...patch });
