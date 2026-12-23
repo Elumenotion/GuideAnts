@@ -2752,7 +2752,7 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("character varying(100)")
                         .UseCollation("guideants_ci");
 
-                    b.Property<Guid?>("TeamId")
+                    b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Title")
@@ -3670,7 +3670,7 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("statement_timestamp()");
 
-                    b.Property<Guid>("CreatedByUserId")
+                    b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Name")
@@ -4958,7 +4958,8 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.HasOne("GuideAntsApi.DataModel.Models.Team", "Team")
                         .WithMany("Projects")
                         .HasForeignKey("TeamId")
-                        .OnDelete(DeleteBehavior.NoAction);
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
 
                     b.Navigation("HomePageContentFile");
 
@@ -5211,8 +5212,7 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.HasOne("GuideAntsApi.DataModel.Models.User", "CreatedByUser")
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("CreatedByUser");
                 });

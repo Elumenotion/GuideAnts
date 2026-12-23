@@ -20,7 +20,7 @@ public sealed class PublishedGuideCostLimitServiceTests
         await using (var seed = new ApplicationDbContext(options))
         {
             var projectId = Guid.NewGuid();
-            seed.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project", Created = now });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project", Created = now  });
             seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "Notebook", Slug = "notebook", Created = now });
             seed.PublishedGuides.Add(new PublishedGuide
             {
@@ -80,7 +80,7 @@ public sealed class PublishedGuideCostLimitServiceTests
         await using (var seed = new ApplicationDbContext(options))
         {
             var projectId = Guid.NewGuid();
-            seed.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project", Created = now });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project", Created = now  });
             seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "Notebook", Slug = "notebook", Created = now });
             seed.PublishedGuides.Add(new PublishedGuide
             {

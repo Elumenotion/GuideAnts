@@ -59,12 +59,13 @@ public static class SkillStoreEndpoints
         // skill already exists and never installs it anywhere new.
         group.MapPost("/{name}/push-to-guides", async (
             string name,
+            Guid? teamId,
             ISkillInstallService install,
             CancellationToken ct) =>
         {
             try
             {
-                return Results.Ok(await install.PushToGuidesAsync(name, ct));
+                return Results.Ok(await install.PushToGuidesAsync(name, teamId, ct));
             }
             catch (SkillInstallService.SkillNotFoundException ex)
             {
@@ -82,6 +83,7 @@ public static class SkillStoreEndpoints
 
         group.MapPost("/{name}/push-to-notebooks", async (
             string name,
+            Guid? teamId,
             ISkillCatalogService catalog,
             ISkillNotebookSyncService sync,
             CancellationToken ct) =>
@@ -93,7 +95,7 @@ public static class SkillStoreEndpoints
 
             try
             {
-                return Results.Ok(await sync.PushSkillToNotebooksAsync(name, ct));
+                return Results.Ok(await sync.PushSkillToNotebooksAsync(name, teamId, ct));
             }
             catch (SkillInstallService.SkillNotFoundException ex)
             {
@@ -113,14 +115,15 @@ public static class SkillStoreEndpoints
         // re-copy from the guide, so the guide must hold the new version first.
         group.MapPost("/{name}/push", async (
             string name,
+            Guid? teamId,
             ISkillInstallService install,
             ISkillNotebookSyncService sync,
             CancellationToken ct) =>
         {
             try
             {
-                var guides = await install.PushToGuidesAsync(name, ct);
-                var notebooks = await sync.PushSkillToNotebooksAsync(name, ct);
+                var guides = await install.PushToGuidesAsync(name, teamId, ct);
+                var notebooks = await sync.PushSkillToNotebooksAsync(name, teamId, ct);
                 return Results.Ok(new SkillPushEverywhereResultDto(guides, notebooks));
             }
             catch (SkillInstallService.SkillNotFoundException ex)

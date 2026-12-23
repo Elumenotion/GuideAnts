@@ -148,6 +148,7 @@ public sealed class ConversationPersistenceMarsSqlIntegrationTests : BaseEndpoin
             Id = projectId,
             Title = "MARS",
             Slug = $"mars-{projectId:N}",
+            TeamId = await EnsureTeamIdAsync(db),
             Created = DateTime.UtcNow
         });
         db.Notebooks.Add(new Notebook

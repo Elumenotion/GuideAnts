@@ -102,6 +102,7 @@ public sealed class SystemProjectAccessGuardTests
     {
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Regular Project",
             Slug = "regular-project",
             Description = string.Empty
@@ -115,6 +116,7 @@ public sealed class SystemProjectAccessGuardTests
     {
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = GuideAntsSystemSeeder.SystemProjectTitle,
             Slug = GuideAntsSystemSeeder.SystemProjectSlug,
             Description = string.Empty,

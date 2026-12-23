@@ -61,6 +61,9 @@ public sealed class SystemGuideEndpointsTests : BaseEndpointTest
                 .Where(a => a.Name == "GuideAnts Guide" || a.Name == "GuideAnts Guide Admin")
                 .ExecuteDeleteAsync();
             await db.Projects.Where(p => p.IsSystemProject).ExecuteDeleteAsync();
+            await db.Teams
+                .Where(tm => tm.Id == GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId)
+                .ExecuteDeleteAsync();
         }
 
         await base.CleanDatabaseAsync();
@@ -208,12 +211,24 @@ public sealed class SystemGuideEndpointsTests : BaseEndpointTest
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var settingsStore = scope.ServiceProvider.GetRequiredService<IGuideAntsSystemSettingsStore>();
 
+        // The system project belongs to the built-in System team (mirrors
+        // GuideAntsSystemSeeder); the fixture deletes it in CleanDatabaseAsync.
+        var systemTeam = new GuideAntsApi.DataModel.Models.Team
+        {
+            Id = GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId,
+            Name = GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamName,
+            CreatedByUserId = null
+        };
+        db.Teams.Add(systemTeam);
+        await db.SaveChangesAsync();
+
         var project = new Project
         {
             Title = SystemProjectTitle,
             Slug = SystemProjectSlug,
             Description = string.Empty,
-            IsSystemProject = true
+            IsSystemProject = true,
+            TeamId = GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId
         };
         db.Projects.Add(project);
 

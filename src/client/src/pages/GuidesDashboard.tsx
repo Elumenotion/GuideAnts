@@ -29,6 +29,38 @@ import { useFolderOperations } from '../hooks/useFolderOperations';
 import { CreateFolderDto } from '../types/project';
 import { useRegisterTour } from '../tour/useRegisterTour';
 
+
+/** Shared "The Guide Guide" starter used by both the project and team surfaces. */
+async function startGuideGuideFromProject(
+  projectId: string,
+  showToast: (t: { type: 'error' | 'success'; title: string; message?: string }) => void,
+  refreshSidebarNotebooks?: () => void,
+  navigate?: (path: string, options?: { state?: { conversationId: string } }) => void,
+) {
+  try {
+    // Find the template named "The Guide Guide"
+    const templates = await api.projects.notebookTemplates.getAll(projectId);
+    const guideGuide = templates.find(t => (t.templateName || '').trim() === 'The Guide Guide');
+    if (!guideGuide) {
+      showToast({ type: 'error', title: 'Template not found', message: 'The Guide Guide template is unavailable.' });
+      return;
+    }
+
+    // Create a notebook using that template
+    const notebook = await api.projects.createNotebook(projectId, {
+      title: 'The Guide Guide',
+      guideId: guideGuide.id,
+    });
+
+    // Create an initial conversation and navigate to it
+    const convo = await api.projects.notebooks.conversations.create(projectId, notebook.id, 'New Conversation');
+    refreshSidebarNotebooks?.();
+    navigate?.(`/projects/${projectId}/notebooks/${notebook.id}`, { state: { conversationId: convo.id } });
+  } catch (error: any) {
+    showToast({ type: 'error', title: 'Failed to start The Guide Guide', message: error?.message || 'Please try again.' });
+  }
+}
+
 export default function GuidesDashboard() {
   const { teamId } = useParams<{ teamId: string }>();
   // R1/R7: one guide surface, two contexts. The team route renders the SAME page
@@ -196,28 +228,7 @@ function ProjectGuidesSurface() {
 
   const handleStartGuideGuide = async () => {
     if (!projectId) return;
-    try {
-      // Find the template named "The Guide Guide"
-      const templates = await api.projects.notebookTemplates.getAll(projectId);
-      const guideGuide = templates.find(t => (t.templateName || '').trim() === 'The Guide Guide');
-      if (!guideGuide) {
-        showToast({ type: 'error', title: 'Template not found', message: 'The Guide Guide template is unavailable.' });
-        return;
-      }
-
-      // Create a notebook using that template
-      const notebook = await api.projects.createNotebook(projectId, {
-        title: 'The Guide Guide',
-        guideId: guideGuide.id,
-      });
-
-      // Create an initial conversation and navigate to it
-      const convo = await api.projects.notebooks.conversations.create(projectId, notebook.id, 'New Conversation');
-      refreshSidebarNotebooks();
-      navigate(`/projects/${projectId}/notebooks/${notebook.id}`, { state: { conversationId: convo.id } });
-    } catch (error: any) {
-      showToast({ type: 'error', title: 'Failed to start The Guide Guide', message: error?.message || 'Please try again.' });
-    }
+    await startGuideGuideFromProject(projectId, showToast, refreshSidebarNotebooks, navigate);
   };
 
   const ownerTeamIdOf = (id: string, list: Array<{ id: string; ownerTeamId?: string | null }>) =>
@@ -796,7 +807,7 @@ function ProjectGuidesSurface() {
         error={projectError || 'Project not found'}
         title="Failed to Load Project"
         onRetry={() => window.location.reload()}
-        onBack={() => navigate('/')}
+        onBack={() => navigate(project ? `/projects/${project.id}` : '/')}
       />
     );
   }
@@ -820,7 +831,7 @@ function ProjectGuidesSurface() {
 
       <GuidesTabs
         activeTab={activeTab}
-        onTabChange={(tab) => setSearchParams({ tab })}
+        onTabChange={(tab) => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.set('tab', tab); return next; })}
         guidesCount={guides.length}
         assistantsCount={assistants.length}
         showApiEndpoints
@@ -923,7 +934,7 @@ function ProjectGuidesSurface() {
         project={project}
         sidebar={sidebar}
         content={content}
-        onBack={() => navigate('/')}
+        onBack={() => navigate(`/projects/${project.id}`)}
         canEdit={false}
         title="Guides & Assistants"
         subtitle="Manage guides and assistants"
@@ -965,9 +976,16 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();
+  const showLoadError = useLoadErrorToast();
   const [team, setTeam] = useState<TeamReadDto | null>(null);
-  // R4: the scope choices are the TEAM or THE CURRENT PROJECT - this team's project
-  // the surface renders in (teamProjects[0], loaded below), never an enumeration.
+  // The CURRENT PROJECT is the one this surface was reached through: every
+  // project-dependent action (sidebar carrier, publish target, environment
+  // scope, usage scope, skill-store context) uses it, never an arbitrary
+  // team project. The ?projectId= comes from the project sidebar/header;
+  // it is validated against the team's projects below; a direct entry with no
+  // query resolves to the team's first project ONLY when the team has exactly
+  // one project (never a silent guess among several).
+  const urlProjectId = searchParams.get('projectId') ?? null;
   const [currentProject, setCurrentProject] = useState<{ id: string; title: string } | null>(null);
   const [guides, setGuides] = useState<GuideDto[]>([]);
   const [assistants, setAssistants] = useState<AssistantDto[]>([]);
@@ -979,8 +997,8 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
     id: string;
     name: string;
   } | null>(null);
-  // The caller's projects in this team - drives the sidebar back-navigation so
-  // Team Guides is NOT a one-way trip: every section is this team's projects.
+  // The caller's projects in this team - validates the ?projectId= and backs
+  // the sidebar back-navigation so Team Guides is NOT a one-way trip.
   const [teamProjects, setTeamProjects] = useState<Array<{ id: string; title: string }>>([]);
 
   const activeTab = (searchParams.get('tab') || 'guides') as GuidesTab;
@@ -1005,15 +1023,34 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
       setGuides(guidesData);
       setAssistants(assistantsData);
       // Back-navigation: load this team's projects so the sidebar offers the
-      // same return path as the project builder page. The first one is also
-      // THE CURRENT PROJECT for the R4 environment scope (Team or this project).
+      // same return path as the project builder page. THE CURRENT PROJECT is
+      // the ?projectId= this surface was entered with (validated against the
+      // team's projects); a direct entry with no query falls back to the
+      // team's first project.
       try {
         const allProjects = await api.projects.getUserProjects();
         const mine = allProjects
           .filter((p) => p.teamId === teamId)
           .map((p) => ({ id: p.id, title: p.title }));
         setTeamProjects(mine);
-        setCurrentProject(mine[0] ?? null);
+        // User ruling: the builder always has a project, and silently falling back
+        // to the team's FIRST project is defective - it strands the user on a
+        // project they never chose. Resolve ONLY from the query param; when the
+        // team has exactly one project there is no ambiguity to resolve.
+        const fromQuery = urlProjectId ? mine.find((p) => p.id === urlProjectId) : undefined;
+        const resolved = fromQuery ?? (mine.length === 1 ? mine[0] : null);
+        setCurrentProject(resolved);
+        // Keep the URL canonical so refresh/back share one project context.
+        if (resolved && resolved.id !== urlProjectId) {
+          setSearchParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.set('projectId', resolved.id);
+              return next;
+            },
+            { replace: true },
+          );
+        }
       } catch {
         setTeamProjects([]);
         setCurrentProject(null);
@@ -1034,7 +1071,240 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId]);
 
+  // Publish state for the team surface: per-guide publish status in the
+  // CURRENT project (the project this surface was reached through). Same
+  // shape as the project surface loader.
+  const [publishedGuides, setPublishedGuides] = useState<Map<string, PublishedGuideDto>>(new Map());
+  const [publishDialogState, setPublishDialogState] = useState<{
+    guide: GuideDto;
+    publishedGuide?: PublishedGuideDto;
+  } | null>(null);
+  // Global guides published from the team surface use the global endpoints.
+  const [globalPublishDialogState, setGlobalPublishDialogState] = useState<{
+    guide: GuideDto;
+    publishedGuide?: PublishedGuideDto;
+  } | null>(null);
 
+  useEffect(() => {
+    const currentProjectId = currentProject?.id;
+    if (!currentProjectId || guides.length === 0) return;
+
+    let cancelled = false;
+    const loadPublishedGuides = async () => {
+      // Per-guide probe: one failure (e.g. a 404 on a deleted notebook link)
+      // must not blank out every other guide's badge.
+      const results = await Promise.all(
+        guides.map(guide =>
+          (guide.ownerTeamId
+            ? api.teamGuides.guides.getPublishedInProject(guide.ownerTeamId, guide.id, currentProjectId)
+            : api.guides.guides.getPublishedInProject(guide.id, currentProjectId))
+            .catch(err => {
+              console.error('Failed to get publish status for guide', guide.id, err);
+              showLoadError('GuidesDashboard:teamPublishStatus', "Couldn't load publish status", err);
+              return null;
+            })
+        )
+      );
+      if (cancelled) return;
+      const newMap = new Map<string, PublishedGuideDto>();
+      results.forEach((pubGuide, index) => {
+        if (pubGuide) {
+          newMap.set(guides[index].id, pubGuide);
+        }
+      });
+      setPublishedGuides(newMap);
+    };
+
+    loadPublishedGuides();
+    return () => { cancelled = true; };
+  }, [teamId, guides, currentProject, showLoadError]);
+
+  const handlePublishGuide = (guideId: string) => {
+    const guide = guides.find(g => g.id === guideId);
+    if (!guide) return;
+    // The team publish endpoint (TeamGuidesPublishingEndpoints) only owns
+    // team guides; a GLOBAL guide published from here goes through the global
+    // publishing endpoint instead - same shape as the project surface.
+    if (!guide.ownerTeamId) {
+      setGlobalPublishDialogState({ guide });
+      return;
+    }
+    setPublishDialogState({ guide });
+  };
+
+  const handleManagePublish = (guideId: string, publishedGuide: PublishedGuideDto) => {
+    const guide = guides.find(g => g.id === guideId);
+    if (!guide) return;
+    if (!guide.ownerTeamId) {
+      setGlobalPublishDialogState({ guide, publishedGuide });
+      return;
+    }
+    setPublishDialogState({ guide, publishedGuide });
+  };
+
+  const handlePublishSubmit = async (config: Omit<PublishGuideDto, 'projectId'>) => {
+    const currentProjectId = currentProject?.id;
+    if (!publishDialogState || !currentProjectId) return;
+
+    try {
+      // Team-owned guides publish through the team endpoint (same-team
+      // projects only, enforced server-side).
+      const result = await api.teamGuides.guides.publish(
+        publishDialogState.guide.ownerTeamId ?? teamId,
+        publishDialogState.guide.id,
+        { ...config, projectId: currentProjectId },
+      );
+      setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, result));
+      showToast({
+        type: 'success',
+        title: 'Guide Published',
+        message: `${publishDialogState.guide.name} has been published successfully.`,
+      });
+      setPublishDialogState({ guide: publishDialogState.guide, publishedGuide: result });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Publish Failed', message: error.message });
+    }
+  };
+
+  const handlePublishedGuideUpdated = (updated: PublishedGuideDto) => {
+    if (!publishDialogState) return;
+    setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, updated));
+    setPublishDialogState({ guide: publishDialogState.guide, publishedGuide: updated });
+  };
+
+  const handleGlobalPublishSubmit = async (config: Omit<PublishGuideDto, 'projectId'>) => {
+    const currentProjectId = currentProject?.id;
+    if (!globalPublishDialogState || !currentProjectId) return;
+    try {
+      const result = await api.guides.guides.publish(
+        globalPublishDialogState.guide.id,
+        { ...config, projectId: currentProjectId },
+      );
+      setPublishedGuides(prev => new Map(prev).set(globalPublishDialogState.guide.id, result));
+      showToast({
+        type: 'success',
+        title: 'Guide Published',
+        message: `${globalPublishDialogState.guide.name} has been published successfully.`,
+      });
+      setGlobalPublishDialogState({ guide: globalPublishDialogState.guide, publishedGuide: result });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Publish Failed', message: error.message });
+    }
+  };
+
+  const handleGlobalPublishedGuideUpdated = (updated: PublishedGuideDto) => {
+    if (!globalPublishDialogState) return;
+    setPublishedGuides(prev => new Map(prev).set(globalPublishDialogState.guide.id, updated));
+    setGlobalPublishDialogState({ guide: globalPublishDialogState.guide, publishedGuide: updated });
+  };
+
+  const handleUpdateGlobalPublish = async (config: UpdatePublishedGuideDto) => {
+    if (!globalPublishDialogState?.publishedGuide) return;
+    try {
+      const result = await api.guides.guides.updatePublished(
+        globalPublishDialogState.guide.id,
+        globalPublishDialogState.publishedGuide.id,
+        config
+      );
+      setPublishedGuides(prev => new Map(prev).set(globalPublishDialogState.guide.id, result));
+      showToast({ type: 'success', title: 'Updated', message: 'Publishing configuration updated.' });
+      setGlobalPublishDialogState(null);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Update Failed', message: error.message });
+    }
+  };
+
+  const handleDeactivateGlobalPublish = async () => {
+    if (!globalPublishDialogState?.publishedGuide) return;
+    try {
+      await api.guides.guides.deactivatePublished(
+        globalPublishDialogState.guide.id,
+        globalPublishDialogState.publishedGuide.id
+      );
+      const updatedPublishedGuide = { ...globalPublishDialogState.publishedGuide, active: false };
+      setPublishedGuides(prev => new Map(prev).set(globalPublishDialogState.guide.id, updatedPublishedGuide));
+      showToast({ type: 'success', title: 'Deactivated', message: 'Published guide has been deactivated.' });
+      setGlobalPublishDialogState(null);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Deactivation Failed', message: error.message });
+    }
+  };
+
+  const handleReactivateGlobalPublish = async () => {
+    if (!globalPublishDialogState?.publishedGuide) return;
+    try {
+      const result = await api.guides.guides.reactivatePublished(
+        globalPublishDialogState.guide.id,
+        globalPublishDialogState.publishedGuide.id
+      );
+      setPublishedGuides(prev => new Map(prev).set(globalPublishDialogState.guide.id, result));
+      showToast({ type: 'success', title: 'Reactivated', message: 'Published guide has been reactivated and is now accessible to external users.' });
+      setGlobalPublishDialogState(null);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Reactivation Failed', message: error.message });
+    }
+  };
+
+  // Edit-mode actions (update/deactivate/reactivate) for guides published in
+  // the current project. The team surface is publish-only on the team API
+  // (TeamGuidesPublishingEndpoints exposes no edit verbs), so these use the
+  // global publishing endpoints - the same surface the project list uses for
+  // any published guide, team-owned or not.
+  const handleUpdateTeamPublish = async (config: UpdatePublishedGuideDto) => {
+    if (!publishDialogState?.publishedGuide) return;
+    try {
+      const result = await api.guides.guides.updatePublished(
+        publishDialogState.guide.id,
+        publishDialogState.publishedGuide.id,
+        config
+      );
+      setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, result));
+      showToast({ type: 'success', title: 'Updated', message: 'Publishing configuration updated.' });
+      setPublishDialogState(null);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Update Failed', message: error.message });
+    }
+  };
+
+  const handleDeactivateTeamPublish = async () => {
+    if (!publishDialogState?.publishedGuide) return;
+    try {
+      await api.guides.guides.deactivatePublished(
+        publishDialogState.guide.id,
+        publishDialogState.publishedGuide.id
+      );
+      const updatedPublishedGuide = { ...publishDialogState.publishedGuide, active: false };
+      setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, updatedPublishedGuide));
+      showToast({ type: 'success', title: 'Deactivated', message: 'Published guide has been deactivated.' });
+      setPublishDialogState(null);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Deactivation Failed', message: error.message });
+    }
+  };
+
+  const handleReactivateTeamPublish = async () => {
+    if (!publishDialogState?.publishedGuide) return;
+    try {
+      const result = await api.guides.guides.reactivatePublished(
+        publishDialogState.guide.id,
+        publishDialogState.publishedGuide.id
+      );
+      setPublishedGuides(prev => new Map(prev).set(publishDialogState.guide.id, result));
+      showToast({ type: 'success', title: 'Reactivated', message: 'Published guide has been reactivated and is now accessible to external users.' });
+      setPublishDialogState(null);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Reactivation Failed', message: error.message });
+    }
+  };
+
+  // Empty-state start action, project surface behavior bound to the current project.
+  const returnProjectId = currentProject?.id;
+
+  const handleStartGuideGuide = async () => {
+    const currentProjectId = currentProject?.id;
+    if (!currentProjectId) return;
+    await startGuideGuideFromProject(currentProjectId, showToast, undefined, navigate);
+  };
 
   const filteredGuides = useMemo(() => {
     if (!searchTerm) return guides;
@@ -1065,10 +1335,11 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
   const handleCreateGuide = () => navigate(`/teams/${teamId}/guides/guide/new${projectIdQuery}`);
   const handleCreateAssistant = () => navigate(`/teams/${teamId}/guides/assistant/new${projectIdQuery}`);
   const handleEditGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}${projectIdQuery}`);
-  const handleReportGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}/usage`);
+  const handleReportGuide = (guideId: string) =>
+    navigate(`/teams/${teamId}/guides/guide/${guideId}/usage${projectIdQuery}`);
   const handleEditAssistant = (assistantId: string) => navigate(`/teams/${teamId}/guides/assistant/${assistantId}${projectIdQuery}`);
   const handleReportAssistant = (assistantId: string) =>
-    navigate(`/teams/${teamId}/guides/assistant/${assistantId}/usage`);
+    navigate(`/teams/${teamId}/guides/assistant/${assistantId}/usage${projectIdQuery}`);
 
   const handleDeleteGuide = (guideId: string) => {
     const guide = guides.find((g) => g.id === guideId);
@@ -1181,7 +1452,7 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
 
       <GuidesTabs
         activeTab={activeTab}
-        onTabChange={(tab) => setSearchParams({ tab })}
+        onTabChange={(tab) => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.set('tab', tab); return next; })}
         guidesCount={guides.length}
         assistantsCount={assistants.length}
         showApiEndpoints
@@ -1192,12 +1463,22 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
           <div className="flex items-center justify-center h-full">
             <LoadingSpinner message="Loading..." />
           </div>
+        ) : activeTab === 'skillstore' ? (
+          <SkillStoreTab teamId={teamId} />
+        ) : activeTab === 'apiendpoints' ? (
+          returnProjectId ? (
+            <ProjectApiEndpointsTab projectId={returnProjectId} />
+          ) : (
+            <div className="text-sm text-gray-600">
+              Create a project in this team to use the API Endpoints surface.
+            </div>
+          )
         ) : activeTab === 'guides' ? (
           filteredGuides.length === 0 ? (
             searchTerm ? (
               <EmptyState type="search" />
             ) : (
-              <EmptyState type="guides" onCreateGuide={handleCreateGuide} />
+              <EmptyState type="guides" onCreateGuide={handleCreateGuide} onStartGuideGuide={returnProjectId ? handleStartGuideGuide : undefined} />
             )
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-tour-id="guides.list.guides">
@@ -1205,9 +1486,12 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
                 <GuideCard
                   key={guide.id}
                   guide={guide}
+                  publishedGuide={publishedGuides.get(guide.id)}
                   canManage
                   onEdit={handleEditGuide}
                   onDelete={handleDeleteGuide}
+                  onPublish={handlePublishGuide}
+                  onManagePublish={handleManagePublish}
                   onExport={handleExportGuide}
                   onReport={handleReportGuide}
                 />
@@ -1236,6 +1520,37 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
           </div>
         )}
       </div>
+
+      {/* Publish/Edit dialogs. Team-owned guides publish through the team
+          endpoint against the CURRENT project; global guides use the global
+          publishing endpoints against the same project. */}
+      {publishDialogState && returnProjectId && (
+        <PublishGuideDialog
+          teamId={teamId}
+          guideName={publishDialogState.guide.name}
+          guideId={publishDialogState.guide.id}
+          publishedGuide={publishDialogState.publishedGuide || null}
+          onPublish={publishDialogState.publishedGuide ? undefined : handlePublishSubmit}
+          onUpdate={publishDialogState.publishedGuide ? handleUpdateTeamPublish : undefined}
+          onDeactivate={publishDialogState.publishedGuide ? handleDeactivateTeamPublish : undefined}
+          onReactivate={publishDialogState.publishedGuide ? handleReactivateTeamPublish : undefined}
+          onCancel={() => setPublishDialogState(null)}
+          onPublishedGuideUpdated={handlePublishedGuideUpdated}
+        />
+      )}
+      {globalPublishDialogState && returnProjectId && (
+        <PublishGuideDialog
+          guideName={globalPublishDialogState.guide.name}
+          guideId={globalPublishDialogState.guide.id}
+          publishedGuide={globalPublishDialogState.publishedGuide || null}
+          onPublish={globalPublishDialogState.publishedGuide ? undefined : handleGlobalPublishSubmit}
+          onUpdate={globalPublishDialogState.publishedGuide ? handleUpdateGlobalPublish : undefined}
+          onDeactivate={globalPublishDialogState.publishedGuide ? handleDeactivateGlobalPublish : undefined}
+          onReactivate={globalPublishDialogState.publishedGuide ? handleReactivateGlobalPublish : undefined}
+          onCancel={() => setGlobalPublishDialogState(null)}
+          onPublishedGuideUpdated={handleGlobalPublishedGuideUpdated}
+        />
+      )}
     </div>
   );
 
@@ -1245,10 +1560,15 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
   // Job Schedule exactly as on /projects/:id/guides - and every sidebar item
   // navigates back to that project. Team Guides itself is not a project, so
   // when the team has no projects we fall back to an inert carrier.
-  const returnProjectId = teamProjects[0]?.id;
+  // (returnProjectId itself is hoisted above the tab content below.)
+  const currentProjectInfo = currentProject
+    ? teamProjects.find((p) => p.id === currentProject.id)
+    : null;
   const teamProject: ProjectDetailsDto = {
     id: returnProjectId ?? (undefined as unknown as string),
-    title: team?.name ? `${team.name} - Team Guides` : 'Team Guides',
+    title: currentProjectInfo
+      ? currentProjectInfo.title
+      : team?.name ? `${team.name} - Team Guides` : 'Team Guides',
     description: 'Guides shared across this team\u2019s projects',
     created: new Date().toISOString(),
     notebooks: [],
@@ -1282,7 +1602,7 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
             </SidebarContainer>
           }
           content={content}
-          onBack={() => navigate('/')}
+          onBack={() => navigate(returnProjectId ? `/projects/${returnProjectId}` : '/')}
           canEdit={false}
           title="Guides & Assistants"
           subtitle="Manage guides and assistants"
@@ -1299,6 +1619,10 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
           cancelText="Cancel"
           confirmButtonClass="bg-red-600 hover:bg-red-700 text-white"
         />
+
+        {/* Publish dialog: with no project there is no publish target, so the
+            dialog only renders when the team does have a current project -
+            this branch means it does not. */}
       </>
     );
   }
@@ -1379,7 +1703,7 @@ function TeamGuidesSurfaceWithProject({
         error={projectError || 'Project not found'}
         title="Failed to Load Project"
         onRetry={() => window.location.reload()}
-        onBack={() => navigate('/')}
+        onBack={() => navigate(project ? `/projects/${project.id}` : '/')}
       />
     );
   }
@@ -1548,7 +1872,7 @@ function TeamGuidesSurfaceWithProject({
         project={project}
         sidebar={sidebar}
         content={content}
-        onBack={() => navigate('/')}
+        onBack={() => navigate(`/projects/${project.id}`)}
         canEdit={false}
         title="Guides & Assistants"
         subtitle="Manage guides and assistants"

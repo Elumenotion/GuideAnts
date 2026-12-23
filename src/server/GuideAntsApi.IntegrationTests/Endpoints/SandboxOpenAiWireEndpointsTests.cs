@@ -165,6 +165,7 @@ public sealed class SandboxOpenAiWireEndpointsTests
             Id = projectId,
             Title = "Sandbox Wire Project",
             Slug = $"sandbox-wire-{projectId:N}",
+            TeamId = await ProjectAccessTestSeeding.EnsureDefaultTeamIdAsync(_factory.Services),
             Created = DateTime.UtcNow,
         });
         db.Notebooks.Add(new Notebook

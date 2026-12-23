@@ -45,7 +45,7 @@ public sealed record ProjectMemberDto(
 public sealed record ProjectMemberDetailDto(
     Guid ProjectId,
     string Title,
-    Guid? TeamId,
+    Guid TeamId,
     string? TeamName,
     IReadOnlyList<ProjectMemberDto> Members);
 
@@ -129,10 +129,6 @@ public sealed class ProjectTeamService : IProjectTeamService
         }
 
         var project = gate.Value!.Project;
-        if (project.TeamId is null)
-        {
-            return ProjectTeamOperationResult<IReadOnlyList<ProjectMemberDto>>.Success(Array.Empty<ProjectMemberDto>());
-        }
 
         var projectMemberIds = await _db.ProjectUserRoles
             .AsNoTracking()
@@ -143,7 +139,7 @@ public sealed class ProjectTeamService : IProjectTeamService
 
         var available = await _db.TeamMemberships
             .AsNoTracking()
-            .Where(membership => membership.TeamId == project.TeamId.Value && !projectMemberIds.Contains(membership.UserId))
+            .Where(membership => membership.TeamId == project.TeamId && !projectMemberIds.Contains(membership.UserId))
             .Select(membership => new
             {
                 membership.UserId,
@@ -445,18 +441,15 @@ public sealed class ProjectTeamService : IProjectTeamService
             return ProjectTeamOperationResult<StaffingGate>.Success(new StaffingGate(project, IsSelfServe: false));
         }
 
-        if (project.TeamId.HasValue)
+        var ownerTeamRole = await _db.TeamMemberships
+            .AsNoTracking()
+            .Where(candidate => candidate.TeamId == project.TeamId && candidate.UserId == callerUserId)
+            .Select(candidate => (TeamRole?)candidate.Role)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (ownerTeamRole == TeamRole.Owner)
         {
-            var teamRole = await _db.TeamMemberships
-                .AsNoTracking()
-                .Where(candidate => candidate.TeamId == project.TeamId.Value && candidate.UserId == callerUserId)
-                .Select(candidate => (TeamRole?)candidate.Role)
-                .SingleOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
-            if (teamRole == TeamRole.Owner)
-            {
-                return ProjectTeamOperationResult<StaffingGate>.Success(new StaffingGate(project, IsSelfServe: false));
-            }
+            return ProjectTeamOperationResult<StaffingGate>.Success(new StaffingGate(project, IsSelfServe: false));
         }
 
         return ProjectTeamOperationResult<StaffingGate>.Fail(ProjectTeamOperationError.NotFound, "Project not found.");
@@ -467,16 +460,9 @@ public sealed class ProjectTeamService : IProjectTeamService
         Guid targetUserId,
         CancellationToken cancellationToken)
     {
-        if (project.TeamId is null)
-        {
-            return ProjectTeamOperationResult<bool>.Fail(
-                ProjectTeamOperationError.InvalidState,
-                "Only team members can be added to a project; this project has no team.");
-        }
-
         var isMember = await _db.TeamMemberships
             .AsNoTracking()
-            .AnyAsync(candidate => candidate.TeamId == project.TeamId.Value && candidate.UserId == targetUserId, cancellationToken)
+            .AnyAsync(candidate => candidate.TeamId == project.TeamId && candidate.UserId == targetUserId, cancellationToken)
             .ConfigureAwait(false);
         if (!isMember)
         {
@@ -531,16 +517,12 @@ public sealed class ProjectTeamService : IProjectTeamService
             return null;
         }
 
-        string? teamName = null;
-        if (project.TeamId.HasValue)
-        {
-            teamName = await _db.Teams
-                .AsNoTracking()
-                .Where(team => team.Id == project.TeamId.Value)
-                .Select(team => team.Name)
-                .SingleOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
-        }
+        var teamName = await _db.Teams
+            .AsNoTracking()
+            .Where(team => team.Id == project.TeamId)
+            .Select(team => team.Name)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         return new ProjectMemberDetailDto(
             project.Id,

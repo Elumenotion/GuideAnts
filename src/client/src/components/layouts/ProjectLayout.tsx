@@ -107,7 +107,7 @@ function ProjectHeader({
                                 <button
                                     type="button"
                                     aria-label="Open team guides"
-                                    onClick={() => navigate(`/teams/${project.teamId}/guides`)}
+                                    onClick={() => navigate(`/teams/${project.teamId}/guides?projectId=${encodeURIComponent(project.id)}`)}
                                     className="text-blue-600 hover:underline"
                                 >
                                     Team guides

@@ -43,7 +43,7 @@ public sealed class NotificationsEndpointsTests : BaseEndpointTest
     {
         using var scope = SharedFactory!.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var project = new Project { Title = "np", Description = "d", Slug = $"np-{Guid.NewGuid():N}" };
+        var project = new Project { Title = "np", Description = "d", Slug = $"np-{Guid.NewGuid():N}", TeamId = await EnsureTeamIdAsync(db) };
         db.Projects.Add(project);
         await db.SaveChangesAsync();
         var file = new ContentFile

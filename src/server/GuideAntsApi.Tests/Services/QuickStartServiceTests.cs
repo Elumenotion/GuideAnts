@@ -34,12 +34,35 @@ public sealed class QuickStartServiceTests
         var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"quick-start-{Guid.NewGuid():N}");
         await using var context = new ApplicationDbContext(options);
 
+        // Access services are required: a quick-start project must belong to
+        // one of the caller's teams. This test seeds a user with one team so
+        // the flow reaches the template lookup.
+        var userId = Guid.NewGuid();
+        var currentUser = new global::GuideAntsApi.Services.Auth.CurrentUserContext(
+            userId, "Quick Start User", "quickstart@guideants.local",
+            global::GuideAntsApi.DataModel.Models.Role.Contributor, false, Guid.NewGuid(), DateTime.UtcNow);
+        var currentUserService = new Mock<global::GuideAntsApi.Services.Auth.ICurrentUserService>();
+        currentUserService.Setup(s => s.GetCurrentUserAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(currentUser);
+
+        var team = new global::GuideAntsApi.DataModel.Models.Team { Name = "Quick Start Team", CreatedByUserId = userId };
+        context.Teams.Add(team);
+        context.Users.Add(new global::GuideAntsApi.DataModel.Models.User { Id = userId, Name = "Quick Start User", Email = "quickstart@guideants.local", ApprovedAt = DateTime.UtcNow });
+        context.TeamMemberships.Add(new global::GuideAntsApi.DataModel.Models.TeamMembership { TeamId = team.Id, UserId = userId, Role = global::GuideAntsApi.DataModel.Models.TeamRole.Owner });
+        await context.SaveChangesAsync();
+
+        var teamAccessService = new Mock<global::GuideAntsApi.Services.Team.ITeamAccessService>();
+        teamAccessService.Setup(s => s.GetCurrentUserTeamsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { team });
+
         var service = new QuickStartService(
             projectService.Object,
             Mock.Of<INotebookService>(),
             Mock.Of<IConversationService>(),
             templateService.Object,
-            context);
+            context,
+            teamAccessService.Object,
+            currentUserService.Object);
 
         var act = async () => await service.CreateQuickStartProjectAsync();
 

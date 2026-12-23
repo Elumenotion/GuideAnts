@@ -11,6 +11,9 @@ public sealed class GuideAntsSystemSeeder : IGuideAntsSystemSeeder
 {
     internal const string BootstrapRootRelativePath = "Resources/bootstrap/guides";
     internal const string SystemProjectTitle = "GuideAnts System";
+    internal const string SystemTeamName = "System";
+    /// <summary>Deterministic id of the built-in System team (no creator user).</summary>
+    internal static readonly Guid SystemTeamId = Guid.Parse("00000000-0000-0000-0000-000000005359");
     internal const string SystemProjectSlug = "guideants-system";
     internal const string UserGuideFolderName = "guideants-guide";
     internal const string AdminGuideFolderName = "guideants-guide-admin";
@@ -170,12 +173,15 @@ public sealed class GuideAntsSystemSeeder : IGuideAntsSystemSeeder
                 $"Project slug '{SystemProjectSlug}' is already in use by a non-system project.");
         }
 
+        var systemTeamId = await EnsureSystemTeamAsync(cancellationToken);
+
         var project = new Project
         {
             Title = SystemProjectTitle,
             Slug = SystemProjectSlug,
             Description = "Hidden system project for in-app GuideAnts guides.",
             IsSystemProject = true,
+            TeamId = systemTeamId,
             Created = DateTime.UtcNow
         };
 
@@ -184,9 +190,46 @@ public sealed class GuideAntsSystemSeeder : IGuideAntsSystemSeeder
         return project;
     }
 
+    /// <summary>
+    /// Ensures the built-in System team exists. The team has no creator user
+    /// (Teams.CreatedByUserId is optional for it) and no memberships: project
+    /// access to the system project is governed by the system-project guard,
+    /// not team membership.
+    /// </summary>
+    private async Task<Guid> EnsureSystemTeamAsync(CancellationToken cancellationToken)
+    {
+        var existingTeam = await _dbContext.Teams
+            .AsNoTracking()
+            .Where(team => team.Id == SystemTeamId)
+            .Select(team => (Guid?)team.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (existingTeam is not null)
+        {
+            return existingTeam.Value;
+        }
+
+        _dbContext.Teams.Add(new DataModel.Models.Team
+        {
+            Id = SystemTeamId,
+            Name = SystemTeamName,
+            CreatedByUserId = null,
+            Created = DateTime.UtcNow
+        });
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return SystemTeamId;
+    }
+
     private static void EnsureSystemProjectFlags(Project project)
     {
         project.IsSystemProject = true;
+
+        // A pre-System-team database can hold a teamless system project;
+        // every project must belong to a team.
+        if (project.TeamId == Guid.Empty)
+        {
+            project.TeamId = SystemTeamId;
+        }
 
         if (!string.Equals(project.Slug, SystemProjectSlug, StringComparison.OrdinalIgnoreCase))
         {

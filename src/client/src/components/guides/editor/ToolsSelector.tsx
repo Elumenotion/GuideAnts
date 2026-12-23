@@ -13,6 +13,7 @@ interface ToolsSelectorProps {
   customTools: CustomToolDto[];
   requiresRunPython: boolean;
   projectId?: string;
+  teamId?: string;
   guideId?: string;
   crewMemberIds: string[];
   sandboxWireApiConfig: SandboxWireApiConfigDto;
@@ -43,6 +44,7 @@ export function ToolsSelector({
   customTools,
   requiresRunPython,
   projectId,
+  teamId,
   guideId,
   crewMemberIds,
   sandboxWireApiConfig,
@@ -200,6 +202,7 @@ export function ToolsSelector({
               {categoryHasRunPython && showSandboxWirePanel && (
                 <SandboxWireApiPanel
                   projectId={projectId}
+                  teamId={teamId}
                   guideId={guideId}
                   crewMemberIds={crewMemberIds}
                   config={sandboxWireApiConfig}

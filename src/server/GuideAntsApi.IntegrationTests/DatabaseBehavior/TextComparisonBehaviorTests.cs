@@ -31,6 +31,7 @@ public sealed class TextComparisonBehaviorTests
     private string _token = null!;
     private readonly List<Guid> _userIds = [];
     private readonly List<Guid> _projectIds = [];
+    private readonly List<Guid> _teamIds = [];
 
     private static bool OnPostgres => TestContainerManager.Instance.Provider == DatabaseProvider.Postgres;
 
@@ -56,6 +57,7 @@ public sealed class TextComparisonBehaviorTests
         await using var db = CreateContext();
         await db.Users.Where(u => _userIds.Contains(u.Id)).ExecuteDeleteAsync();
         await db.Projects.Where(p => _projectIds.Contains(p.Id)).ExecuteDeleteAsync();
+        await db.Teams.Where(t => _teamIds.Contains(t.Id)).ExecuteDeleteAsync();
     }
 
     [TestMethod]
@@ -252,7 +254,11 @@ public sealed class TextComparisonBehaviorTests
         _projectIds.Add(projectId);
 
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = projectId, Title = title, Slug = slug ?? $"text-{projectId:N}", Description = description });
+        var team = new GuideAntsApi.DataModel.Models.Team { Name = $"text-team-{Guid.NewGuid():N}" };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+        _teamIds.Add(team.Id);
+        db.Projects.Add(new Project { Id = projectId, Title = title, Slug = slug ?? $"text-{projectId:N}", Description = description, TeamId = team.Id });
         await db.SaveChangesAsync();
         return projectId;
     }

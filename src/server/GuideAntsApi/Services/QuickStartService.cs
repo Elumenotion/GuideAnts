@@ -21,8 +21,8 @@ public class QuickStartService : IQuickStartService
     private readonly IConversationService _conversationService;
     private readonly INotebookTemplateService _templateService;
     private readonly ApplicationDbContext _context;
-    private readonly ITeamAccessService? _teamAccessService;
-    private readonly ICurrentUserService? _currentUserService;
+    private readonly ITeamAccessService _teamAccessService;
+    private readonly ICurrentUserService _currentUserService;
 
     public QuickStartService(
         IProjectService projectService,
@@ -30,8 +30,8 @@ public class QuickStartService : IQuickStartService
         IConversationService conversationService,
         INotebookTemplateService templateService,
         ApplicationDbContext context,
-        ITeamAccessService? teamAccessService = null,
-        ICurrentUserService? currentUserService = null)
+        ITeamAccessService teamAccessService,
+        ICurrentUserService currentUserService)
     {
         _projectService = projectService;
         _notebookService = notebookService;
@@ -45,29 +45,23 @@ public class QuickStartService : IQuickStartService
     public async Task<QuickStartResultDto> CreateQuickStartProjectAsync()
     {
         // Resolve the caller so the quick-start project can be created inside
-        // one of the caller's teams (D4). When no access services are wired
-        // (unit tests), fall back to the historical no-team behaviour.
-        var userId = Guid.Empty;
-        var userName = "User";
-        Guid? teamId = null;
-        if (_teamAccessService is not null && _currentUserService is not null)
+        // one of the caller's teams (D4). A project must always belong to a
+        // team: no teamless fallback.
+        var currentUser = await _currentUserService.GetCurrentUserAsync().ConfigureAwait(false);
+        if (currentUser is null)
         {
-            var currentUser = await _currentUserService.GetCurrentUserAsync().ConfigureAwait(false);
-            if (currentUser is null)
-            {
-                throw new NotFoundException("The current user was not found.");
-            }
-
-            userId = currentUser.UserId;
-            userName = currentUser.Name;
-            var teams = await _teamAccessService.GetCurrentUserTeamsAsync().ConfigureAwait(false);
-            if (teams.Count == 0)
-            {
-                throw new NotFoundException("The current user does not belong to a team.");
-            }
-
-            teamId = teams[0].Id;
+            throw new NotFoundException("The current user was not found.");
         }
+
+        var userId = currentUser.UserId;
+        var userName = currentUser.Name;
+        var teams = await _teamAccessService.GetCurrentUserTeamsAsync().ConfigureAwait(false);
+        if (teams.Count == 0)
+        {
+            throw new NotFoundException("The current user does not belong to a team.");
+        }
+
+        var teamId = teams[0].Id;
 
         // Create project
         var projectDto = new CreateProjectDto(

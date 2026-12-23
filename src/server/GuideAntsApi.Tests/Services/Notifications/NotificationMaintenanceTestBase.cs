@@ -26,7 +26,7 @@ public abstract class NotificationMaintenanceTestBase
     {
         await using var db = Db();
         var id = Guid.NewGuid();
-        db.Projects.Add(new Project { Id = id, Title = "p", Slug = $"p-{id:N}", Deleted = deleted });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = id, Title = "p", Slug = $"p-{id:N}", Deleted = deleted  });
         await db.SaveChangesAsync();
         return id;
     }

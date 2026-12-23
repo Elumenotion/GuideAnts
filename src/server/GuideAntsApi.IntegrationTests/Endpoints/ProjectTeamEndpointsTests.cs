@@ -465,9 +465,16 @@ public sealed class ProjectTeamEndpointsTests
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
         await db.ProjectUserRoles.ExecuteDeleteAsync();
         await db.TeamMemberships.ExecuteDeleteAsync();
-        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(pr => pr.TeamId, (Guid?)null));
+        // Projects.TeamId is NOT NULL: re-point every project at the System
+        // team (created by the EnforceProjectTeam migration) instead of
+        // nulling it, so the Teams wipe below cannot orphan a TeamId.
+        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(
+            pr => pr.TeamId,
+            GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId));
         await db.Assistants.ExecuteUpdateAsync(set => set.SetProperty(a => a.OwnerTeamId, (Guid?)null));
-        await db.Teams.ExecuteDeleteAsync();
+        await db.Teams
+            .Where(tm => tm.Id != GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId)
+            .ExecuteDeleteAsync();
         // Scheduled jobs reference Users (Restrict) and Projects; other test
         // classes may leave rows behind in the shared container, so clear
         // them before deleting Users (same pattern as BaseEndpointTest).

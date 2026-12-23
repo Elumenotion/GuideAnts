@@ -43,7 +43,8 @@ public sealed class ProjectScheduledJobEndpointsTests : BaseEndpointTest
         var project = new Project
         {
             Title = "Scheduled Job Test Project",
-            Description = "Integration test project for scheduled jobs"
+            Description = "Integration test project for scheduled jobs",
+            TeamId = await EnsureTeamIdAsync(db)
         };
         db.Projects.Add(project);
         await db.SaveChangesAsync();

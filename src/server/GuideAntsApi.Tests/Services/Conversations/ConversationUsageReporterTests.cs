@@ -118,7 +118,7 @@ public sealed class ConversationUsageReporterTests
         var projectId = Guid.NewGuid();
         var notebookId = Guid.NewGuid();
         await using var seed = new ApplicationDbContext(options);
-        seed.Projects.Add(new Project { Id = projectId, Title = "P", Slug = $"p-{projectId:N}", Created = DateTime.UtcNow });
+        seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = $"p-{projectId:N}", Created = DateTime.UtcNow  });
         seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = $"nb-{notebookId:N}", Created = DateTime.UtcNow });
         seed.Models.Add(new Model { ModelId = "m-test", DisplayName = "Test model", Provider = "openai-compatible", Created = DateTime.UtcNow });
         seed.NotebookConversations.Add(new NotebookConversation { Id = conversationId, NotebookId = notebookId, Title = "Chat", Created = DateTime.UtcNow });

@@ -126,7 +126,7 @@ using var scope = CreateDbScope();
             .Where(a => a.Id == requestedGuideId.Value
                 && a.Kind == AssistantKind.Guide
                 && a.IsActive
-                && (project.TeamId == null || a.OwnerTeamId == null || a.OwnerTeamId == project.TeamId.Value))
+                && (a.OwnerTeamId == null || a.OwnerTeamId == project.TeamId))
             .FirstOrDefaultAsync();
         
         if (guide == null)

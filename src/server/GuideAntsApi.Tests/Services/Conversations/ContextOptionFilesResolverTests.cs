@@ -181,6 +181,7 @@ public sealed class ContextOptionFilesResolverTests
         var mountId = Guid.NewGuid();
         db.Projects.Add(new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = projectId,
             Title = "Project",
             Slug = "project"

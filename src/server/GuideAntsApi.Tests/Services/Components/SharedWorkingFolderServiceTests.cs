@@ -409,7 +409,7 @@ public sealed class SharedWorkingFolderServiceTests
 
     private static void SeedProjectWithNotebooks(ApplicationDbContext db, Guid projectId, params Guid[] notebookIds)
     {
-        db.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project" });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project"  });
 
         var index = 0;
         foreach (var notebookId in notebookIds)

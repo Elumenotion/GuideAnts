@@ -221,17 +221,12 @@ function updateAssistantInScope(scope: GuideScope, entityId: string, dto: Update
   return scope.teamId ? api.teamGuides.assistants.update(scope.teamId, entityId, dto) : api.guides.assistants.update(entityId, dto);
 }
 
-// R2: tracks whether the entity being edited is owned by the team. A GLOBAL row
-// edited in team context triggers copy-on-edit on save (R3): copy first, then the
-// update lands on the copy id - one-way, the global row is never written.
-let loadedEntityOwnerTeamId: string | null | undefined;
-
-function rememberOwner(ownerTeamId: string | null | undefined) {
-  loadedEntityOwnerTeamId = ownerTeamId ?? null;
-}
-
-function isGlobalRowInTeamContext(scope: GuideScope) {
-  return !!scope.teamId && !scope.projectId && loadedEntityOwnerTeamId === null;
+// R2: per-instance state (never module-level - a stale global leaked across editor
+// sessions and misrouted team-owned rows into copy-to-team). A GLOBAL row edited in
+// team context triggers copy-on-edit on save (R3): copy first, then the update lands
+// on the copy id - one-way, the global row is never written.
+function isGlobalRowInTeamContext(scope: GuideScope, loadedEntityOwnerTeamId: string | null | undefined) {
+  return !!scope.teamId && loadedEntityOwnerTeamId === null;
 }
 
 function exportGuideInScope(scope: GuideScope, entityId: string) {
@@ -244,8 +239,30 @@ function guideBasePath(scope: GuideScope) {
   return '/guides';
 }
 
+// Team-context navigation back to the dashboard MUST carry ?projectId= (user ruling:
+// the builder always has a project). Without it the dashboard falls back to the
+// team's FIRST project, so back lands on the wrong project.
+function guideListPath(scope: GuideScope, projectId?: string, tab?: string) {
+  const base = guideBasePath(scope);
+  const params = new URLSearchParams();
+  if (scope.teamId && projectId) params.set('projectId', projectId);
+  if (tab) params.set('tab', tab);
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
 export default function BaseEntityEditor({ entityType, entityId, projectId, teamId, envProject }: BaseEntityEditorProps) {
-  const scope: GuideScope = { teamId, projectId };
+  // User ruling: the guide builder ALWAYS has a project in team context. The team
+  // surface passes ?projectId= as a query param (GuidesDashboard), so when the route
+  // carries no projectId the query param IS the project scope - every downstream
+  // branch keys off this, never off a bare "no project" state.
+  const [searchParamsForScope] = useSearchParams();
+  const effectiveProjectId = projectId ?? (teamId ? (searchParamsForScope.get('projectId') ?? undefined) : undefined);
+  const scope: GuideScope = { teamId, projectId: effectiveProjectId };
+  // R2: owning scope of the LOADED entity (undefined = not loaded yet, null = global,
+  // else the owning team). Per-instance state: unmount/remount resets it, and it is
+  // refreshed from every details response - it can never go stale across sessions.
+  const [loadedEntityOwnerTeamId, setLoadedEntityOwnerTeamId] = useState<string | null | undefined>(undefined);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -281,12 +298,13 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
     return () => { cancelled = true; };
   }, [teamId, entityId, isEditing, envScope, isGuide]);
 
-  // Default the environment scope to the TEAM layer when entering team context.
+  // Default the environment scope to the CURRENT PROJECT (user ruling: the builder
+  // always has a project; the team layer is data only, never a "no project" state).
   useEffect(() => {
     if (teamId && isEditing && envScope === undefined) {
-      setEnvScope({ projectId: undefined });
+      setEnvScope({ projectId: effectiveProjectId });
     }
-  }, [teamId, isEditing, envScope]);
+  }, [teamId, isEditing, envScope, effectiveProjectId]);
 
   // Persist active tab in URL for navigation stability
   const activeTab = (searchParams.get('tab') || 'general') as 'general' | 'configuration' | 'tools' | 'files' | 'skills' | 'environment' | 'crew' | 'auth';
@@ -773,7 +791,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
     try {
       if (isGuide) {
         const data: GuideDetailsDto = await getGuideInScope(scope, id);
-        rememberOwner(data.guide.ownerTeamId);
+        setLoadedEntityOwnerTeamId(data.guide.ownerTeamId ?? null);
         
         setFormData({
           name: data.guide.name,
@@ -832,7 +850,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
         }
       } else {
         const data: AssistantDetailsDto = await getAssistantInScope(scope, id);
-        rememberOwner(data.assistant.ownerTeamId);
+        setLoadedEntityOwnerTeamId(data.assistant.ownerTeamId ?? null);
         
         setFormData({
           name: data.assistant.name,
@@ -877,7 +895,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
       }
     } catch (error: any) {
       showToast({ type: 'error', title: `Failed to load ${entityType}`, message: error.message });
-      navigate(guideBasePath(scope));
+      navigate(guideListPath(scope, effectiveProjectId));
     } finally {
       setLoading(false);
     }
@@ -1007,18 +1025,22 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
         // team first (same name, one-way); the update then lands on the copy. A 409
         // means a team copy already exists - navigate the user to it.
         let effectiveId = entityId;
-        if (isGlobalRowInTeamContext(scope) && scope.teamId) {
+        if (isGlobalRowInTeamContext(scope, loadedEntityOwnerTeamId)) {
           try {
             const copy = isGuide
-              ? await api.teamGuides.guides.copyToTeam(scope.teamId, entityId)
-              : await api.teamGuides.assistants.copyToTeam(scope.teamId, entityId);
+              ? await api.teamGuides.guides.copyToTeam(scope.teamId!, entityId)
+              : await api.teamGuides.assistants.copyToTeam(scope.teamId!, entityId);
             effectiveId = copy.id;
-            rememberOwner(copy.ownerTeamId ?? scope.teamId);
+            setLoadedEntityOwnerTeamId(copy.ownerTeamId ?? scope.teamId);
             showToast({ type: 'success', title: 'Saved to team', message: 'A team copy of this global ' + entityType + ' was created; the global is unchanged.' });
           } catch (copyError: any) {
             if (copyError?.status === 409) {
+              // The server redirects onto the existing team copy now (no dead-end);
+              // a 409 here means a same-named row exists that is NOT this guide's
+              // copy (e.g. an unrelated assistant). Surface it and stop - the save
+              // must not silently land on a foreign row.
               showToast({ type: 'error', title: 'Team copy already exists', message: copyError.message || 'A guide or assistant with this name already exists in the team.' });
-              navigate(`${guideBasePath(scope)}`);
+              navigate(guideListPath(scope, effectiveProjectId));
               return;
             }
             showToast({ type: 'error', title: `Failed to save ${entityType}`, message: copyError.message });
@@ -1052,7 +1074,9 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
             authProviders: formData.authProviders,
             // C1: team-context definition saves omit environment entirely; the env
             // is saved separately at the chosen scope (Team or Project) after save.
-            environmentVariables: scope.teamId && !scope.projectId ? undefined : formData.environmentVariables,
+            // Keys on the env split (team context + a chosen env scope), never on
+            // "no project" - the builder always has a project (user ruling).
+            environmentVariables: scope.teamId && envScope !== undefined ? undefined : formData.environmentVariables,
             fileIdsToKeep,
             filesToAdd,
             skills: skillsToSave ?? [],
@@ -1106,7 +1130,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
         // environment (the DTO env fields are omitted) - the environment is saved
         // separately at the chosen scope AFTER the definition, so a failed env
         // save leaves the env untouched and surfaces the error.
-        if (scope.teamId && !scope.projectId && envScope !== undefined) {
+        if (scope.teamId && envScope !== undefined) {
           try {
             if (isGuide) {
               await api.teamGuides.guides.saveEnvironment(scope.teamId, effectiveId, envScope.projectId, envVariables);
@@ -1210,7 +1234,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
     } else {
       // Navigate to the appropriate tab based on entity type
       const tab = isGuide ? 'guides' : 'assistants';
-      navigate(`${guideBasePath(scope)}?tab=${tab}`);
+      navigate(guideListPath(scope, effectiveProjectId, tab));
     }
   };
 
@@ -1219,7 +1243,7 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
     setIsDirty(false);
     // Navigate to the appropriate tab based on entity type
     const tab = isGuide ? 'guides' : 'assistants';
-    navigate(`${guideBasePath(scope)}?tab=${tab}`);
+    navigate(guideListPath(scope, effectiveProjectId, tab));
   };
 
   const handleExport = async () => {
@@ -1521,15 +1545,16 @@ export default function BaseEntityEditor({ entityType, entityId, projectId, team
           {activeTab === 'environment' && (
             <EnvironmentConfig
               entityLabel={isGuide ? 'guide' : 'assistant'}
-              variables={teamId && !projectId ? envVariables : formData.environmentVariables}
-              onChange={teamId && !projectId ? setEnvVariables : (environmentVariables) => updateForm({ environmentVariables })}
+              variables={teamId ? envVariables : formData.environmentVariables}
+              onChange={teamId ? setEnvVariables : (environmentVariables) => updateForm({ environmentVariables })}
               mode={teamId || !projectId ? 'default' : 'project'}
               inheritedVariables={teamId || !projectId ? [] : formData.inheritedVariables}
               // R4: in team context the SAME tab gains one scope control -
-              // Team (shared by all projects) or a specific Project override.
-              scope={teamId && !projectId
+              // the CURRENT PROJECT (the builder's default layer) or the TEAM layer
+              // (shared data; selectable, never a "no project" state).
+              scope={teamId
                 ? {
-                    value: envScope?.projectId ?? '__team__',
+                    value: envScope?.projectId ?? effectiveProjectId ?? '__team__',
                     projects: envProject ? [envProject] : [],
                     onChange: (value: string) => {
                       setEnvVariables([]);

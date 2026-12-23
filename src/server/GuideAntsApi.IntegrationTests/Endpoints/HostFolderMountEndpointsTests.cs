@@ -44,7 +44,8 @@ public sealed class HostFolderMountEndpointsTests : BaseEndpointTest
         var project = new Project
         {
             Title = "Host Mount Test Project",
-            Description = "Integration test project for host folder mounts"
+            Description = "Integration test project for host folder mounts",
+            TeamId = await EnsureTeamIdAsync(db)
         };
         db.Projects.Add(project);
         await db.SaveChangesAsync();

@@ -11,9 +11,11 @@ namespace GuideAntsApi.Services.Skills;
 /// </summary>
 public interface ISkillNotebookSyncService
 {
-    /// <summary>Global surface (R5): every notebook bound to a guide that has this skill.</summary>
+    /// <summary>Global surface (R5): every notebook bound to a guide that has this skill.
+    /// When teamId is set, only guides owned by that team are in scope.</summary>
     Task<SkillPushToNotebooksResultDto> PushSkillToNotebooksAsync(
         string skillName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Guide builder (R6): the notebooks bound to this one guide, independent of the

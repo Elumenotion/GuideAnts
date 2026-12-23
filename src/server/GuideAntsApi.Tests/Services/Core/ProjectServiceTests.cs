@@ -15,12 +15,17 @@ namespace GuideAntsApi.Tests.Services.Core;
 [TestClass]
 public sealed class ProjectServiceTests
 {
+    /// <summary>Shared team every fixture project belongs to; projects must always have a team.</summary>
+    internal static readonly Guid TestTeamId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
     private static ApplicationDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        return new ApplicationDbContext(options);
+        var context = new ApplicationDbContext(options);
+        context.Teams.Add(new GuideAntsApi.DataModel.Models.Team { Id = TestTeamId, Name = "Core Test Team", CreatedByUserId = null });
+        return context;
     }
 
     private static IConfiguration CreateConfig(string storagePath) =>
@@ -139,7 +144,7 @@ public sealed class ProjectServiceTests
         {
             await using var ctx = CreateContext();
             var existingSlug = SlugGenerator.Generate("Shared Title");
-            ctx.Projects.Add(new Project { Id = Guid.NewGuid(), Title = "Shared Title", Slug = existingSlug });
+            ctx.Projects.Add(new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Shared Title", Slug = existingSlug  });
             await ctx.SaveChangesAsync();
 
             var svc = CreateService(ctx, storage);
@@ -163,7 +168,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "Old Title", Slug = "old-title", Description = "D" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Old Title", Slug = "old-title", Description = "D"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -195,7 +200,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "Old Title", Slug = "old-title", Description = "D" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Old Title", Slug = "old-title", Description = "D"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -221,7 +226,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "Keep", Slug = "keep", Description = "Old" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Keep", Slug = "keep", Description = "Old"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -245,7 +250,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p", Description = "D" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "P", Slug = "p", Description = "D"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -273,7 +278,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p", Description = "D" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "P", Slug = "p", Description = "D"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -301,7 +306,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "P", Slug = "p"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -342,7 +347,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p", HomePageContentFileId = Guid.NewGuid() };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "P", Slug = "p", HomePageContentFileId = Guid.NewGuid()  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -382,7 +387,7 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "Live", Slug = "live" };
+            var project = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Live", Slug = "live"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 
@@ -405,8 +410,8 @@ public sealed class ProjectServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var older = new Project { Id = Guid.NewGuid(), Title = "Older", Slug = "older" };
-            var newer = new Project { Id = Guid.NewGuid(), Title = "Newer", Slug = "newer" };
+            var older = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Older", Slug = "older"  };
+            var newer = new Project { TeamId = TestTeamId,  Id = Guid.NewGuid(), Title = "Newer", Slug = "newer"  };
             ctx.Projects.AddRange(older, newer);
 
             ctx.UsageEvents.Add(new UsageEvent { ProjectId = older.Id, Created = DateTime.UtcNow.AddDays(-5) });

@@ -59,7 +59,7 @@ public sealed class AssistantNotebookFilesSyncServiceTests : IDisposable
 
         await using (var db = new ApplicationDbContext(options))
         {
-            db.Projects.Add(new Project { Id = projectId, Title = "Sync Project" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Sync Project"  });
             db.Assistants.Add(new Assistant
             {
                 Id = guideId,
@@ -440,7 +440,7 @@ public sealed class AssistantNotebookFilesSyncServiceTests : IDisposable
 
         await using (var db = new ApplicationDbContext(options))
         {
-            db.Projects.Add(new Project { Id = projectId, Title = "Sync Project" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Sync Project"  });
             db.Assistants.Add(new Assistant
             {
                 Id = guideId,

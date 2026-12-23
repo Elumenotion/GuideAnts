@@ -1407,7 +1407,7 @@ export function ProjectSidebar({
                         <div className="mb-4">
                             <button
                                 type="button"
-                                onClick={() => navigate(`/teams/${project.teamId}/guides`)}
+                                onClick={() => navigate(`/teams/${project.teamId}/guides?projectId=${encodeURIComponent(project.id)}`)}
                                 className={`flex items-center p-2 w-full text-left font-medium rounded ${
                                     location.pathname.includes('/guides') ? 'text-blue-600 bg-blue-50' : 'text-gray-900'
                                 } hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed`}

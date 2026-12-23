@@ -2614,21 +2614,22 @@ copyContentFile: async (projectId: string, fileId: string, destinationFolderId?:
                 `/skillstore/${encodeURIComponent(name)}`,
                 { method: 'DELETE' }
             ),
-        /** Existence-scoped push: guides that already have the skill, nothing installed anywhere new. */
-        pushToGuides: (name: string) =>
+        /** Existence-scoped push: guides that already have the skill, nothing installed anywhere new.
+         * teamId scopes the push to one team's guides (team surfaces). */
+        pushToGuides: (name: string, teamId?: string) =>
             callApi<import('../types/guides').SkillPushToGuidesResultDto>(
-                `/skillstore/${encodeURIComponent(name)}/push-to-guides`,
+                `/skillstore/${encodeURIComponent(name)}/push-to-guides${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`,
                 { method: 'POST' }
             ),
-        pushToNotebooks: (name: string) =>
+        pushToNotebooks: (name: string, teamId?: string) =>
             callApi<import('../types/guides').SkillPushToNotebooksResultDto>(
-                `/skillstore/${encodeURIComponent(name)}/push-to-notebooks`,
+                `/skillstore/${encodeURIComponent(name)}/push-to-notebooks${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`,
                 { method: 'POST' }
             ),
         /** Combined push: guides first, then the notebooks of those guides. */
-        pushEverywhere: (name: string) =>
+        pushEverywhere: (name: string, teamId?: string) =>
             callApi<import('../types/guides').SkillPushEverywhereResultDto>(
-                `/skillstore/${encodeURIComponent(name)}/push`,
+                `/skillstore/${encodeURIComponent(name)}/push${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`,
                 { method: 'POST' }
             ),
     },

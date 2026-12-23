@@ -76,6 +76,52 @@ public abstract class BaseIntegrationTest : IAsyncDisposable
         await EnsureRequiredAssistantsAsync(db);
     }
 
+    /// <summary>
+    /// Returns a team id for seeding projects directly: reuses the default
+    /// integration user's team when present, otherwise seeds one. Every
+    /// project must belong to a team (NOT NULL TeamId).
+    /// </summary>
+    protected static async Task<Guid> EnsureTeamIdAsync(ApplicationDbContext db)
+    {
+        var existing = await db.TeamMemberships
+            .AsNoTracking()
+            .Where(m => m.UserId == DefaultAuthenticatedUserId)
+            .Select(m => (Guid?)m.TeamId)
+            .FirstOrDefaultAsync();
+        if (existing is not null)
+        {
+            return existing.Value;
+        }
+
+        if (!await db.Users.AnyAsync(u => u.Id == DefaultAuthenticatedUserId))
+        {
+            db.Users.Add(new User
+            {
+                Id = DefaultAuthenticatedUserId,
+                Name = "Integration Test User",
+                Email = "integration.user@guideants.local",
+                ApprovedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var team = new GuideAntsApi.DataModel.Models.Team
+        {
+            Name = "Integration Test Team",
+            CreatedByUserId = DefaultAuthenticatedUserId
+        };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+        db.TeamMemberships.Add(new TeamMembership
+        {
+            TeamId = team.Id,
+            UserId = DefaultAuthenticatedUserId,
+            Role = TeamRole.Owner
+        });
+        await db.SaveChangesAsync();
+        return team.Id;
+    }
+
     [TestCleanup]
     public virtual Task BaseTestCleanup()
     {

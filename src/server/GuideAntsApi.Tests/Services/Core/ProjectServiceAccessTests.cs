@@ -81,7 +81,7 @@ public sealed class ProjectServiceAccessTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, Guid? teamId = null, string slug = "project")
+    private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, Guid teamId, string slug = "project")
     {
         var project = new Project { Title = slug, Slug = slug, Description = string.Empty, TeamId = teamId };
         db.Projects.Add(project);
@@ -101,8 +101,10 @@ public sealed class ProjectServiceAccessTests
         await using var db = CreateDbContext();
         var member = await SeedUserAsync(db, "member@guideants.local", Role.Contributor);
         var other = await SeedUserAsync(db, "other@guideants.local", Role.Contributor);
-        var mine = await SeedProjectAsync(db, slug: "mine");
-        var theirs = await SeedProjectAsync(db, slug: "theirs");
+        var mineTeam = await SeedTeamAsync(db, member.Id);
+        var theirsTeam = await SeedTeamAsync(db, other.Id);
+        var mine = await SeedProjectAsync(db, teamId: mineTeam.Id, slug: "mine");
+        var theirs = await SeedProjectAsync(db, teamId: theirsTeam.Id, slug: "theirs");
         await SeedProjectRoleAsync(db, mine.Id, member.Id, ProjectRole.Owner);
         await SeedProjectRoleAsync(db, theirs.Id, other.Id, ProjectRole.Owner);
 
@@ -119,7 +121,8 @@ public sealed class ProjectServiceAccessTests
         await using var db = CreateDbContext();
         var owner = await SeedUserAsync(db, "owner@guideants.local", Role.Contributor);
         var outsider = await SeedUserAsync(db, "outsider@guideants.local", Role.Contributor);
-        var project = await SeedProjectAsync(db);
+        var ownerTeam = await SeedTeamAsync(db, owner.Id);
+        var project = await SeedProjectAsync(db, ownerTeam.Id);
         await SeedProjectRoleAsync(db, project.Id, owner.Id, ProjectRole.Owner);
 
         var service = CreateService(db, outsider.Id, Role.Contributor);
@@ -132,7 +135,8 @@ public sealed class ProjectServiceAccessTests
     {
         await using var db = CreateDbContext();
         var reader = await SeedUserAsync(db, "reader@guideants.local", Role.Contributor);
-        var project = await SeedProjectAsync(db);
+        var readerTeam = await SeedTeamAsync(db, reader.Id);
+        var project = await SeedProjectAsync(db, readerTeam.Id);
         await SeedProjectRoleAsync(db, project.Id, reader.Id, ProjectRole.Reader);
 
         var service = CreateService(db, reader.Id, Role.Contributor);
@@ -181,7 +185,8 @@ public sealed class ProjectServiceAccessTests
     {
         await using var db = CreateDbContext();
         var admin = await SeedUserAsync(db, "admin@guideants.local", Role.Admin);
-        var project = await SeedProjectAsync(db);
+        var adminTeam = await SeedTeamAsync(db, admin.Id);
+        var project = await SeedProjectAsync(db, adminTeam.Id);
 
         var service = CreateService(db, admin.Id, Role.Admin);
         (await service.DeleteProjectAsync(project.Id)).Should().BeTrue();

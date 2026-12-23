@@ -202,7 +202,7 @@ public sealed class NotebookFileServiceSharedRootTests
     private static (Project Project, Notebook Notebook, string Root) SeedProjectWithNotebook(
         ApplicationDbContext ctx, string storagePath)
     {
-        var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "p"  };
         var notebook = new Notebook
         {
             Id = Guid.NewGuid(),

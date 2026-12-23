@@ -70,12 +70,14 @@ public sealed class PublishedConversationStreamingTests : BaseEndpointTest
             .Select(a => a.Id)
             .FirstAsync();
 
+        var teamId = await EnsureTeamIdAsync(db);
         var project = new Project
         {
             Id = Guid.NewGuid(),
             Title = $"Pub Stream Project {Guid.NewGuid():N}",
             Slug = $"pubstream-{Guid.NewGuid():N}",
             Description = "integration",
+            TeamId = teamId,
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);

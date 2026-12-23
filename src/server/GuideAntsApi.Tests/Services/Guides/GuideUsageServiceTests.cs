@@ -37,6 +37,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -94,6 +95,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -144,6 +146,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -218,6 +221,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -295,6 +299,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -335,6 +340,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -432,6 +438,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -540,6 +547,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -641,6 +649,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -714,6 +723,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -849,6 +859,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",
@@ -933,6 +944,7 @@ public sealed class GuideUsageServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",

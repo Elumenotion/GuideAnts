@@ -227,6 +227,7 @@ public sealed class PublishedGuidesAppIdentityEndpointsTests : BaseEndpointTest
             Id = Guid.NewGuid(),
             Title = "AppIdentity Project",
             Slug = $"appidentity-{Guid.NewGuid():N}",
+            TeamId = await EnsureTeamIdAsync(db),
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);

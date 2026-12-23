@@ -69,7 +69,7 @@ public class ConversationManagerTests
 
     private void SeedTestData()
     {
-        var project = new Project { Id = _projectId, Title = "Test Project" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Id = _projectId, Title = "Test Project"  };
         var template = new NotebookTemplate { Id = Guid.NewGuid(), TemplateName = "Test Template" };
         var notebook = new Notebook 
         { 

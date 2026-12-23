@@ -36,7 +36,7 @@ public sealed class MarkdownExtractionServiceTests
         var fileId = Guid.NewGuid();
         await using (var db = new ApplicationDbContext(dbOptions))
         {
-            db.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project"  });
             db.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "Notebook", Slug = "notebook" });
             var notebookFile = new NotebookFile
             {

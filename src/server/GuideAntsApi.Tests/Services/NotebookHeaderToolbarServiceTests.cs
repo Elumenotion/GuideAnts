@@ -30,6 +30,7 @@ public sealed class NotebookHeaderToolbarServiceTests
         await using var db = CreateDb();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
         };
@@ -161,6 +162,7 @@ public sealed class NotebookHeaderToolbarServiceTests
         await using var db = CreateDb();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
         };
@@ -269,6 +271,7 @@ public sealed class NotebookHeaderToolbarServiceTests
         await using var db = CreateDb();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
         };
@@ -367,6 +370,7 @@ public sealed class NotebookHeaderToolbarServiceTests
         await using var db = CreateDb();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
         };
@@ -515,6 +519,7 @@ public sealed class NotebookHeaderToolbarServiceTests
         await using var db = CreateDb();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
         };
@@ -897,6 +902,7 @@ public sealed class NotebookHeaderToolbarServiceTests
     {
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
         };

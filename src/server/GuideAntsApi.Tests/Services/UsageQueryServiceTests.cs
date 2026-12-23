@@ -25,6 +25,7 @@ public sealed class UsageQueryServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Usage Project",
                 Slug = "usage-project",
@@ -115,6 +116,7 @@ public sealed class UsageQueryServiceTests
         {
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Breakdown Project",
                 Slug = "breakdown",

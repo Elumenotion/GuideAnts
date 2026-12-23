@@ -33,6 +33,7 @@ internal static class BackgroundJobTestHelpers
         var notebookId = Guid.NewGuid();
         context.Projects.Add(new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = projectId,
             Title = "Test Project",
             Slug = projectSlug,

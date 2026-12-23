@@ -270,6 +270,8 @@ public sealed class BackgroundJobProcessorLockGateTests
 
         {
 
+            TeamId = Guid.NewGuid(),
+
             Id = projectId,
 
             Title = "Lock Gate Project",

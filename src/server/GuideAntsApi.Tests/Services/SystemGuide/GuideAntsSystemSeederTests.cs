@@ -103,6 +103,14 @@ public sealed class GuideAntsSystemSeederTests
         project.Slug.Should().Be(GuideAntsSystemSeeder.SystemProjectSlug);
         project.Title.Should().Be(GuideAntsSystemSeeder.SystemProjectTitle);
 
+        // The system project belongs to the built-in System team, which has
+        // no creator user and no memberships.
+        var systemTeam = await db.Teams.SingleAsync(t => t.Id == GuideAntsSystemSeeder.SystemTeamId);
+        systemTeam.Name.Should().Be(GuideAntsSystemSeeder.SystemTeamName);
+        systemTeam.CreatedByUserId.Should().BeNull();
+        project.TeamId.Should().Be(GuideAntsSystemSeeder.SystemTeamId);
+        (await db.TeamMemberships.AnyAsync(m => m.TeamId == GuideAntsSystemSeeder.SystemTeamId)).Should().BeFalse();
+
         var guides = await db.Assistants
             .Where(a => a.Kind == AssistantKind.Guide
                         && (a.Name == GuideAntsSystemSeeder.UserGuideName

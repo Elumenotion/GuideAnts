@@ -34,7 +34,7 @@ public class ProjectFolderServiceTests
         _configurationMock.Setup(c => c["FileStorage:Path"]).Returns(_tempDirectory);
 
         _projectId = Guid.NewGuid();
-        _context.Projects.Add(new Project { Id = _projectId, Title = "Test Project" });
+        _context.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = _projectId, Title = "Test Project"  });
         _context.SaveChanges();
 
         var scopeFactory = CreateScopeFactory(_context);

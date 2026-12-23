@@ -54,7 +54,7 @@ public sealed class AdminTeamServiceTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, Guid? teamId, string slug)
+    private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, Guid teamId, string slug)
     {
         var project = new Project
         {
@@ -121,16 +121,19 @@ public sealed class AdminTeamServiceTests
         var team = await SeedTeamAsync(db, admin.Id);
         await SeedMembershipAsync(db, team.Id, admin.Id, TeamRole.Owner);
         await SeedMembershipAsync(db, team.Id, member.Id, TeamRole.Contributor);
+        var otherTeam = await SeedTeamAsync(db, admin.Id);
         await SeedProjectAsync(db, team.Id, "p-one");
         await SeedProjectAsync(db, team.Id, "p-two");
-        await SeedProjectAsync(db, null, "p-other");
+        await SeedProjectAsync(db, otherTeam.Id, "p-other");
         var service = CreateService(db);
 
         var teams = await service.ListTeamsAsync();
 
-        teams.Should().ContainSingle()
-            .Which.Should().Match<TeamSummaryDto>(summary =>
-                summary.TeamId == team.Id && summary.MemberCount == 2 && summary.ProjectCount == 2);
+        teams.Should().HaveCount(2);
+        teams.Single(s => s.TeamId == team.Id).Should().Match<TeamSummaryDto>(summary =>
+            summary.TeamId == team.Id && summary.MemberCount == 2 && summary.ProjectCount == 2);
+        teams.Single(s => s.TeamId == otherTeam.Id).Should().Match<TeamSummaryDto>(summary =>
+            summary.TeamId == otherTeam.Id && summary.MemberCount == 0 && summary.ProjectCount == 1);
     }
 
     [TestMethod]

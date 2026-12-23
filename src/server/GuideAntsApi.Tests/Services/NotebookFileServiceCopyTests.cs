@@ -67,7 +67,7 @@ public class NotebookFileServiceCopyTests
 
     private static (Project project, Notebook notebook, string notebookRoot) SeedProjectNotebook(ApplicationDbContext context, string storageRoot)
     {
-        var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
         var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
         context.Projects.Add(project);
         context.Notebooks.Add(notebook);

@@ -94,7 +94,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "My Project", Slug = "my-project" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "My Project", Slug = "my-project"  };
             ctx.Projects.Add(project);
             ctx.SaveChanges();
 
@@ -139,7 +139,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "p"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", Slug = "nb" };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -170,7 +170,7 @@ public sealed class StoragePathResolverTests
             using var ctx = CreateContext();
             var projectId = Guid.NewGuid();
             var notebookId = Guid.NewGuid();
-            var project = new Project { Id = projectId, Title = "P", Slug = "p" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  };
             // Notebook slug 'expected-nb' will NOT exist on disk; a renamed folder will.
             var notebook = new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "expected-nb" };
             ctx.Projects.Add(project);
@@ -203,7 +203,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "alpha" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "alpha"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", Slug = "beta" };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -227,7 +227,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "proj" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "proj"  };
             ctx.Projects.Add(project);
             ctx.SaveChanges();
 
@@ -250,7 +250,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "proj" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "proj"  };
             ctx.Projects.Add(project);
             ctx.SaveChanges();
 
@@ -273,7 +273,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "proj" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "proj"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", Slug = "nb" };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -298,7 +298,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "old-slug" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "old-slug"  };
             ctx.Projects.Add(project);
             ctx.SaveChanges();
 
@@ -327,7 +327,7 @@ public sealed class StoragePathResolverTests
         try
         {
             using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P", Slug = "p" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P", Slug = "p"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", Slug = "nb-old" };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);

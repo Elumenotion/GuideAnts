@@ -42,7 +42,8 @@ public class ProjectContentFileVersioningEndpointsTests : BaseEndpointTest
         var project = new Project
         {
             Title = "Versioning Test Project",
-            Description = "Test"
+            Description = "Test",
+            TeamId = await EnsureTeamIdAsync(context)
         };
         context.Projects.Add(project);
 

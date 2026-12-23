@@ -31,7 +31,7 @@ public sealed class NotebookServiceSkillPayloadCopyTests
 
             var projectId = Guid.NewGuid();
             var guideId = Guid.NewGuid();
-            context.Projects.Add(new Project { Id = projectId, Title = "Skill Copy Project" });
+            context.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Skill Copy Project"  });
             context.Assistants.Add(new Assistant
             {
                 Id = guideId,

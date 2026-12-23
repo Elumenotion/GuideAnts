@@ -33,7 +33,7 @@ public class NotebookServiceTests
         _context = new ApplicationDbContext(options);
 
         _projectId = Guid.NewGuid();
-        _context.Projects.Add(new Project { Id = _projectId, Title = "Test Project" });
+        _context.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = _projectId, Title = "Test Project"  });
 
         _defaultGuide = new Assistant
         {

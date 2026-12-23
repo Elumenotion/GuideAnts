@@ -23,7 +23,7 @@ public sealed class NotebookFileServiceMountRootTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook
             {
                 Id = Guid.NewGuid(),
@@ -94,7 +94,7 @@ public sealed class NotebookFileServiceMountRootTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook
             {
                 Id = Guid.NewGuid(),

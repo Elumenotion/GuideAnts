@@ -105,12 +105,14 @@ public sealed class PublishedConversationModelResolutionTests : BaseEndpointTest
         };
         db.Assistants.Add(guide);
 
+        var teamId = await EnsureTeamIdAsync(db);
         var project = new Project
         {
             Id = Guid.NewGuid(),
             Title = $"Modelless Project {Guid.NewGuid():N}",
             Slug = $"modelless-{Guid.NewGuid():N}",
             Description = "integration",
+            TeamId = teamId,
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);

@@ -114,21 +114,51 @@ public sealed class TeamEnvironmentAndCopyTests
     }
 
     [TestMethod]
-    public async Task CopyGlobalGuideToTeam_same_name_in_team_collides()
+    public async Task CopyGlobalGuideToTeam_existing_team_copy_redirects_to_it()
     {
-        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"copy-collision-{Guid.NewGuid():N}");
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"copy-redirect-{Guid.NewGuid():N}");
         var (db, teamId, _) = SeedCore(options);
 
         var globalGuideId = Guid.NewGuid();
+        var teamCopyId = Guid.NewGuid();
         db.Assistants.AddRange(
             new Assistant { Id = globalGuideId, Name = "Same Name", Kind = AssistantKind.Guide, Created = DateTime.UtcNow },
-            new Assistant { Name = "Same Name", Kind = AssistantKind.Guide, OwnerTeamId = teamId, Created = DateTime.UtcNow });
+            new Assistant { Id = teamCopyId, Name = "Same Name", Kind = AssistantKind.Guide, OwnerTeamId = teamId, Created = DateTime.UtcNow });
         await db.SaveChangesAsync();
 
         var service = BuildOwnerService(db);
 
-        var act = async () => await service.CopyGlobalGuideToTeamAsync(teamId, globalGuideId);
-        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*already exists in this scope*");
+        // A team copy already carries the name: the copy endpoint redirects onto the
+        // existing team row instead of dead-ending with 409, so the client's save
+        // lands on the copy and the global row is never written.
+        var result = await service.CopyGlobalGuideToTeamAsync(teamId, globalGuideId);
+
+        result.Id.Should().Be(teamCopyId);
+        result.OwnerTeamId.Should().Be(teamId);
+        (await db.Assistants.AsNoTracking().CountAsync(a => a.Id == globalGuideId && a.OwnerTeamId == null))
+            .Should().Be(1);
+        (await db.Assistants.AsNoTracking().CountAsync(a => a.OwnerTeamId == teamId)).Should().Be(1);
+    }
+
+    [TestMethod]
+    public async Task CopyGlobalGuideToTeam_already_copied_id_redirects_to_team_row()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"copy-already-{Guid.NewGuid():N}");
+        var (db, teamId, _) = SeedCore(options);
+
+        var teamGuideId = Guid.NewGuid();
+        db.Assistants.Add(
+            new Assistant { Id = teamGuideId, Name = "Team Guide", Kind = AssistantKind.Guide, OwnerTeamId = teamId, Created = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+
+        var service = BuildOwnerService(db);
+
+        // The id is no longer global (already copied): hand back the team row so a
+        // stale client retry lands on the copy instead of 404/409.
+        var result = await service.CopyGlobalGuideToTeamAsync(teamId, teamGuideId);
+
+        result.Id.Should().Be(teamGuideId);
+        result.OwnerTeamId.Should().Be(teamId);
     }
 
     [TestMethod]
@@ -211,6 +241,52 @@ public sealed class TeamEnvironmentAndCopyTests
         var act = async () => await service.SaveGuideEnvironmentAsync(teamId, guideId, otherProjectId,
             [new GuideAntsApi.Models.EnvironmentVariableDto("V", "v", IsSecret: false)]);
         await act.Should().ThrowAsync<NotFoundException>();
+    }
+
+    [TestMethod]
+    public async Task GetGuideAsync_details_carry_owner_scope_tag()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"details-owner-{Guid.NewGuid():N}");
+        var (db, teamId, _) = SeedCore(options);
+
+        var globalGuideId = Guid.NewGuid();
+        var teamGuideId = Guid.NewGuid();
+        db.Assistants.AddRange(
+            new Assistant { Id = globalGuideId, Name = "Global Guide", Kind = AssistantKind.Guide, Created = DateTime.UtcNow },
+            new Assistant { Id = teamGuideId, Name = "Team Guide", Kind = AssistantKind.Guide, OwnerTeamId = teamId, Created = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+
+        var service = BuildOwnerService(db);
+
+        // The editor's copy-on-edit gate reads OwnerTeamId off the DETAILS response;
+        // it must report the owning scope (null = global, else the team).
+        var globalDetails = await service.GetGuideAsync(teamId, globalGuideId);
+        var teamDetails = await service.GetGuideAsync(teamId, teamGuideId);
+
+        globalDetails!.Guide.OwnerTeamId.Should().BeNull();
+        teamDetails!.Guide.OwnerTeamId.Should().Be(teamId);
+    }
+
+    [TestMethod]
+    public async Task GetAssistantAsync_details_carry_owner_scope_tag()
+    {
+        var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"details-owner-a-{Guid.NewGuid():N}");
+        var (db, teamId, _) = SeedCore(options);
+
+        var globalAssistantId = Guid.NewGuid();
+        var teamAssistantId = Guid.NewGuid();
+        db.Assistants.AddRange(
+            new Assistant { Id = globalAssistantId, Name = "Global Assistant", Kind = AssistantKind.Assistant, Created = DateTime.UtcNow },
+            new Assistant { Id = teamAssistantId, Name = "Team Assistant", Kind = AssistantKind.Assistant, OwnerTeamId = teamId, Created = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+
+        var service = BuildOwnerService(db);
+
+        var globalDetails = await service.GetAssistantAsync(teamId, globalAssistantId);
+        var teamDetails = await service.GetAssistantAsync(teamId, teamAssistantId);
+
+        globalDetails!.Assistant.OwnerTeamId.Should().BeNull();
+        teamDetails!.Assistant.OwnerTeamId.Should().Be(teamId);
     }
 
     private static GuideAntsApi.Services.Guides.GuidesService BuildOwnerService(ApplicationDbContext db)

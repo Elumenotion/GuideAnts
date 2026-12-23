@@ -19,6 +19,11 @@ vi.mock('../../../../services/api', () => ({
         getProjectPublishedApi: vi.fn(),
       },
     },
+    teamGuides: {
+      assistants: {
+        list: vi.fn(),
+      },
+    },
   },
 }));
 
@@ -202,5 +207,35 @@ describe('SandboxWireApiPanel', () => {
     const projectRadio = await screen.findByRole('radio', { name: "This project's published API" });
     expect(projectRadio).toBeChecked();
     expect(screen.queryByLabelText('Target assistant')).not.toBeInTheDocument();
+  });
+  it('loads crew assistants in team context from team + global catalogs', async () => {
+    vi.mocked(api.teamGuides.assistants.list).mockResolvedValue([
+      { id: 'crew-1', name: 'Researcher' },
+      { id: 'guide-1', name: 'Owner' },
+    ]);
+    vi.mocked(api.guides.catalogs.globalAssistants).mockResolvedValue([
+      { id: 'crew-2', name: 'Writer' },
+      { id: 'crew-3', name: 'Not in crew' },
+    ]);
+
+    render(
+      <SandboxWireApiPanel
+        teamId="team-1"
+        guideId="guide-1"
+        crewMemberIds={['crew-1', 'crew-2']}
+        config={{ enabled: true }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(api.teamGuides.assistants.list).toHaveBeenCalledWith('team-1');
+      expect(screen.getByRole('option', { name: 'Researcher' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Writer' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('option', { name: 'Owner' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Not in crew' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: "This project's published API" })).not.toBeInTheDocument();
+    expect(api.projects.notebookTemplates.getAssistants).not.toHaveBeenCalled();
   });
 });

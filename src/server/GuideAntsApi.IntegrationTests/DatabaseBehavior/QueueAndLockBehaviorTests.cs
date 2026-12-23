@@ -89,7 +89,7 @@ public sealed class QueueAndLockBehaviorTests
         {
             await db.ProjectUserRoles.Where(r => _userIds.Contains(r.UserId)).ExecuteDeleteAsync();
             await db.TeamMemberships.Where(m => _userIds.Contains(m.UserId)).ExecuteDeleteAsync();
-            await db.Teams.Where(t => _userIds.Contains(t.CreatedByUserId)).ExecuteDeleteAsync();
+            await db.Teams.Where(t => t.CreatedByUserId != null && _userIds.Contains(t.CreatedByUserId.Value)).ExecuteDeleteAsync();
             await db.UserRoles.Where(r => _userIds.Contains(r.UserId)).ExecuteDeleteAsync();
             await db.Users.Where(u => _userIds.Contains(u.Id)).ExecuteDeleteAsync();
         }
@@ -290,7 +290,9 @@ public sealed class QueueAndLockBehaviorTests
                 return (waited, await db.Users.CountAsync());
             }, logger);
 
-            waited.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(200));
+            // SQL Server's sp_getapplock uses the system lock timer, which can return -1 slightly
+            // before the nominal @LockTimeout (observed 187ms for a 200ms timeout), so allow 25% slack.
+            waited.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(150));
             waited.Should().BeLessThan(TimeSpan.FromSeconds(5));
             users.Should().BeGreaterThanOrEqualTo(0);
             if (TestContainerManager.Instance.Provider == DatabaseProvider.Postgres)
@@ -641,8 +643,14 @@ public sealed class QueueAndLockBehaviorTests
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
         await db.ProjectUserRoles.ExecuteDeleteAsync();
         await db.TeamMemberships.ExecuteDeleteAsync();
-        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(p => p.TeamId, (Guid?)null));
-        await db.Teams.ExecuteDeleteAsync();
+        // Projects must always have a team (NOT NULL TeamId): re-point every
+        // project at the System team first so the Teams delete below cannot
+        // leave an orphaned TeamId behind.
+        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(
+            p => p.TeamId,
+            GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId));
+        await db.Teams.Where(tm => tm.Id != GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId)
+            .ExecuteDeleteAsync();
         await db.UserRoles.ExecuteDeleteAsync();
         await db.Users.ExecuteDeleteAsync();
     }

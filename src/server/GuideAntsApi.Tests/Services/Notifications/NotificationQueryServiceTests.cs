@@ -155,7 +155,7 @@ public sealed class NotificationQueryServiceTests
     [TestMethod]
     public async Task List_NotificationInSoftDeletedProject_Hidden()
     {
-        var project = new Project { Title = "p", Description = "d", Deleted = true };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "p", Description = "d", Deleted = true  };
         await using (var db = new ApplicationDbContext(_options))
         {
             db.Projects.Add(project);
