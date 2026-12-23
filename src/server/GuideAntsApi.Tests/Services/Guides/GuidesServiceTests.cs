@@ -97,6 +97,7 @@ public sealed class GuidesServiceTests
         var systemProjectId = Guid.NewGuid();
         context.Projects.Add(new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = systemProjectId,
             Title = "GuideAnts System",
             IsSystemProject = true
@@ -177,8 +178,8 @@ public sealed class GuidesServiceTests
     {
         var options = BackgroundJobTestHelpers.CreateInMemoryOptions($"guide-env-project-{Guid.NewGuid():N}");
         await using var context = new ApplicationDbContext(options);
-        var projectA = new Project { Title = "Project A", Slug = "project-a" };
-        var projectB = new Project { Title = "Project B", Slug = "project-b" };
+        var projectA = new Project { TeamId = Guid.NewGuid(),  Title = "Project A", Slug = "project-a"  };
+        var projectB = new Project { TeamId = Guid.NewGuid(),  Title = "Project B", Slug = "project-b"  };
         context.Projects.AddRange(projectA, projectB);
         await context.SaveChangesAsync();
 

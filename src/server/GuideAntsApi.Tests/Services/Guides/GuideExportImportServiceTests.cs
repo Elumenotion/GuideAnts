@@ -597,6 +597,7 @@ public sealed class GuideExportImportServiceTests
 
             seed.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Project",
                 Slug = "project",

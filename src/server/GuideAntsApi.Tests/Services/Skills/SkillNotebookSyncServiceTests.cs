@@ -58,7 +58,7 @@ public sealed class SkillNotebookSyncServiceTests : IDisposable
 
         await using (var db = new ApplicationDbContext(options))
         {
-            db.Projects.Add(new Project { Id = projectId, Title = "Push Project" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Push Project"  });
             db.Assistants.Add(new Assistant
             {
                 Id = guideId,
@@ -299,7 +299,7 @@ public sealed class SkillNotebookSyncServiceTests : IDisposable
 
         await using (var db = new ApplicationDbContext(h.Options))
         {
-            db.Projects.Add(new Project { Id = otherProject, Title = "Other" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = otherProject, Title = "Other"  });
             db.Assistants.Add(new Assistant
             {
                 Id = otherGuide, Name = "Other Guide", Kind = AssistantKind.Guide,
@@ -500,7 +500,7 @@ public sealed class SkillNotebookSyncServiceTests : IDisposable
 
         await using (var db = new ApplicationDbContext(options))
         {
-            db.Projects.Add(new Project { Id = projectId, Title = "Combined" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Combined"  });
             foreach (var (id, name, kind) in new[]
                      {
                          (sourceId, "Source", AssistantKind.Guide),

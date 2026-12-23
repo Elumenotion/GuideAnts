@@ -66,11 +66,13 @@ public sealed class UsageEndpointsTests : BaseEndpointTest
         using var scope = SharedFactory!.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var projectId = Guid.NewGuid();
+        var teamId = await ProjectAccessTestSeeding.EnsureDefaultTeamIdAsync(SharedFactory!.Services);
         db.Projects.Add(new Project
         {
             Id = projectId,
             Title = "Usage Test Project",
             Slug = $"usage-{projectId:N}",
+            TeamId = teamId,
             Created = DateTime.UtcNow
         });
 

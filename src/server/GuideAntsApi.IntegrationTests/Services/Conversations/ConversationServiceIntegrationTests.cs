@@ -2703,8 +2703,11 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
     // ----- GetUserConversationsAsync: TeamName projection -----
 
     [TestMethod]
-    public async Task GetUserConversations_projects_team_name_and_null_for_teamless_projects()
+    public async Task GetUserConversations_projects_team_name_for_every_project()
     {
+        // Every project belongs to a team (NOT NULL TeamId), so every
+        // conversation projection carries a team name. The second project
+        // uses a different team to prove the projection follows the project.
         var currentUserId = Guid.NewGuid();
         SetupAuthentication(userId: currentUserId, email: "teamname@example.com", name: "Team Name User");
 
@@ -2777,45 +2780,54 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
                 Created = DateTime.UtcNow.AddHours(-1)
             });
 
-            var teamlessProject = new Project
+            var otherTeam = new GuideAntsApi.DataModel.Models.Team
             {
                 Id = Guid.NewGuid(),
-                Title = $"P8 Teamless Project {Guid.NewGuid():N}",
-                Slug = $"p8-free-{Guid.NewGuid():N}",
+                Name = "P8 Other Team",
+                CreatedByUserId = ProjectAccessTestSeeding.DefaultUserId
+            };
+            db.Teams.Add(otherTeam);
+            await db.SaveChangesAsync();
+
+            var secondProject = new Project
+            {
+                Id = Guid.NewGuid(),
+                Title = $"P8 Second Project {Guid.NewGuid():N}",
+                Slug = $"p8-second-{Guid.NewGuid():N}",
                 Description = "integration",
-                TeamId = null,
+                TeamId = otherTeam.Id,
                 Created = DateTime.UtcNow
             };
-            db.Projects.Add(teamlessProject);
+            db.Projects.Add(secondProject);
             await db.SaveChangesAsync();
 
             db.ProjectUserRoles.Add(new ProjectUserRole
             {
-                ProjectId = teamlessProject.Id,
+                ProjectId = secondProject.Id,
                 UserId = currentUserId,
                 Role = ProjectRole.Owner
             });
             await db.SaveChangesAsync();
 
-            var teamlessNotebook = new Notebook
+            var secondNotebook = new Notebook
             {
                 Id = Guid.NewGuid(),
-                Title = $"P8 Teamless Notebook {Guid.NewGuid():N}",
-                Slug = $"p8-fnb-{Guid.NewGuid():N}",
-                ProjectId = teamlessProject.Id,
+                Title = $"P8 Second Notebook {Guid.NewGuid():N}",
+                Slug = $"p8-snb-{Guid.NewGuid():N}",
+                ProjectId = secondProject.Id,
                 GuideId = guideId,
                 Created = DateTime.UtcNow
             };
-            db.Notebooks.Add(teamlessNotebook);
+            db.Notebooks.Add(secondNotebook);
             await db.SaveChangesAsync();
 
-            var teamlessConv = new NotebookConversation { NotebookId = teamlessNotebook.Id, Title = "P8 teamless conversation", Created = DateTime.UtcNow.AddHours(-3) };
-            db.NotebookConversations.Add(teamlessConv);
+            var secondConv = new NotebookConversation { NotebookId = secondNotebook.Id, Title = "P8 second conversation", Created = DateTime.UtcNow.AddHours(-3) };
+            db.NotebookConversations.Add(secondConv);
             await db.SaveChangesAsync();
-            AddTurn(db, teamlessConv.Id, 1);
+            AddTurn(db, secondConv.Id, 1);
             db.NotebookConversationMessages.Add(new NotebookConversationMessage
             {
-                NotebookConversationId = teamlessConv.Id,
+                NotebookConversationId = secondConv.Id,
                 TurnIndex = 1,
                 MessageSequence = 1,
                 Role = DataModelChatRole.User,
@@ -2834,8 +2846,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
         var teamed = result.Items.Single(i => i.Title == "P8 teamed conversation");
         teamed.TeamName.Should().Be(teamName);
 
-        var teamless = result.Items.Single(i => i.Title == "P8 teamless conversation");
-        teamless.TeamName.Should().BeNull();
+        var second = result.Items.Single(i => i.Title == "P8 second conversation");
+        second.TeamName.Should().Be("P8 Other Team");
     }
 
     // ----- SearchConversationsAsync (scoped full-text search, weight, ordering) -----

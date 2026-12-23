@@ -111,7 +111,7 @@ public sealed class SandboxWireEnvironmentProvisionerTests
             IsActive = true,
             SandboxWireApiConfigJson = """{"enabled":true,"targetMode":"projectApi"}""",
         });
-        db.Projects.Add(new Project { Id = projectId, Title = "Test Project", Slug = "test-project-" + projectId.ToString("N")[..8] });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Test Project", Slug = "test-project-" + projectId.ToString("N")[..8]  });
         db.ProjectPublishedApis.Add(new ProjectPublishedApi
         {
             ProjectId = projectId,
@@ -182,7 +182,7 @@ public sealed class SandboxWireEnvironmentProvisionerTests
             IsActive = true,
             SandboxWireApiConfigJson = """{"enabled":true,"targetMode":"projectApi"}""",
         });
-        db.Projects.Add(new Project { Id = projectId, Title = "Test Project", Slug = "test-project-" + projectId.ToString("N")[..8] });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Test Project", Slug = "test-project-" + projectId.ToString("N")[..8]  });
         db.ProjectPublishedApis.Add(new ProjectPublishedApi
         {
             ProjectId = projectId,
@@ -241,7 +241,7 @@ public sealed class SandboxWireEnvironmentProvisionerTests
             SandboxWireApiConfigJson =
                 $$"""{"enabled":true,"targetMode":"projectApi","targetAssistantId":"{{staleTargetId}}"}""",
         });
-        db.Projects.Add(new Project { Id = projectId, Title = "Test Project", Slug = "test-project-" + projectId.ToString("N")[..8] });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Test Project", Slug = "test-project-" + projectId.ToString("N")[..8]  });
         db.ProjectPublishedApis.Add(new ProjectPublishedApi { ProjectId = projectId, Active = true });
         await db.SaveChangesAsync();
 

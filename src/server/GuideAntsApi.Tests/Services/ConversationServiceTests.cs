@@ -84,7 +84,7 @@ public class ConversationServiceTests
             broadcastHubMock.Object);
 
         // Seed notebook
-        var project = new Project { Id = Guid.NewGuid(), Title = "Proj" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "Proj"  };
         var notebook = new Notebook { Id = Guid.NewGuid(), Title = "NB", Project = project };
         _db.Projects.Add(project);
         _db.Notebooks.Add(notebook);

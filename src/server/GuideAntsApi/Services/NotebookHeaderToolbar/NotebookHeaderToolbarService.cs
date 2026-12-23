@@ -228,7 +228,7 @@ public sealed class NotebookHeaderToolbarService : INotebookHeaderToolbarService
                     var toolbarTeamId = await _db.Notebooks
                         .AsNoTracking()
                         .Where(n => n.Id == notebookId)
-                        .Select(n => n.Project.TeamId)
+                        .Select(n => (Guid?)n.Project.TeamId)
                         .FirstOrDefaultAsync(cancellationToken)
                         .ConfigureAwait(false);
                     var assistantRow = await _db.Assistants

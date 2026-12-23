@@ -292,7 +292,9 @@ describe('ProjectSidebar extended coverage', () => {
     expect(screen.queryByText('Guides')).not.toBeInTheDocument();
     expect(screen.getAllByText('Team Guides')).toHaveLength(1);
     await user.click(screen.getByText('Team Guides'));
-    expect(mockNavigate).toHaveBeenCalledWith('/teams/t1/guides');
+    // The projectId query param scopes the Team Guides dashboard to this project
+    // (GuidesDashboard reads searchParams.get('projectId')).
+    expect(mockNavigate).toHaveBeenCalledWith('/teams/t1/guides?projectId=p1');
   });
 
   it('hides the Team Guides entry for a user without team ownership (Admin without membership, Q3)', () => {

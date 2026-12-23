@@ -291,8 +291,15 @@ public class AuthEndpointsTests
         await db.UserProjectContextOptions.ExecuteDeleteAsync();
         await db.ProjectUserRoles.ExecuteDeleteAsync();
         await db.TeamMemberships.ExecuteDeleteAsync();
-        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(pr => pr.TeamId, (Guid?)null));
-        await db.Teams.ExecuteDeleteAsync();
+        // Projects.TeamId is NOT NULL: re-point every project at the System
+        // team (created by the EnforceProjectTeam migration) instead of
+        // nulling it, so the Teams wipe below cannot orphan a TeamId.
+        await db.Projects.ExecuteUpdateAsync(set => set.SetProperty(
+            pr => pr.TeamId,
+            GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId));
+        await db.Teams
+            .Where(tm => tm.Id != GuideAntsApi.Services.Bootstrap.GuideAntsSystemSeeder.SystemTeamId)
+            .ExecuteDeleteAsync();
         await db.UserRoles.ExecuteDeleteAsync();
         await db.Users.ExecuteDeleteAsync();
     }

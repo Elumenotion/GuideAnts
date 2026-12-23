@@ -21,6 +21,7 @@ public sealed class ConversationLockRestartReconciliationTests
         {
             db.Projects.Add(new Project
             {
+                TeamId = Guid.NewGuid(),
                 Id = projectId,
                 Title = "Restart Lock Project",
                 Slug = "restart-lock-project",

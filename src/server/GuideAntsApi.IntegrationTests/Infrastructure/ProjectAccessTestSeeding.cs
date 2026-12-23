@@ -19,6 +19,57 @@ internal static class ProjectAccessTestSeeding
     public static Task EnsureDefaultUserTeamAsync(IServiceProvider services, Role role = Role.Admin)
         => EnsureUserTeamAsync(services, DefaultUserId, "Integration Test User", "integration.user@guideants.local", role);
 
+    /// <summary>
+    /// Returns the default integration user's team id, seeding the team if
+    /// needed. Every project must belong to a team (NOT NULL TeamId), so
+    /// endpoint tests that seed projects directly use this for the team id.
+    /// </summary>
+    public static async Task<Guid> EnsureDefaultTeamIdAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var membership = await db.TeamMemberships
+            .AsNoTracking()
+            .Where(m => m.UserId == DefaultUserId)
+            .Select(m => (Guid?)m.TeamId)
+            .FirstOrDefaultAsync();
+        if (membership is not null)
+        {
+            return membership.Value;
+        }
+
+        var user = await db.Users.FindAsync(DefaultUserId);
+        if (user is null)
+        {
+            user = new User
+            {
+                Id = DefaultUserId,
+                Name = "Integration Test User",
+                Email = "integration.user@guideants.local",
+                ApprovedAt = DateTime.UtcNow
+            };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+        }
+
+        var team = new GuideAntsApi.DataModel.Models.Team
+        {
+            Name = "Integration Test Team",
+            CreatedByUserId = DefaultUserId
+        };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+        db.TeamMemberships.Add(new TeamMembership
+        {
+            TeamId = team.Id,
+            UserId = DefaultUserId,
+            Role = TeamRole.Owner
+        });
+        await db.SaveChangesAsync();
+        return team.Id;
+    }
+
     public static async Task EnsureUserTeamAsync(IServiceProvider services, Guid userId, string name, string email, Role role = Role.Admin)
     {
         using var scope = services.CreateScope();

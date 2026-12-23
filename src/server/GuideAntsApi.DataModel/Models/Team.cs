@@ -13,8 +13,11 @@ namespace GuideAntsApi.DataModel.Models
         [StringLength(200)]
         public string Name { get; set; } = string.Empty;
 
-        [Required]
-        public Guid CreatedByUserId { get; set; }
+        /// <summary>
+        /// Admin who created the team. Null only for the built-in System team,
+        /// which exists before any user account does (bootstrap seeder).
+        /// </summary>
+        public Guid? CreatedByUserId { get; set; }
 
         public User? CreatedByUser { get; set; }
 

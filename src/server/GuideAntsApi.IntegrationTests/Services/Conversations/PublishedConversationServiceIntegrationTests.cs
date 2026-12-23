@@ -44,12 +44,14 @@ public sealed class PublishedConversationServiceIntegrationTests : BaseEndpointT
             .Select(a => a.Id)
             .FirstAsync();
 
+        var teamId = await EnsureTeamIdAsync(db);
         var project = new Project
         {
             Id = Guid.NewGuid(),
             Title = $"Pub Conv Project {Guid.NewGuid():N}",
             Slug = $"pub-{Guid.NewGuid():N}",
             Description = "integration",
+            TeamId = teamId,
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);

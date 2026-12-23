@@ -25,7 +25,11 @@ public interface ISkillInstallService
     /// name (pinned install, forked copy, or plain same-name copy). Existence-scoped: guides
     /// without the skill are untouched and nothing is installed anywhere new.
     /// </summary>
+    /// <param name="teamId">When set, only guides owned by this team are
+    /// pushed (and counted); global guides are excluded. Null keeps the
+    /// original every-guide behavior for the global admin surface.</param>
     Task<SkillPushToGuidesResultDto> PushToGuidesAsync(
         string skillName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default);
 }

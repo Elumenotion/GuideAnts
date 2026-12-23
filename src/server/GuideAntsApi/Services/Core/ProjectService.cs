@@ -41,6 +41,8 @@ public class ProjectService(
     // explicitly via ForUnitTests().
     private bool IsUnitTestMode { get; init; }
 
+    private const string UnitTestFixtureTeamName = "Unit Test Team";
+
     /// <summary>
     /// Test-only construction with membership enforcement explicitly disabled.
     /// Production code must never call this: DI always supplies both access
@@ -209,16 +211,12 @@ public class ProjectService(
         Guid? currentUserId,
         CancellationToken cancellationToken = default)
     {
-        string? teamName = null;
-        if (project.TeamId.HasValue)
-        {
-            teamName = await context.Teams
-                .AsNoTracking()
-                .Where(t => t.Id == project.TeamId.Value)
-                .Select(t => t.Name)
-                .SingleOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
-        }
+        var teamName = await context.Teams
+            .AsNoTracking()
+            .Where(t => t.Id == project.TeamId)
+            .Select(t => t.Name)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         var userRoles = await context.ProjectUserRoles
             .AsNoTracking()
@@ -291,13 +289,19 @@ public class ProjectService(
 
             createProjectDto = createProjectDto with { TeamId = teamId };
         }
+        else if (createProjectDto.TeamId is null)
+        {
+            // Unit-test mode (enforcement opted out): every project must still
+            // belong to a team, so fall back to a shared test team row.
+            createProjectDto = createProjectDto with { TeamId = await EnsureUnitTestFixtureTeamAsync(context).ConfigureAwait(false) };
+        }
 
         var project = new Project
         {
             Title = createProjectDto.Title,
             Slug = await GenerateUniqueProjectSlugAsync(context, createProjectDto.Title),
             Description = createProjectDto.Description ?? string.Empty,
-            TeamId = createProjectDto.TeamId
+            TeamId = createProjectDto.TeamId ?? throw new InvalidOperationException("A project must belong to a team.")
         };
 
         context.Projects.Add(project);
@@ -461,7 +465,7 @@ public class ProjectService(
         ).ToListAsync();
 
         var teamNames = new Dictionary<Guid, string>();
-        var teamIds = projects.Where(p => p.TeamId.HasValue).Select(p => p.TeamId!.Value).Distinct().ToList();
+        var teamIds = projects.Select(p => p.TeamId).Distinct().ToList();
         if (teamIds.Count > 0)
         {
             teamNames = await context.Teams
@@ -505,7 +509,7 @@ public class ProjectService(
             p.HomePageContentFileId,
             true,
             p.TeamId,
-            p.TeamId.HasValue && teamNames.TryGetValue(p.TeamId.Value, out var teamName) ? teamName : null,
+            teamNames.TryGetValue(p.TeamId, out var teamName) ? teamName : null,
             callerRoles.TryGetValue(p.Id, out var callerRole) ? callerRole : null
         )).ToList();
     }
@@ -636,6 +640,31 @@ public class ProjectService(
         return true;
     }
 
+    private static async Task<Guid> EnsureUnitTestFixtureTeamAsync(ApplicationDbContext context)
+    {
+        var existing = await context.Teams
+            .AsNoTracking()
+            .Where(team => team.Name == UnitTestFixtureTeamName)
+            .Select(team => team.Id)
+            .FirstOrDefaultAsync()
+            .ConfigureAwait(false);
+        if (existing != Guid.Empty)
+        {
+            return existing;
+        }
+
+        var teamId = Guid.NewGuid();
+        context.Teams.Add(new DataModel.Models.Team
+        {
+            Id = teamId,
+            Name = UnitTestFixtureTeamName,
+            CreatedByUserId = null,
+            Created = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        return teamId;
+    }
+
     public async Task<ProjectDto?> CopyProjectAsync(Guid projectId)
     {
         await EnsureAsync(projectId, ProjectRole.Contributor).ConfigureAwait(false);
@@ -685,6 +714,12 @@ public class ProjectService(
                 Description = sourceProject.Description,
                 TeamId = sourceProject.TeamId
             };
+            // Every project must belong to a team. The source is guaranteed to
+            // have one (NOT NULL column); keep the guard as a tripwire.
+            if (newProject.TeamId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Cannot copy a project with no team.");
+            }
 
             context.Projects.Add(newProject);
             await context.SaveChangesAsync();
@@ -708,11 +743,11 @@ public class ProjectService(
             // the new project, at the project role their membership grants in
             // this team. The copier stays Owner (the row above); existing rows
             // are left alone.
-            if (newProject.TeamId.HasValue && copierUserId.HasValue)
+            if (copierUserId.HasValue)
             {
                 var memberships = await context.TeamMemberships
                     .AsNoTracking()
-                    .Where(membership => membership.TeamId == newProject.TeamId.Value)
+                    .Where(membership => membership.TeamId == newProject.TeamId)
                     .ToListAsync()
                     .ConfigureAwait(false);
                 foreach (var membership in memberships.Where(m => m.UserId != copierUserId.Value))

@@ -67,7 +67,7 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task GetProject_WhenDeleted_ReturnsNull()
     {
-        var project = new Project { Title = "Test", Description = "Desc", Deleted = true };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "Test", Description = "Desc", Deleted = true  };
         _context.Projects.Add(project);
         await _context.SaveChangesAsync();
 
@@ -79,7 +79,7 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task UpdateProject_WhenExists_UpdatesProject()
     {
-        var project = new Project { Title = "Old", Description = "Old Desc" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "Old", Description = "Old Desc"  };
         _context.Projects.Add(project);
         await _context.SaveChangesAsync();
 
@@ -102,7 +102,7 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task DeleteProject_WhenEmpty_RemovesProject()
     {
-        var project = new Project { Title = "P", Description = "D" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "P", Description = "D"  };
         _context.Projects.Add(project);
         await _context.SaveChangesAsync();
 
@@ -115,7 +115,7 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task DeleteProject_WhenHasContent_HardDeletesProject()
     {
-        var project = new Project { Title = "P", Slug = "p", Description = "D" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "P", Slug = "p", Description = "D"  };
         _context.Projects.Add(project);
         _context.Notebooks.Add(new Notebook { Title = "NB", Slug = "nb", Project = project });
         await _context.SaveChangesAsync();
@@ -130,7 +130,7 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task DeleteProject_WhenNotebookPublishedInactive_RemovesPublicationAndProject()
     {
-        var project = new Project { Title = "P", Slug = "p", Description = "D" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "P", Slug = "p", Description = "D"  };
         var notebook = new Notebook { Title = "NB", Slug = "nb", Project = project };
         var guide = new Assistant { Name = "G" };
         _context.Projects.Add(project);
@@ -150,7 +150,7 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task DeleteProject_WhenNotebookPublishedActive_ThrowsAndKeepsEverything()
     {
-        var project = new Project { Title = "P", Slug = "p", Description = "D" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = "P", Slug = "p", Description = "D"  };
         var notebook = new Notebook { Title = "NB", Slug = "nb", Project = project };
         var guide = new Assistant { Name = "G" };
         _context.Projects.Add(project);
@@ -177,8 +177,8 @@ public class ProjectServiceTests
     [TestMethod]
     public async Task GetProjects_ExcludesDeletedProjects()
     {
-        _context.Projects.Add(new Project { Title = "Active", Description = "A", Deleted = false });
-        _context.Projects.Add(new Project { Title = "Deleted", Description = "D", Deleted = true });
+        _context.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Title = "Active", Description = "A", Deleted = false  });
+        _context.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Title = "Deleted", Description = "D", Deleted = true  });
         await _context.SaveChangesAsync();
 
         var result = (await _projectService.GetProjectsAsync()).ToList();

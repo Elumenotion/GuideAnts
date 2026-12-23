@@ -112,6 +112,7 @@ public sealed class SystemGuideSessionServiceTests
         var fixture = await SeedSystemGuideFixtureAsync(db);
         db.Projects.Add(new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = "Visible Project",
             Slug = "visible-project",
             Description = string.Empty
@@ -173,6 +174,7 @@ public sealed class SystemGuideSessionServiceTests
     {
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Title = GuideAntsSystemSeeder.SystemProjectTitle,
             Slug = GuideAntsSystemSeeder.SystemProjectSlug,
             Description = string.Empty,

@@ -224,6 +224,7 @@ public sealed class NamedStorageMigrationRunnerIntegrationTests : BaseEndpointTe
             Id = projectId,
             Title = "Project " + projectSlug,
             Slug = projectSlug,
+            TeamId = await EnsureTeamIdAsync(db),
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);

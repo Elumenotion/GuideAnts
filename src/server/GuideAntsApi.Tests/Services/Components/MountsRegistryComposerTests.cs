@@ -26,7 +26,7 @@ public sealed class MountsRegistryComposerTests
         // Root deliberately NOT created.
 
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
         db.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb" });
         await db.SaveChangesAsync();
 
@@ -47,7 +47,7 @@ public sealed class MountsRegistryComposerTests
         Directory.CreateDirectory(root);
 
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
         db.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb" });
 
         var mountId = Guid.NewGuid();
@@ -122,7 +122,7 @@ public sealed class MountsRegistryComposerTests
         Directory.CreateDirectory(root);
 
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+        db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
         db.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb" });
         await db.SaveChangesAsync();
 

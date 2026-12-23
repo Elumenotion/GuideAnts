@@ -33,7 +33,7 @@ public sealed class CreateSyntheticUserMessageTests
         using (var seed = new ApplicationDbContext(_options))
         {
             var projectId = Guid.NewGuid();
-            seed.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook
             {
                 Id = NotebookId,

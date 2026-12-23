@@ -52,7 +52,7 @@ public sealed class ProjectTeamServiceTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, Guid? teamId, string slug)
+    private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, Guid teamId, string slug)
     {
         var project = new Project
         {

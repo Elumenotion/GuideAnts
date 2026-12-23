@@ -29,6 +29,7 @@ public sealed class NotificationStoreBehaviorTests
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private NotificationRecorder _recorder = null!;
     private readonly List<Guid> _projectIds = [];
+    private readonly List<Guid> _teamIds = [];
     private readonly List<string> _subjectKeys = [];
     private readonly List<Guid> _jobIds = [];
     private readonly List<Guid> _notebookIds = [];
@@ -62,6 +63,7 @@ public sealed class NotificationStoreBehaviorTests
         await db.ContentFileVersions.Where(v => _projectIds.Contains(v.ContentFile.ProjectId)).ExecuteDeleteAsync();
         await db.ContentFiles.Where(f => _projectIds.Contains(f.ProjectId)).ExecuteDeleteAsync();
         await db.Projects.Where(p => _projectIds.Contains(p.Id)).ExecuteDeleteAsync();
+        await db.Teams.Where(t => _teamIds.Contains(t.Id)).ExecuteDeleteAsync();
     }
 
     private async Task ClearNotificationTablesAsync()
@@ -504,10 +506,21 @@ public sealed class NotificationStoreBehaviorTests
     {
         await using var db = CreateContext();
         var id = Guid.NewGuid();
-        db.Projects.Add(new Project { Id = id, Title = "Notification test project", Slug = $"notif-{id:N}", IsSystemProject = system });
+        var teamId = await EnsureTeamAsync(db);
+        db.Projects.Add(new Project { Id = id, Title = "Notification test project", Slug = $"notif-{id:N}", TeamId = teamId, IsSystemProject = system });
         await db.SaveChangesAsync();
         _projectIds.Add(id);
         return id;
+    }
+
+    /// <summary>A team for the project rows; cleanup deletes it by id.</summary>
+    private async Task<Guid> EnsureTeamAsync(ApplicationDbContext db)
+    {
+        var team = new GuideAntsApi.DataModel.Models.Team { Name = $"notif-team-{Guid.NewGuid():N}" };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+        _teamIds.Add(team.Id);
+        return team.Id;
     }
 
     private async Task<Guid> SeedVersionAsync(Guid projectId, string fileName)

@@ -153,7 +153,7 @@ public sealed class PublishedApiExecutionContextResolver : IPublishedApiExecutio
         var wireTeamId = await _db.Projects
             .AsNoTracking()
             .Where(p => p.Id == publishedGuide.Notebook.ProjectId)
-            .Select(p => p.TeamId)
+            .Select(p => (Guid?)p.TeamId)
             .FirstOrDefaultAsync(ct);
         var executionContext = new PublishedApiExecutionContext(
             PubId: pubId,

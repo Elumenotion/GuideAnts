@@ -28,6 +28,7 @@ public sealed class SkillNotebookSyncService(
 
     public async Task<SkillPushToNotebooksResultDto> PushSkillToNotebooksAsync(
         string skillName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(skillName))
@@ -37,9 +38,18 @@ public sealed class SkillNotebookSyncService(
 
         // Same membership rule as SkillInstallService.PushToGuidesAsync: the guides that have the
         // skill, in any state. Notebooks of every other guide are outside the set.
-        var guideIds = await _context.AssistantSkillMetas
+        var guideQuery = _context.AssistantSkillMetas
             .Where(m => m.SkillName == skillName)
-            .Select(m => m.AssistantId)
+            .Select(m => m.AssistantId);
+        if (teamId != null)
+        {
+            // Team-scoped push: only guides owned by the team.
+            guideQuery = _context.AssistantSkillMetas
+                .Where(m => m.SkillName == skillName
+                            && _context.Assistants.Any(a => a.Id == m.AssistantId && a.OwnerTeamId == teamId))
+                .Select(m => m.AssistantId);
+        }
+        var guideIds = await guideQuery
             .Distinct()
             .ToListAsync(cancellationToken);
 

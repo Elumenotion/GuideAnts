@@ -167,11 +167,13 @@ public sealed class ConversationTurnRecoverySqlIntegrationTests : BaseEndpointTe
             .Select(a => a.Id)
             .FirstAsync();
 
+        var teamId = await EnsureTeamIdAsync(db);
         var project = new Project
         {
             Id = Guid.NewGuid(),
             Title = "Recovery SQL",
             Slug = $"recovery-{Guid.NewGuid():N}",
+            TeamId = teamId,
             Created = DateTime.UtcNow
         };
         db.Projects.Add(project);

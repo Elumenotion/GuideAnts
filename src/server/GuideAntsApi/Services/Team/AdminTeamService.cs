@@ -37,7 +37,7 @@ public sealed record TeamSummaryDto(
     string Name,
     int MemberCount,
     int ProjectCount,
-    Guid CreatedByUserId,
+    Guid? CreatedByUserId,
     DateTime Created);
 
 public sealed record TeamMemberSummaryDto(
@@ -52,7 +52,7 @@ public sealed record TeamMemberSummaryDto(
 public sealed record TeamDetailDto(
     Guid TeamId,
     string Name,
-    Guid CreatedByUserId,
+    Guid? CreatedByUserId,
     DateTime Created,
     int ProjectCount,
     IReadOnlyList<TeamMemberSummaryDto> Members,

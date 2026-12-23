@@ -87,7 +87,7 @@ public sealed class ProjectScheduledJobExecutorTests
             .Options;
         await using (var db = new ApplicationDbContext(options))
         {
-            db.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = $"proj-{Guid.NewGuid():N}" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = $"proj-{Guid.NewGuid():N}"  });
             db.Notebooks.Add(new Notebook
             {
                 Id = notebookId,

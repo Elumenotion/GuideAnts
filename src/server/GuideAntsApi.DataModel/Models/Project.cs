@@ -40,8 +40,13 @@ namespace GuideAntsApi.DataModel.Models
         public ICollection<ProjectAssistantEnvironment> AssistantEnvironments { get; set; } = [];
         public ICollection<ProjectScheduledJob> ScheduledJobs { get; set; } = [];
 
-        public Guid? TeamId { get; set; }
-        public Team? Team { get; set; }
+        /// <summary>
+        /// Owning team. Every project must belong to a team (DB-enforced:
+        /// NOT NULL + FK); the hidden system project belongs to the System team.
+        /// </summary>
+        [Required]
+        public Guid TeamId { get; set; }
+        public Team Team { get; set; } = null!;
         public ICollection<ProjectUserRole> ProjectUserRoles { get; set; } = [];
 
         [Required]

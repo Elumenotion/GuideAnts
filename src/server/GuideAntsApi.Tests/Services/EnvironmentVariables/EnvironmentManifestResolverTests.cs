@@ -19,7 +19,7 @@ public sealed class EnvironmentManifestResolverTests
         BackgroundJobTestHelpers.CreateInMemoryOptions(name);
 
     private static async Task<(ApplicationDbContext Db, Guid ProjectId, Guid TeamId, Guid GuideId, Guid CrewId)> SeedTeamScenarioAsync(
-        DbContextOptions<ApplicationDbContext> options, Guid teamId, Guid? projectTeamId)
+        DbContextOptions<ApplicationDbContext> options, Guid teamId, Guid projectTeamId)
     {
         var db = new ApplicationDbContext(options);
         var projectId = Guid.NewGuid();
@@ -105,13 +105,17 @@ public sealed class EnvironmentManifestResolverTests
     }
 
     [TestMethod]
-    public async Task ProjectWithoutTeamId_ResolvesProjectLayerOnly()
+    public async Task ProjectWithoutTeamEnvironments_ResolvesProjectLayerOnly()
     {
+        // Every project has a team; with no team-level environment rows the
+        // resolver still yields only the project layer.
         var options = CreateOptions($"resolver-noteam-{Guid.NewGuid():N}");
         var projectId = Guid.NewGuid();
         var guideId = Guid.NewGuid();
+        var teamId = Guid.NewGuid();
         await using var db = new ApplicationDbContext(options);
-        db.Projects.Add(new Project { Id = projectId, TeamId = null });
+        db.Teams.Add(new GuideAntsApi.DataModel.Models.Team { Id = teamId, Name = "T", CreatedByUserId = null });
+        db.Projects.Add(new Project { Id = projectId, TeamId = teamId });
         db.Assistants.Add(new Assistant { Id = guideId, Name = "Guide", Kind = AssistantKind.Guide, Created = DateTime.UtcNow });
         db.ProjectAssistantEnvironments.Add(new ProjectAssistantEnvironment
         {

@@ -203,6 +203,7 @@ public sealed class AsciiSlugNormalizationRunnerIntegrationTests : BaseEndpointT
             Id = projectId,
             Title = projectTitle,
             Slug = projectSlug,
+            TeamId = await EnsureTeamIdAsync(db),
             Created = DateTime.UtcNow
         });
 

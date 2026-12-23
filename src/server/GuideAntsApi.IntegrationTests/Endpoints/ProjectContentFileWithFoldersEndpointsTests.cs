@@ -46,7 +46,8 @@ public class ProjectContentFileWithFoldersEndpointsTests : BaseEndpointTest
         _project = new Project
         {
             Title = "Test Project",
-            Description = "Test Description"
+            Description = "Test Description",
+            TeamId = await EnsureTeamIdAsync(context)
         };
         context.Projects.Add(_project);
         await context.SaveChangesAsync();

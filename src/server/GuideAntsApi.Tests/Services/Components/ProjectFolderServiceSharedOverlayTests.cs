@@ -27,7 +27,7 @@ public sealed class ProjectFolderServiceSharedOverlayTests
         try
         {
             await using var db = CreateContext();
-            db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
 
             var folderId = Guid.NewGuid();
             db.SharedWorkingFolders.Add(new SharedWorkingFolder
@@ -77,7 +77,7 @@ public sealed class ProjectFolderServiceSharedOverlayTests
         try
         {
             await using var db = CreateContext();
-            db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
 
             var folderId = Guid.NewGuid();
             db.SharedWorkingFolders.Add(new SharedWorkingFolder
@@ -121,7 +121,7 @@ public sealed class ProjectFolderServiceSharedOverlayTests
         try
         {
             await using var db = CreateContext();
-            db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
 
             var folderId = Guid.NewGuid();
             db.SharedWorkingFolders.Add(new SharedWorkingFolder
@@ -162,7 +162,7 @@ public sealed class ProjectFolderServiceSharedOverlayTests
         try
         {
             await using var db = CreateContext();
-            db.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p" });
+            db.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p"  });
 
             var folderId = Guid.NewGuid();
             db.SharedWorkingFolders.Add(new SharedWorkingFolder

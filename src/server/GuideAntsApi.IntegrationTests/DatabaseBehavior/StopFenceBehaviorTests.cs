@@ -37,6 +37,7 @@ public sealed class StopFenceBehaviorTests
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private ServiceProvider _services = null!;
     private readonly List<Guid> _projectIds = [];
+    private readonly List<Guid> _teamIds = [];
 
     [TestInitialize]
     public async Task TestInitialize()
@@ -66,6 +67,7 @@ public sealed class StopFenceBehaviorTests
                 .ExecuteDeleteAsync();
             await db.Notebooks.Where(n => _projectIds.Contains(n.ProjectId)).ExecuteDeleteAsync();
             await db.Projects.Where(p => _projectIds.Contains(p.Id)).ExecuteDeleteAsync();
+            await db.Teams.Where(t => _teamIds.Contains(t.Id)).ExecuteDeleteAsync();
         }
 
         await _services.DisposeAsync();
@@ -129,7 +131,14 @@ public sealed class StopFenceBehaviorTests
 
     private async Task<(Guid ConversationId, Guid TurnId, Guid ExecutionId)> SeedStreamingTurnAsync()
     {
-        var project = new Project { Title = "Fence test project", Slug = $"fence-{Guid.NewGuid():N}" };
+        var team = new GuideAntsApi.DataModel.Models.Team { Name = $"fence-team-{Guid.NewGuid():N}" };
+        await using (var teamDb = CreateContext())
+        {
+            teamDb.Teams.Add(team);
+            await teamDb.SaveChangesAsync();
+        }
+        _teamIds.Add(team.Id);
+        var project = new Project { Title = "Fence test project", Slug = $"fence-{Guid.NewGuid():N}", TeamId = team.Id };
         _projectIds.Add(project.Id);
         var notebook = new Notebook { Title = "Fence notebook", Slug = $"fence-{Guid.NewGuid():N}", ProjectId = project.Id };
         var conversation = new NotebookConversation { NotebookId = notebook.Id, Title = "Fence conversation" };

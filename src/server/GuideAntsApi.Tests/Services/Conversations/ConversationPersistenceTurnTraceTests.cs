@@ -24,7 +24,7 @@ public sealed class ConversationPersistenceTurnTraceTests
         {
             var projectId = Guid.NewGuid();
             var notebookId = Guid.NewGuid();
-            seed.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook
             {
                 Id = notebookId,
@@ -71,7 +71,7 @@ public sealed class ConversationPersistenceTurnTraceTests
         {
             var projectId = Guid.NewGuid();
             var notebookId = Guid.NewGuid();
-            seed.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook
             {
                 Id = notebookId,

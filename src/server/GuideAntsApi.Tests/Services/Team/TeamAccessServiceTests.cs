@@ -54,7 +54,7 @@ public sealed class TeamAccessServiceTests
 
     private static async Task<Project> SeedProjectAsync(ApplicationDbContext db, string slug = "project")
     {
-        var project = new Project { Title = slug, Slug = slug, Description = string.Empty };
+        var project = new Project { TeamId = Guid.NewGuid(),  Title = slug, Slug = slug, Description = string.Empty  };
         db.Projects.Add(project);
         await db.SaveChangesAsync();
         return project;

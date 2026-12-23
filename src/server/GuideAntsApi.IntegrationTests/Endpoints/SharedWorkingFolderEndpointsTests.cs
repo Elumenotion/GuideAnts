@@ -64,7 +64,8 @@ public sealed class SharedWorkingFolderEndpointsTests : BaseEndpointTest
         var project = new Project
         {
             Title = "Shared Working Folder Test Project",
-            Description = "Integration test project for shared working folders"
+            Description = "Integration test project for shared working folders",
+            TeamId = await EnsureTeamIdAsync(db)
         };
         db.Projects.Add(project);
         await db.SaveChangesAsync();

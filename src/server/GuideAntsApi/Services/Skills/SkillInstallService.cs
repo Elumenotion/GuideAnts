@@ -116,6 +116,7 @@ public sealed class SkillInstallService(ApplicationDbContext context) : ISkillIn
 
     public async Task<SkillPushToGuidesResultDto> PushToGuidesAsync(
         string skillName,
+        Guid? teamId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(skillName))
@@ -129,21 +130,38 @@ public sealed class SkillInstallService(ApplicationDbContext context) : ISkillIn
             ?? throw new InvalidOperationException(
                 $"Catalog skill '{skill.Name}' version {snapshot.Version} has no SKILL.md.");
 
+        // Team-scoped push (team surfaces): only guides owned by the team are
+        // touched, and the without-skill count is the team's own.
+        var holderQuery = _context.Assistants.Where(a =>
+            a.Kind == AssistantKind.Guide
+            && (teamId == null ? true : a.OwnerTeamId == teamId));
+        var scopedHolderIds = await holderQuery.Select(a => a.Id).ToListAsync(cancellationToken);
+        var scopedHolderSet = scopedHolderIds.ToHashSet();
+
         // Membership is by name, in any state: pinned install, forked copy (pin dropped) or a
         // plain same-name local copy. Guides that do not have the skill are not in this set and
         // nothing is installed into them.
         var holders = await _context.AssistantSkillMetas
             .Where(m => m.SkillName == skill.Name)
             .ToListAsync(cancellationToken);
+        if (teamId != null)
+        {
+            holders = holders.Where(m => scopedHolderSet.Contains(m.AssistantId)).ToList();
+        }
 
         var holderAssistantIds = holders.Select(m => m.AssistantId).Distinct().ToList();
         var namesById = await _context.Assistants
             .Where(a => holderAssistantIds.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id, a => a.Name, cancellationToken);
 
-        var guidesWithoutSkill = await _context.Assistants
-            .Where(a => a.Kind == AssistantKind.Guide && !holderAssistantIds.Contains(a.Id))
-            .CountAsync(cancellationToken);
+        var guidesWithoutSkill = teamId == null
+            ? await _context.Assistants
+                .Where(a => a.Kind == AssistantKind.Guide && !holderAssistantIds.Contains(a.Id))
+                .CountAsync(cancellationToken)
+            : await _context.Assistants
+                .Where(a => a.Kind == AssistantKind.Guide && a.OwnerTeamId == teamId
+                            && !holderAssistantIds.Contains(a.Id))
+                .CountAsync(cancellationToken);
 
         var updated = new List<SkillPushGuideResultDto>();
         foreach (var holder in holders.OrderBy(m =>

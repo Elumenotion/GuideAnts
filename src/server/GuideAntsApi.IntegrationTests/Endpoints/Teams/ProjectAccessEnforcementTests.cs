@@ -58,9 +58,9 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     [TestMethod]
     public async Task GetProjects_FiltersToMemberships_AndGlobalAdminWithoutMembershipSeesNone()
     {
-        var (owner, other, _) = await SeedTeamWithOwnerAsync("list");
-        var project1 = await SeedProjectAsync(Services, "P2 List One");
-        var project2 = await SeedProjectAsync(Services, "P2 List Two");
+        var (owner, other, team) = await SeedTeamWithOwnerAsync("list");
+        var project1 = await SeedProjectAsync(Services, "P2 List One", team.Id);
+        var project2 = await SeedProjectAsync(Services, "P2 List Two", team.Id);
         await SeedProjectRoleAsync(Services, project1.Id, owner.Id, ProjectRole.Owner);
         await SeedProjectRoleAsync(Services, project2.Id, other.Id, ProjectRole.Owner);
 
@@ -80,8 +80,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     [TestMethod]
     public async Task NonMember_GetProjectAndDetails_Return404()
     {
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("nonmember");
-        var project = await SeedProjectAsync(Services, "P2 NonMember Project");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("nonmember");
+        var project = await SeedProjectAsync(Services, "P2 NonMember Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
 
         var outsider = await SeedUserAsync(Services, "p2-outsider-nonmember@example.com", Role.Contributor);
@@ -95,8 +95,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     [TestMethod]
     public async Task NonMember_NotebookFolderFileLinkEndpoints_Return404()
     {
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("resources");
-        var project = await SeedProjectAsync(Services, "P2 Resources Project");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("resources");
+        var project = await SeedProjectAsync(Services, "P2 Resources Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await SeedNotebookAsync(Services, project.Id, guideId);
@@ -124,8 +124,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     [TestMethod]
     public async Task Reader_CanReadNotebookAndConversation_ButNotWrite()
     {
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("reader");
-        var project = await SeedProjectAsync(Services, "P2 Reader Project");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("reader");
+        var project = await SeedProjectAsync(Services, "P2 Reader Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await SeedNotebookAsync(Services, project.Id, guideId);
@@ -147,8 +147,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     [TestMethod]
     public async Task Reader_GetSingleConversationAndCompact_EnforcedByProjectRole()
     {
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("convo-enforce");
-        var project = await SeedProjectAsync(Services, "P2 Convo Enforce Project");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("convo-enforce");
+        var project = await SeedProjectAsync(Services, "P2 Convo Enforce Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await SeedNotebookAsync(Services, project.Id, guideId);
@@ -167,8 +167,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     [TestMethod]
     public async Task Contributor_CanWrite_ButCannotDeleteProject()
     {
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("contributor");
-        var project = await SeedProjectAsync(Services, "P2 Contributor Project");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("contributor");
+        var project = await SeedProjectAsync(Services, "P2 Contributor Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await SeedNotebookAsync(Services, project.Id, guideId);
@@ -199,14 +199,15 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
         var owner = await SeedUserAsync(Services, "p2-owner-delete@example.com", Role.Admin);
         var teamDelete = await SeedTeamAsync(Services, owner.Id, "P2 Team delete");
         await SeedTeamMembershipAsync(Services, teamDelete.Id, owner.Id, TeamRole.Owner);
-        var project = await SeedProjectAsync(Services, "P2 Delete Project");
+        var project = await SeedProjectAsync(Services, "P2 Delete Project", teamDelete.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
 
         SetupAuthentication(Role.Admin, owner.Email, "Owner", owner.Id);
         (await Client.DeleteAsync($"/api/projects/{project.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        var adminProject = await SeedProjectAsync(Services, "P2 Admin Delete Project");
         var admin = await SeedUserAsync(Services, "p2-admin-delete@example.com", Role.Admin);
+        var adminTeam = await SeedTeamAsync(Services, admin.Id, "P2 Admin Delete Team");
+        var adminProject = await SeedProjectAsync(Services, "P2 Admin Delete Project", adminTeam.Id);
         SetupAuthentication(Role.Admin, admin.Email, "Admin", admin.Id);
 
         (await Client.GetAsync($"/api/projects/{adminProject.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -243,7 +244,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     public async Task BackfilledReader_HasNoWriteAccess()
     {
         var owner = await SeedUserAsync(Services, "p2-backfill-owner@example.com", Role.Admin);
-        var project = await SeedProjectAsync(Services, "P2 Backfill Project");
+        var backfillTeam = await SeedTeamAsync(Services, owner.Id, "P2 Backfill Team");
+        var project = await SeedProjectAsync(Services, "P2 Backfill Project", backfillTeam.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await SeedNotebookAsync(Services, project.Id, guideId);
@@ -263,9 +265,9 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
         // Defect #1: the file routes gate the ROUTE projectId but key data on
         // notebookId; a caller with a role on project A must not reach project
         // B's notebook files by mixing ids into the route.
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("idor");
-        var projectA = await SeedProjectAsync(Services, "P2 IDOR Project A");
-        var projectB = await SeedProjectAsync(Services, "P2 IDOR Project B");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("idor");
+        var projectA = await SeedProjectAsync(Services, "P2 IDOR Project A", team.Id);
+        var projectB = await SeedProjectAsync(Services, "P2 IDOR Project B", team.Id);
         await SeedProjectRoleAsync(Services, projectA.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebookB = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, projectB.Id, guideId);
@@ -283,9 +285,9 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     public async Task NotebookMarkdownRoutes_RejectCrossProjectNotebookId()
     {
         // Defect #1 (markdown shadow routes): same mixed-id guard.
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("idor-md");
-        var projectA = await SeedProjectAsync(Services, "P2 IDOR MD Project A");
-        var projectB = await SeedProjectAsync(Services, "P2 IDOR MD Project B");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("idor-md");
+        var projectA = await SeedProjectAsync(Services, "P2 IDOR MD Project A", team.Id);
+        var projectB = await SeedProjectAsync(Services, "P2 IDOR MD Project B", team.Id);
         await SeedProjectRoleAsync(Services, projectA.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebookB = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, projectB.Id, guideId);
@@ -328,8 +330,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
         // Defect #5: conversation search and the recent list must honour the
         // project gate; a user who lost project access must not find its
         // conversations while its files 404.
-        var (owner, other, _) = await SeedTeamWithOwnerAsync("conv-search");
-        var project = await SeedProjectAsync(Services, "P2 Conv Search Project");
+        var (owner, other, team) = await SeedTeamWithOwnerAsync("conv-search");
+        var project = await SeedProjectAsync(Services, "P2 Conv Search Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, project.Id, guideId);
@@ -357,8 +359,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     {
         // Defect #2: CopyProjectAsync never created a ProjectUserRoles row for
         // the copier, orphaning the copy. The copier must own the new project.
-        var (owner, _, _) = await SeedTeamWithOwnerAsync("copy");
-        var project = await SeedProjectAsync(Services, "P2 Copy Source");
+        var (owner, _, team) = await SeedTeamWithOwnerAsync("copy");
+        var project = await SeedProjectAsync(Services, "P2 Copy Source", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
 
         SetupAuthentication(Role.Contributor, "p2-owner-copy@example.com", "Owner", owner.Id);
@@ -386,8 +388,8 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
     {
         // Defect #9: the clear-homepage route had no enforcement; any approved
         // user could clear any notebook's home page.
-        var (owner, other, _) = await SeedTeamWithOwnerAsync("homepage");
-        var project = await SeedProjectAsync(Services, "P2 Homepage Project");
+        var (owner, other, team) = await SeedTeamWithOwnerAsync("homepage");
+        var project = await SeedProjectAsync(Services, "P2 Homepage Project", team.Id);
         await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
         var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
         var notebook = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, project.Id, guideId);

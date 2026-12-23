@@ -39,6 +39,7 @@ public sealed class CascadeDeleteBehaviorTests
     private readonly List<Guid> _userIds = [];
     private readonly List<Guid> _assistantIds = [];
     private readonly List<Guid> _projectIds = [];
+    private readonly List<Guid> _teamIds = [];
 
     [TestInitialize]
     public async Task TestInitialize()
@@ -79,6 +80,7 @@ public sealed class CascadeDeleteBehaviorTests
                 .ExecuteDeleteAsync();
             await db.ContentFiles.Where(f => _projectIds.Contains(f.ProjectId)).ExecuteDeleteAsync();
             await db.Projects.Where(p => _projectIds.Contains(p.Id)).ExecuteDeleteAsync();
+            await db.Teams.Where(t => _teamIds.Contains(t.Id)).ExecuteDeleteAsync();
 
             await db.GuideMembers
                 .Where(m => _assistantIds.Contains(m.GuideId) || _assistantIds.Contains(m.AssistantId))
@@ -549,7 +551,11 @@ public sealed class CascadeDeleteBehaviorTests
         _projectIds.Add(projectId);
 
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = projectId, Title = "Cascade test project", Slug = $"cascade-{projectId:N}" });
+        var team = new GuideAntsApi.DataModel.Models.Team { Name = $"cascade-team-{Guid.NewGuid():N}" };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+        _teamIds.Add(team.Id);
+        db.Projects.Add(new Project { Id = projectId, Title = "Cascade test project", Slug = $"cascade-{projectId:N}", TeamId = team.Id });
         await db.SaveChangesAsync();
         return projectId;
     }

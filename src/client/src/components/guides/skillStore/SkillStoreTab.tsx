@@ -59,8 +59,11 @@ function summaryText(summary: PushSummary): string {
  * The global skill store: browse and search the catalog, view an entry, delete an entry, and run
  * the three push actions. Every push is an explicit click and is existence-scoped - it updates the
  * places that already have the skill and installs nothing anywhere new.
+ *
+ * teamId: when set (team surfaces) the push actions are scoped to that team's guides - their
+ * notebooks included - so a team admin never pushes into another team's or a global guide.
  */
-export function SkillStoreTab() {
+export function SkillStoreTab({ teamId }: { teamId?: string } = {}) {
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [entries, setEntries] = useState<SkillCatalogEntryDto[]>([]);
@@ -93,13 +96,13 @@ export function SkillStoreTab() {
     setError(null);
     try {
       if (kind === 'guides') {
-        const guides = await api.skillStore.pushToGuides(entry.name);
+        const guides = await api.skillStore.pushToGuides(entry.name, teamId);
         setSummary({ name: entry.name, kind, guides, notebooks: null });
       } else if (kind === 'notebooks') {
-        const notebooks = await api.skillStore.pushToNotebooks(entry.name);
+        const notebooks = await api.skillStore.pushToNotebooks(entry.name, teamId);
         setSummary({ name: entry.name, kind, guides: null, notebooks });
       } else {
-        const result: SkillPushEverywhereResultDto = await api.skillStore.pushEverywhere(entry.name);
+        const result: SkillPushEverywhereResultDto = await api.skillStore.pushEverywhere(entry.name, teamId);
         setSummary({ name: entry.name, kind, guides: result.guides, notebooks: result.notebooks });
       }
     } catch (pushError) {

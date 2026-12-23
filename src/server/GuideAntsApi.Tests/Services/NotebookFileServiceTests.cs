@@ -103,7 +103,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -141,7 +141,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -212,7 +212,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -240,7 +240,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -285,7 +285,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -348,7 +348,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -386,7 +386,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -431,7 +431,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -478,7 +478,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -542,7 +542,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -617,7 +617,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -678,7 +678,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -704,7 +704,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -730,7 +730,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);
@@ -774,7 +774,7 @@ public class NotebookFileServiceTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             var notebook = new Notebook { Id = Guid.NewGuid(), ProjectId = project.Id, Title = "NB", NotebookTemplateId = Guid.NewGuid() };
             ctx.Projects.Add(project);
             ctx.Notebooks.Add(notebook);

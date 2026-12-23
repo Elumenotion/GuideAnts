@@ -43,7 +43,8 @@ public class FileLineageEndpointsTests : BaseEndpointTest
         var project = new Project
         {
             Title = "Lineage Test Project",
-            Description = "Integration"
+            Description = "Integration",
+            TeamId = await EnsureTeamIdAsync(db)
         };
         db.Projects.Add(project);
 

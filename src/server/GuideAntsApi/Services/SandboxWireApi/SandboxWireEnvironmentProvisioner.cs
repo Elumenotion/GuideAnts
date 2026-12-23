@@ -120,7 +120,7 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
         var targetAssistant = await _db.Assistants
             .AsNoTracking()
             .Where(a => a.Id == targetAssistantId.Value && a.IsActive)
-            .Select(a => new { a.Id, a.Name })
+            .Select(a => new { a.Id, a.Name, a.OwnerTeamId })
             .FirstOrDefaultAsync(ct);
 
         if (targetAssistant == null)
@@ -140,7 +140,7 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
         var grantTeamId = await _db.Projects
             .AsNoTracking()
             .Where(p => p.Id == request.ProjectId)
-            .Select(p => p.TeamId)
+            .Select(p => (Guid?)p.TeamId)
             .FirstOrDefaultAsync(ct);
         var grant = new SandboxWireExecutionGrant(
             ExecutionId: request.ExecutionId,
@@ -199,7 +199,7 @@ public sealed class SandboxWireEnvironmentProvisioner : ISandboxWireEnvironmentP
         var grantTeamId = await _db.Projects
             .AsNoTracking()
             .Where(p => p.Id == request.ProjectId)
-            .Select(p => p.TeamId)
+            .Select(p => (Guid?)p.TeamId)
             .FirstOrDefaultAsync(ct);
         var grant = new SandboxWireExecutionGrant(
             ExecutionId: request.ExecutionId,

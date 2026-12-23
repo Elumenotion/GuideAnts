@@ -647,6 +647,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-chat-openai"
@@ -828,7 +829,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         var now = DateTime.UtcNow;
 
         using var db = CreateDbContext();
-        var project = new Project { Id = Guid.NewGuid(), Title = "Project", Slug = "project-tool-status" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "Project", Slug = "project-tool-status"  };
         var notebook = new Notebook { Id = notebookId, ProjectId = project.Id, Project = project, Title = "Notebook", Slug = "notebook-tool-status" };
         var conversation = new NotebookConversation { Id = conversationId, NotebookId = notebookId, Notebook = notebook, Title = "Conversation", Created = now };
         db.Projects.Add(project);
@@ -987,6 +988,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-responses-openai"
@@ -1460,6 +1462,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-message-id"
@@ -1635,6 +1638,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
@@ -1812,6 +1816,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-messages-transcript-continuation"
@@ -1964,6 +1969,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-messages-transcript-repeat"
@@ -2165,6 +2171,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-messages-internal-tools"
@@ -2440,6 +2447,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-messages-id-continuation"
@@ -2641,6 +2649,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-messages-history"
@@ -2919,6 +2928,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project"
@@ -3036,6 +3046,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         using var db = CreateDbContext();
         var project = new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = "project-branch"
@@ -3367,7 +3378,7 @@ public sealed class PublishedOpenAiWireHandlersTests
         const string finalAssistantText = "GuideAnts is a project.";
 
         using var db = CreateDbContext();
-        var project = new Project { Id = Guid.NewGuid(), Title = "Project", Slug = "project-chat-internal-tools" };
+        var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "Project", Slug = "project-chat-internal-tools"  };
         var notebook = new Notebook { Id = notebookId, ProjectId = project.Id, Project = project, Title = "Notebook", Slug = "notebook-chat-internal-tools" };
         var conversation = new NotebookConversation { Id = conversationId, NotebookId = notebookId, Notebook = notebook, Title = "Conversation", Created = now };
         db.Projects.Add(project);
@@ -3832,6 +3843,7 @@ public sealed class PublishedOpenAiWireHandlersTests
     {
         var project = db.Projects.Local.FirstOrDefault() ?? new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = Guid.NewGuid(),
             Title = "Project",
             Slug = $"project-{notebookId:N}"

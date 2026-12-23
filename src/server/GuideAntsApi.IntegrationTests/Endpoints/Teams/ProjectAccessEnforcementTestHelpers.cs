@@ -56,7 +56,7 @@ internal static class ProjectAccessEnforcementTestHelpers
     }
 
     public static async Task<Project> SeedProjectAsync(
-        IServiceProvider services, string title, Guid? teamId = null)
+        IServiceProvider services, string title, Guid teamId)
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();

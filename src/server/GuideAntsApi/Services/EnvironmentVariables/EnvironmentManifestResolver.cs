@@ -40,7 +40,7 @@ public static class EnvironmentManifestResolver
         var teamId = await db.Projects
             .AsNoTracking()
             .Where(project => project.Id == projectId)
-            .Select(project => project.TeamId)
+            .Select(project => (Guid?)project.TeamId)
             .FirstOrDefaultAsync(cancellationToken);
 
         var teamManifestByAssistantId = new Dictionary<Guid, string?>();

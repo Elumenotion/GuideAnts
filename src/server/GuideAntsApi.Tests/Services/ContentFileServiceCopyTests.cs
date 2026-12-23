@@ -120,7 +120,7 @@ public class ContentFileServiceCopyTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             ctx.Projects.Add(project);
             var sourceFolder = new ProjectFolder { Id = Guid.NewGuid(), Name = "src", ProjectId = project.Id };
             var destFolder = new ProjectFolder { Id = Guid.NewGuid(), Name = "dst", ProjectId = project.Id };
@@ -173,7 +173,7 @@ public class ContentFileServiceCopyTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             ctx.Projects.Add(project);
             var destFolder = new ProjectFolder { Id = Guid.NewGuid(), Name = "dst", ProjectId = project.Id };
             ctx.ProjectFolders.Add(destFolder);
@@ -205,7 +205,7 @@ public class ContentFileServiceCopyTests
         try
         {
             await using var ctx = CreateContext();
-            var project = new Project { Id = Guid.NewGuid(), Title = "P" };
+            var project = new Project { TeamId = Guid.NewGuid(),  Id = Guid.NewGuid(), Title = "P"  };
             ctx.Projects.Add(project);
             await ctx.SaveChangesAsync();
 

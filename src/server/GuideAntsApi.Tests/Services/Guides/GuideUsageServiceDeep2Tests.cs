@@ -69,7 +69,7 @@ public sealed class GuideUsageServiceDeep2Tests
 
         await using (var seed = new ApplicationDbContext(options))
         {
-            seed.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb", Created = DateTime.UtcNow });
             seed.NotebookConversations.Add(new NotebookConversation
             {
@@ -98,7 +98,7 @@ public sealed class GuideUsageServiceDeep2Tests
 
         await using (var seed = new ApplicationDbContext(options))
         {
-            seed.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb", Created = DateTime.UtcNow });
             seed.NotebookConversations.Add(new NotebookConversation
             {
@@ -176,7 +176,7 @@ public sealed class GuideUsageServiceDeep2Tests
 
         await using (var seed = new ApplicationDbContext(options))
         {
-            seed.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb", Created = DateTime.UtcNow });
             seed.NotebookConversations.Add(new NotebookConversation
             {
@@ -221,7 +221,7 @@ public sealed class GuideUsageServiceDeep2Tests
 
         await using (var seed = new ApplicationDbContext(options))
         {
-            seed.Projects.Add(new Project { Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow });
+            seed.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "Project", Slug = "project", Created = DateTime.UtcNow  });
             seed.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "NB", Slug = "nb", Created = DateTime.UtcNow });
             seed.NotebookConversations.Add(new NotebookConversation
             {

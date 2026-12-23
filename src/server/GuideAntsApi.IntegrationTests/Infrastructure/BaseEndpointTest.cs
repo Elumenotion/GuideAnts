@@ -145,7 +145,9 @@ public abstract class BaseEndpointTest : BaseIntegrationTest
         // them explicitly before Teams/Users: Teams.CreatedByUserId is
         // Restrict, so a Team row blocks deleting its creator user.
         // Assistants.OwnerTeamId is Restrict too: null it before deleting
-        // Teams (team-owned guides seeded by P5 tests).
+        // Teams (team-owned guides seeded by P5 tests). Projects.TeamId is
+        // NOT NULL, so project rows must be gone before Teams (they are,
+        // above); the System team has no memberships and no projects left.
         await dbContext.ProjectUserRoles.ExecuteDeleteAsync();
         await dbContext.TeamMemberships.ExecuteDeleteAsync();
         await dbContext.Assistants.ExecuteUpdateAsync(set => set.SetProperty(a => a.OwnerTeamId, (Guid?)null));

@@ -139,7 +139,7 @@ public sealed class ProjectWireApiExecutionContextResolver : IProjectWireApiExec
         var projectTeamId = await _db.Projects
             .AsNoTracking()
             .Where(p => p.Id == projectId)
-            .Select(p => p.TeamId)
+            .Select(p => (Guid?)p.TeamId)
             .FirstOrDefaultAsync(ct);
         var context = new PublishedApiExecutionContext(
             PubId: api.Id,

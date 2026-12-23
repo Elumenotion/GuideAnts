@@ -1486,6 +1486,7 @@ namespace GuideAntsApi.DataModel
                 b.HasKey(x => x.Id);
                 b.Property(x => x.Name).HasMaxLength(200).IsRequired();
 
+                // CreatedByUser is optional: the built-in System team has no creator user.
                 b.HasOne(x => x.CreatedByUser)
                  .WithMany()
                  .HasForeignKey(x => x.CreatedByUserId)

@@ -46,6 +46,7 @@ public sealed class DateAndConcurrencyBehaviorTests : BaseIntegrationTest
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private readonly List<Guid> _userIds = [];
     private readonly List<Guid> _projectIds = [];
+    private readonly List<Guid> _teamIds = [];
     private readonly List<string> _sectionNames = [];
 
     private static bool IsPostgres => TestContainerManager.Instance.Provider == DatabaseProvider.Postgres;
@@ -78,6 +79,7 @@ public sealed class DateAndConcurrencyBehaviorTests : BaseIntegrationTest
             .ExecuteDeleteAsync();
         await db.Notebooks.Where(n => _projectIds.Contains(n.ProjectId)).ExecuteDeleteAsync();
         await db.Projects.Where(p => _projectIds.Contains(p.Id)).ExecuteDeleteAsync();
+        await db.Teams.Where(t => _teamIds.Contains(t.Id)).ExecuteDeleteAsync();
         await db.Users.Where(u => _userIds.Contains(u.Id)).ExecuteDeleteAsync();
         await db.ApplicationSettings.Where(s => _sectionNames.Contains(s.SectionName)).ExecuteDeleteAsync();
     }
@@ -763,6 +765,8 @@ public sealed class DateAndConcurrencyBehaviorTests : BaseIntegrationTest
     {
         var projectId = Guid.NewGuid();
         _projectIds.Add(projectId);
+        var teamId = Guid.NewGuid();
+        _teamIds.Add(teamId);
         var notebook = new Notebook { Title = "Date behavior notebook", Slug = $"date-{Guid.NewGuid():N}", ProjectId = projectId };
         var conversation = new NotebookConversation { NotebookId = notebook.Id, Title = "Date behavior conversation" };
         var message = new NotebookConversationMessage
@@ -776,7 +780,8 @@ public sealed class DateAndConcurrencyBehaviorTests : BaseIntegrationTest
         };
 
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = projectId, Title = "Date behavior project", Slug = $"date-{projectId:N}" });
+        db.Teams.Add(new GuideAntsApi.DataModel.Models.Team { Id = teamId, Name = $"date-team-{teamId:N}" });
+        db.Projects.Add(new Project { Id = projectId, Title = "Date behavior project", Slug = $"date-{projectId:N}", TeamId = teamId });
         db.Notebooks.Add(notebook);
         db.NotebookConversations.Add(conversation);
         db.ConversationTurns.Add(new ConversationTurn

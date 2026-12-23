@@ -242,6 +242,7 @@ public sealed class HostFolderMountRemoveFlowTests
     {
         db.Projects.Add(new Project
         {
+            TeamId = Guid.NewGuid(),
             Id = projectId,
             Title = "Project",
             Slug = "project"

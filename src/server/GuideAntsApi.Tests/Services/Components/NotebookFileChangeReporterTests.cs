@@ -459,7 +459,7 @@ public sealed class NotebookFileChangeReporterTests
         using (var scope = provider.CreateScope())
         {
             var ctx = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            ctx.Projects.Add(new Project { Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow });
+            ctx.Projects.Add(new Project { TeamId = Guid.NewGuid(),  Id = projectId, Title = "P", Slug = "p", Created = DateTime.UtcNow  });
             ctx.Notebooks.Add(new Notebook { Id = notebookId, ProjectId = projectId, Title = "N", Slug = "n", Created = DateTime.UtcNow });
             seed?.Invoke(ctx);
             ctx.SaveChanges();

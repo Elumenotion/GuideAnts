@@ -60,7 +60,8 @@ public sealed class HostFolderMountReconcileIntegrationTests : BaseEndpointTest
         var project = new Project
         {
             Title = "Reconcile Test Project",
-            Description = "Integration test project for mount reconciliation"
+            Description = "Integration test project for mount reconciliation",
+            TeamId = await EnsureTeamIdAsync(db)
         };
         db.Projects.Add(project);
         await db.SaveChangesAsync();

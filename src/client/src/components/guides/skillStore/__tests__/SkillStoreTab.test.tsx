@@ -110,13 +110,13 @@ describe('SkillStoreTab', () => {
     const row = await screen.findByTestId('skillstore-row-html-craft');
 
     await userEvent.click(screen.getByRole('button', { name: /Push to guides/i }));
-    await waitFor(() => expect(api.skillStore.pushToGuides).toHaveBeenCalledWith('html-craft'));
+    await waitFor(() => expect(api.skillStore.pushToGuides).toHaveBeenCalledWith('html-craft', undefined));
 
     await userEvent.click(screen.getByRole('button', { name: /Push to notebooks/i }));
-    await waitFor(() => expect(api.skillStore.pushToNotebooks).toHaveBeenCalledWith('html-craft'));
+    await waitFor(() => expect(api.skillStore.pushToNotebooks).toHaveBeenCalledWith('html-craft', undefined));
 
     await userEvent.click(screen.getByRole('button', { name: /Push everywhere installed/i }));
-    await waitFor(() => expect(api.skillStore.pushEverywhere).toHaveBeenCalledWith('html-craft'));
+    await waitFor(() => expect(api.skillStore.pushEverywhere).toHaveBeenCalledWith('html-craft', undefined));
     expect(row).toBeInTheDocument();
   });
 
