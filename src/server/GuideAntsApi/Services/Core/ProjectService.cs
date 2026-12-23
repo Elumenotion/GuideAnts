@@ -689,6 +689,53 @@ public class ProjectService(
             context.Projects.Add(newProject);
             await context.SaveChangesAsync();
 
+            // Grant the copier Owner on the new project (CreateProjectAsync
+            // does the same for creators). Without this row the copier has no
+            // membership on their own copy and every gated endpoint 404s.
+            var copierUserId = await TryGetCurrentUserIdAsync().ConfigureAwait(false);
+            if (copierUserId.HasValue)
+            {
+                context.ProjectUserRoles.Add(new ProjectUserRole
+                {
+                    ProjectId = newProject.Id,
+                    UserId = copierUserId.Value,
+                    Role = ProjectRole.Owner
+                });
+                await context.SaveChangesAsync();
+            }
+
+            // Mirror CreateProjectAsync: every member of the project team is in
+            // the new project, at the project role their membership grants in
+            // this team. The copier stays Owner (the row above); existing rows
+            // are left alone.
+            if (newProject.TeamId.HasValue && copierUserId.HasValue)
+            {
+                var memberships = await context.TeamMemberships
+                    .AsNoTracking()
+                    .Where(membership => membership.TeamId == newProject.TeamId.Value)
+                    .ToListAsync()
+                    .ConfigureAwait(false);
+                foreach (var membership in memberships.Where(m => m.UserId != copierUserId.Value))
+                {
+                    var alreadyHasRow = await context.ProjectUserRoles
+                        .AsNoTracking()
+                        .AnyAsync(row => row.ProjectId == newProject.Id && row.UserId == membership.UserId)
+                        .ConfigureAwait(false);
+                    if (!alreadyHasRow)
+                    {
+                        context.ProjectUserRoles.Add(new ProjectUserRole
+                        {
+                            ProjectId = newProject.Id,
+                            UserId = membership.UserId,
+                            // Team and project roles share a taxonomy; map 1:1.
+                            Role = (ProjectRole)membership.Role
+                        });
+                    }
+                }
+
+                await context.SaveChangesAsync();
+            }
+
             // Copy folders first (maintain hierarchy)
             var folderMap = new Dictionary<Guid, ProjectFolder>();
             var rootFolders = sourceProject.Folders.Where(f => f.ParentFolderId == null).ToList();

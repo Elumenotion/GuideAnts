@@ -3,6 +3,7 @@ using GuideAntsApi.DataModel;
 using GuideAntsApi.Models.Conversations;
 using GuideAntsApi.Services.Auth;
 using GuideAntsApi.Services.Conversations.Mapping;
+using GuideAntsApi.Services.Team;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using GuideAntsApi.BackgroundJobs.Services.Search;
@@ -368,8 +369,18 @@ public class ConversationQueryService : IConversationQueryService
             .Select(m => m.NotebookConversationId)
             .Distinct();
 
+        // Project gate: a user only sees conversations of projects they belong
+        // to (ProjectUserRoles), even when they authored messages there. Losing
+        // project access must not leave the conversations readable here while
+        // the project's files 404.
+        var accessibleProjectIds = db.ProjectUserRoles
+            .Where(r => r.UserId == currentUser.UserId)
+            .Select(r => r.ProjectId)
+            .Distinct();
+
         var queryable = db.NotebookConversations
             .Where(c => userConversationIds.Contains(c.Id)
+                        && accessibleProjectIds.Contains(c.Notebook.ProjectId)
                         && !c.Notebook.Project.Deleted
                         && !c.Notebook.Project.IsSystemProject)
             .Select(c => new
@@ -467,8 +478,40 @@ public class ConversationQueryService : IConversationQueryService
 
         var maxResults = Math.Max(1, Math.Min(100, query.MaxResults));
 
-        // Any authenticated user may search any visible conversation: no participation filter.
-        // Deleted and system projects are always excluded.
+        // Project gate: the caller may only search conversations of projects
+        // they belong to (ProjectUserRoles). Without this join a user who lost
+        // project access could still find and open that project's conversations
+        // while its files 404. Deleted and system projects are always excluded.
+        var currentUserService = scope.ServiceProvider.GetRequiredService<ICurrentUserService>();
+        var currentUser = await currentUserService.GetCurrentUserAsync().ConfigureAwait(false)
+            ?? throw new UnauthorizedAccessException("Authenticated user is required.");
+
+        var accessibleProjectIds = db.ProjectUserRoles
+            .Where(r => r.UserId == currentUser.UserId)
+            .Select(r => r.ProjectId)
+            .Distinct()
+            .ToList();
+
+        if (query.Scope == ConversationSearchScope.Project && query.ProjectId is not null
+            && !accessibleProjectIds.Contains(query.ProjectId.Value))
+        {
+            throw new NotFoundException($"Project {query.ProjectId.Value} was not found.");
+        }
+
+        if (query.Scope == ConversationSearchScope.Notebook && query.NotebookId is not null)
+        {
+            var notebookProjectId = await db.Notebooks
+                .AsNoTracking()
+                .Where(n => n.Id == query.NotebookId.Value)
+                .Select(n => (Guid?)n.ProjectId)
+                .SingleOrDefaultAsync()
+                .ConfigureAwait(false);
+
+            if (notebookProjectId is null || !accessibleProjectIds.Contains(notebookProjectId.Value))
+            {
+                throw new NotFoundException($"Notebook {query.NotebookId.Value} was not found.");
+            }
+        }
         var scopeClause = query.Scope switch
         {
             ConversationSearchScope.Project => " AND p.\"Id\" = {0}",
@@ -478,19 +521,21 @@ public class ConversationQueryService : IConversationQueryService
 
         if (db.Database.IsSqlServer())
         {
-            return await SearchSqlServerAsync(db, searchTerm, query.Scope, query.ProjectId, query.NotebookId, maxResults);
+            return await SearchSqlServerAsync(db, currentUser.UserId, searchTerm, query.Scope, query.ProjectId, query.NotebookId, maxResults, accessibleProjectIds);
         }
 
-        return await SearchPostgresAsync(db, searchTerm, query.Scope, query.ProjectId, query.NotebookId, maxResults);
+        return await SearchPostgresAsync(db, currentUser.UserId, searchTerm, query.Scope, query.ProjectId, query.NotebookId, maxResults, accessibleProjectIds);
     }
 
     private static async Task<IReadOnlyList<ConversationSearchResultDto>> SearchSqlServerAsync(
         ApplicationDbContext db,
+        Guid userId,
         string searchTerm,
         ConversationSearchScope scope,
         Guid? projectId,
         Guid? notebookId,
-        int maxResults)
+        int maxResults,
+        IReadOnlyCollection<Guid> accessibleProjectIds)
     {
         // Phrase match (double-quoted term) against the full-text index on
         // NotebookConversationMessages.Content, plus a LIKE match on the conversation title.
@@ -520,6 +565,7 @@ public class ConversationQueryService : IConversationQueryService
                 FROM NotebookConversations c
                 JOIN Notebooks nb ON nb."Id" = c."NotebookId"
                 JOIN Projects p ON p."Id" = nb."ProjectId"
+                JOIN ProjectUserRoles pur ON pur."ProjectId" = p."Id" AND pur."UserId" = @userId
                 LEFT JOIN NotebookConversationMessages m
                        ON m."NotebookConversationId" = c."Id"
                       AND m."IsSynthetic" = 0
@@ -553,6 +599,7 @@ public class ConversationQueryService : IConversationQueryService
             command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@maxResults", System.Data.SqlDbType.Int) { Value = maxResults });
             command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@ftQuery", System.Data.SqlDbType.NVarChar) { Value = ftQuery });
             command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@like", System.Data.SqlDbType.NVarChar) { Value = $"%{searchTerm}%" });
+            command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@userId", System.Data.SqlDbType.UniqueIdentifier) { Value = userId });
             if (scopeParam is not null)
             {
                 command.Parameters.Add(new Microsoft.Data.SqlClient.SqlParameter("@scopeId", System.Data.SqlDbType.UniqueIdentifier) { Value = scopeParam.Value });
@@ -580,11 +627,13 @@ public class ConversationQueryService : IConversationQueryService
 
     private static async Task<IReadOnlyList<ConversationSearchResultDto>> SearchPostgresAsync(
         ApplicationDbContext db,
+        Guid userId,
         string searchTerm,
         ConversationSearchScope scope,
         Guid? projectId,
         Guid? notebookId,
-        int maxResults)
+        int maxResults,
+        IReadOnlyCollection<Guid> accessibleProjectIds)
     {
         // Mirrors the SQL Server path: phrase match against the tsvector index on
         // NotebookConversationMessages."ContentTsv" plus a LIKE match on the title.
@@ -611,6 +660,7 @@ public class ConversationQueryService : IConversationQueryService
                 FROM "NotebookConversations" c
                 JOIN "Notebooks" nb ON nb."Id" = c."NotebookId"
                 JOIN "Projects" p ON p."Id" = nb."ProjectId"
+                JOIN "ProjectUserRoles" pur ON pur."ProjectId" = p."Id" AND pur."UserId" = @userId
                 CROSS JOIN q
                 LEFT JOIN "NotebookConversationMessages" m
                        ON m."NotebookConversationId" = c."Id"
@@ -645,6 +695,7 @@ public class ConversationQueryService : IConversationQueryService
             AddParameter(command, "query", searchTerm);
             AddParameter(command, "like", $"%{searchTerm}%");
             AddParameter(command, "maxResults", maxResults);
+            AddParameter(command, "userId", userId);
             if (scopeParam is not null)
             {
                 AddParameter(command, "scopeId", scopeParam.Value);

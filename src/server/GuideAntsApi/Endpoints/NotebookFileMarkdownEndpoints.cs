@@ -5,6 +5,7 @@ using GuideAntsApi.Services.SystemGuide;
 using GuideAntsApi.Services.Team;
 using GuideAntsApi.Services.Auth;
 using GuideAntsApi.DataModel.Models;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GuideAntsApi.Endpoints;
 
@@ -19,13 +20,13 @@ public static class NotebookFileMarkdownEndpoints
             .WithOpenApi();
 
         // Get markdown shadow info for a notebook file
-        group.MapGet("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        group.MapGet("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService, [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectReaderAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             // Verify access
 
 // Verify file exists in this notebook
-            var file = await ((NotebookFileService)notebookFileService).GetNotebookFile(fileId, notebookId);
+            var file = await ((NotebookFileService)notebookFileService).GetNotebookFileInProject(projectId, fileId, notebookId);
             if (file == null)
                 return Results.NotFound("Notebook file not found");
 
@@ -51,13 +52,13 @@ public static class NotebookFileMarkdownEndpoints
         .WithSummary("Get markdown shadow information for a notebook file");
 
         // Get markdown content for a notebook file
-        group.MapGet("/{fileId}/markdown/content", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        group.MapGet("/{fileId}/markdown/content", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService, [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectReaderAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             // Verify access
 
 // Verify file exists in this notebook
-            var file = await ((NotebookFileService)notebookFileService).GetNotebookFile(fileId, notebookId);
+            var file = await ((NotebookFileService)notebookFileService).GetNotebookFileInProject(projectId, fileId, notebookId);
             if (file == null)
                 return Results.NotFound("Notebook file not found");
 
@@ -78,13 +79,13 @@ public static class NotebookFileMarkdownEndpoints
         .WithSummary("Download the markdown content for a notebook file");
 
         // Retry markdown extraction for a notebook file
-        group.MapPost("/{fileId}/markdown/retry", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        group.MapPost("/{fileId}/markdown/retry", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService, [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectContributorAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             // Verify access
 
 // Verify file exists in this notebook
-            var file = await ((NotebookFileService)notebookFileService).GetNotebookFile(fileId, notebookId);
+            var file = await ((NotebookFileService)notebookFileService).GetNotebookFileInProject(projectId, fileId, notebookId);
             if (file == null)
                 return Results.NotFound("Notebook file not found");
 
@@ -120,13 +121,13 @@ public static class NotebookFileMarkdownEndpoints
         .WithSummary("Retry markdown extraction for a notebook file");
 
         // Create markdown shadow for a notebook file (manual trigger)
-        group.MapPost("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        group.MapPost("/{fileId}/markdown", async (Guid projectId, Guid notebookId, Guid fileId, INotebookFileService notebookFileService, IMarkdownExtractionService markdownService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService, [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectContributorAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             // Verify access
 
 // Verify file exists in this notebook
-            var file = await ((NotebookFileService)notebookFileService).GetNotebookFile(fileId, notebookId);
+            var file = await ((NotebookFileService)notebookFileService).GetNotebookFileInProject(projectId, fileId, notebookId);
             if (file == null)
                 return Results.NotFound("Notebook file not found");
 

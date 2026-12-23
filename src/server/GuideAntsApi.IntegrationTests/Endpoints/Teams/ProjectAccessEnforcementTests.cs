@@ -256,4 +256,144 @@ public class ProjectAccessEnforcementTests : BaseEndpointTest
         (await Client.PutAsJsonAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}", new { title = "Nope" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Client.PostAsJsonAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}/conversations", new { title = "Nope" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [TestMethod]
+    public async Task NotebookFileRoutes_RejectCrossProjectNotebookId()
+    {
+        // Defect #1: the file routes gate the ROUTE projectId but key data on
+        // notebookId; a caller with a role on project A must not reach project
+        // B's notebook files by mixing ids into the route.
+        var (owner, _, _) = await SeedTeamWithOwnerAsync("idor");
+        var projectA = await SeedProjectAsync(Services, "P2 IDOR Project A");
+        var projectB = await SeedProjectAsync(Services, "P2 IDOR Project B");
+        await SeedProjectRoleAsync(Services, projectA.Id, owner.Id, ProjectRole.Owner);
+        var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
+        var notebookB = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, projectB.Id, guideId);
+
+        SetupAuthentication(Role.Contributor, "p2-owner-idor@example.com", "Owner", owner.Id);
+
+        // Route carries projectA but notebookB: the gate must 404 even though
+        // the caller has a role on projectA.
+        (await Client.GetAsync($"/api/projects/{projectA.Id}/notebooks/{notebookB.Id}/files")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Client.GetAsync($"/api/projects/{projectA.Id}/notebooks/{notebookB.Id}/files/tree")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Client.GetAsync($"/api/projects/{projectA.Id}/notebooks/{notebookB.Id}/files/content?path=x.txt")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
+    public async Task NotebookMarkdownRoutes_RejectCrossProjectNotebookId()
+    {
+        // Defect #1 (markdown shadow routes): same mixed-id guard.
+        var (owner, _, _) = await SeedTeamWithOwnerAsync("idor-md");
+        var projectA = await SeedProjectAsync(Services, "P2 IDOR MD Project A");
+        var projectB = await SeedProjectAsync(Services, "P2 IDOR MD Project B");
+        await SeedProjectRoleAsync(Services, projectA.Id, owner.Id, ProjectRole.Owner);
+        var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
+        var notebookB = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, projectB.Id, guideId);
+
+        SetupAuthentication(Role.Contributor, "p2-owner-idor-md@example.com", "Owner", owner.Id);
+
+        (await Client.GetAsync($"/api/projects/{projectA.Id}/notebooks/{notebookB.Id}/files/{Guid.NewGuid()}/markdown")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Client.GetAsync($"/api/projects/{projectA.Id}/notebooks/{notebookB.Id}/files/{Guid.NewGuid()}/markdown/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
+    public async Task GlobalAdmin_CanReadSystemProjectFiles_ButNonAdminCannot()
+    {
+        // Defect #4: ProjectService.EnsureAsync exempts global-Admin reads of
+        // IsSystemProject projects; the endpoint-level guards must agree or an
+        // Admin can open the system project but 404s on its files.
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GuideAntsApi.DataModel.ApplicationDbContext>();
+            var systemProject = db.Projects.FirstOrDefault(p => p.IsSystemProject && !p.Deleted);
+            if (systemProject == null)
+            {
+                Assert.Inconclusive("No system project seeded in this database.");
+                return;
+            }
+
+            var admin = await SeedUserAsync(Services, "p2-sys-admin@example.com", Role.Admin);
+            SetupAuthentication(Role.Admin, "p2-sys-admin@example.com", "Admin", admin.Id);
+            (await Client.GetAsync($"/api/projects/{systemProject.Id}/files")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var reader = await SeedUserAsync(Services, "p2-sys-reader@example.com", Role.Reader);
+            SetupAuthentication(Role.Reader, "p2-sys-reader@example.com", "Reader", reader.Id);
+            (await Client.GetAsync($"/api/projects/{systemProject.Id}/files")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+    }
+
+    [TestMethod]
+    public async Task ConversationSearch_ExcludesProjectsUserHasNoRoleOn()
+    {
+        // Defect #5: conversation search and the recent list must honour the
+        // project gate; a user who lost project access must not find its
+        // conversations while its files 404.
+        var (owner, other, _) = await SeedTeamWithOwnerAsync("conv-search");
+        var project = await SeedProjectAsync(Services, "P2 Conv Search Project");
+        await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
+        var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
+        var notebook = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, project.Id, guideId);
+        var conversation = await SeedConversationAsync(Services, notebook.Id);
+
+        // other has NO role on project: global search must not return its
+        // conversations, and project/notebook-scoped search must 404.
+        SetupAuthentication(Role.Contributor, "p2-other-conv-search@example.com", "Other", other.Id);
+
+        var global = await Client.GetAsync("/api/conversations/search?search=conv");
+        global.StatusCode.Should().Be(HttpStatusCode.OK);
+        var globalResults = await global.Content.ReadFromJsonAsync<List<ConversationSearchResultDto>>(JsonOptions);
+        globalResults!.Should().NotContain(r => r.ConversationId == conversation.Id);
+
+        (await Client.GetAsync($"/api/conversations/search?search=conv&scope=project&projectId={project.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Client.GetAsync($"/api/conversations/search?search=conv&scope=notebook&notebookId={notebook.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // owner has a role: project-scoped search is allowed.
+        SetupAuthentication(Role.Contributor, "p2-owner-conv-search@example.com", "Owner", owner.Id);
+        (await Client.GetAsync($"/api/conversations/search?search=conv&scope=project&projectId={project.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [TestMethod]
+    public async Task CopyProject_GrantsCopierOwnerRole()
+    {
+        // Defect #2: CopyProjectAsync never created a ProjectUserRoles row for
+        // the copier, orphaning the copy. The copier must own the new project.
+        var (owner, _, _) = await SeedTeamWithOwnerAsync("copy");
+        var project = await SeedProjectAsync(Services, "P2 Copy Source");
+        await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
+
+        SetupAuthentication(Role.Contributor, "p2-owner-copy@example.com", "Owner", owner.Id);
+        var copyResponse = await Client.PostAsync($"/api/projects/{project.Id}/copy", null);
+        copyResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+        var copy = await copyResponse.Content.ReadFromJsonAsync<ProjectDto>(JsonOptions);
+        copy.Should().NotBeNull();
+
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GuideAntsApi.DataModel.ApplicationDbContext>();
+            var role = db.ProjectUserRoles
+                .Where(r => r.ProjectId == copy!.Id && r.UserId == owner.Id)
+                .Select(r => (ProjectRole?)r.Role)
+                .SingleOrDefault();
+            role.Should().Be(ProjectRole.Owner);
+        }
+
+        // The copier can read their own copy through the gated endpoints.
+        (await Client.GetAsync($"/api/projects/{copy!.Id}/files")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [TestMethod]
+    public async Task ClearNotebookHomePage_RequiresContributor()
+    {
+        // Defect #9: the clear-homepage route had no enforcement; any approved
+        // user could clear any notebook's home page.
+        var (owner, other, _) = await SeedTeamWithOwnerAsync("homepage");
+        var project = await SeedProjectAsync(Services, "P2 Homepage Project");
+        await SeedProjectRoleAsync(Services, project.Id, owner.Id, ProjectRole.Owner);
+        var guideId = await ProjectAccessEnforcementTestHelpers.GetDefaultGuideIdAsync(Services);
+        var notebook = await ProjectAccessEnforcementTestHelpers.SeedNotebookAsync(Services, project.Id, guideId);
+
+        // other has no role on the project: 404 (gate), not 204.
+        SetupAuthentication(Role.Contributor, "p2-other-homepage@example.com", "Other", other.Id);
+        (await Client.DeleteAsync($"/api/projects/{project.Id}/notebooks/{notebook.Id}/homepage")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

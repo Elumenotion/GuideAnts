@@ -18,13 +18,14 @@ public sealed class NotificationUserStateRaceBehaviorTests
     private sealed class RacingContext(DbContextOptions<ApplicationDbContext> options, Action<ApplicationDbContext> winner)
         : ApplicationDbContext(options)
     {
+        private readonly DbContextOptions<ApplicationDbContext> _options = options;
         private bool _raced;
         public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             if (!_raced)
             {
                 _raced = true;
-                await using var other = new ApplicationDbContext(options);
+                await using var other = new ApplicationDbContext(_options);
                 winner(other);
                 await other.SaveChangesAsync(cancellationToken);
             }

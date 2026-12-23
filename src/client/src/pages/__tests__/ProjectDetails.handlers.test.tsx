@@ -139,6 +139,7 @@ vi.mock('../../components/project/content/AddProjectMemberContent', () => ({
   },
 }));
 
+let capturedMountedRelativePath: string | undefined;
 let capturedUpdateRole: any;
 let capturedRemoveMember: any;
 let capturedIsOwner: boolean | undefined;
@@ -150,9 +151,12 @@ let capturedDeleteLink: any;
 
 vi.mock('../../components/project/content', () => ({
   NotebookContent: () => <div />,
-  ContentFileContent: (props: any) => (
-    <div data-testid="file-stub">{props.fileId}</div>
-  ),
+  ContentFileContent: (props: any) => {
+    capturedMountedRelativePath = props.mountedRelativePath;
+    return (
+      <div data-testid="file-stub">{props.fileId}</div>
+    );
+  },
   LinkContent: () => <div />,
   ProjectMemberContent: (props: any) => {
     capturedUpdateRole = props.onUpdate;
@@ -168,6 +172,17 @@ vi.mock('../../components/project/content/AddLinkForm', () => ({
     capturedCancelAddLink = props.onCancel;
     return <div data-testid="add-link-form-stub" />;
   },
+}));
+
+// ---------------------------------------------------------------------------
+// Sidebar folder tree comes from useProjectFilesPolling (initial fetch + polling)
+// ---------------------------------------------------------------------------
+let pollingFolderTree: any = null;
+vi.mock('../../hooks/useProjectFilesPolling', () => ({
+  useProjectFilesPolling: () => ({
+    folderTree: pollingFolderTree,
+    refresh: vi.fn(),
+  }),
 }));
 
 // ---------------------------------------------------------------------------
@@ -244,6 +259,8 @@ describe('ProjectDetails – handler/function coverage', () => {
     capturedUpdateLink = undefined;
     capturedDeleteLink = undefined;
     capturedFileDelete = undefined;
+    capturedMountedRelativePath = undefined;
+    pollingFolderTree = null;
     initialEntry = '/';
   });
 
@@ -271,5 +288,36 @@ describe('ProjectDetails – handler/function coverage', () => {
     await waitFor(() =>
       expect(dynamicReturn.setSelectedItem).toHaveBeenCalledWith({ type: 'jobSchedule', id: 's1' }),
     );
+  });
+
+  it('shared working folder file is treated as mounted (resolves relativePath, not the DB endpoint)', async () => {
+    const sharedFile = { id: 'shared-vfile-1', fileName: 'shared-working-folders-plan.md', relativePath: 'shared-work/shared-working-folders-plan.md' };
+    const treeWithShared = {
+      id: 'root',
+      name: 'Branch Project',
+      relativePath: '',
+      subFolders: [
+        {
+          id: 'shared-root',
+          name: 'shared-work',
+          relativePath: 'shared-work',
+          isShared: true,
+          subFolders: [],
+          files: [sharedFile],
+        },
+      ],
+      files: [],
+    };
+    pollingFolderTree = treeWithShared;
+    initialEntry = '/projects/p2?section=contentFiles&item=shared-vfile-1';
+    dynamicReturn = makeReturn({
+      isOwner: () => true,
+      canEdit: () => true,
+      selectedItem: { type: 'contentFiles', id: 'shared-vfile-1' },
+      project: { ...baseProject, contentFiles: [sharedFile] },
+    });
+    render(<ProjectDetails />);
+    await waitFor(() => expect(capturedMountedRelativePath).toBeDefined());
+    expect(capturedMountedRelativePath).toBe('shared-work/shared-working-folders-plan.md');
   });
 });

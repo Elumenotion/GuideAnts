@@ -113,6 +113,57 @@ public static class ProjectAccessEnforcement
         => EnsureNotebookAccessAsync(teamAccessService, currentUserService, db, notebookId, ProjectRole.Contributor, cancellationToken);
 
     /// <summary>
+    /// Cross-project IDOR guard for project-nested routes that carry BOTH a
+    /// route {projectId} and a child {notebookId} (or {fileId}): enforces the
+    /// caller's role on the ROUTE project and requires the notebook to belong
+    /// to that same project, so a caller with a role on project A can never
+    /// reach project B's notebook/file bytes by mixing ids into the route.
+    /// Throws <see cref="NotFoundException"/> (404) on either failure, so the
+    /// mismatch is indistinguishable from a missing row.
+    /// </summary>
+    public static async Task EnsureNotebookInProjectAsync(
+        ITeamAccessService teamAccessService,
+        ICurrentUserService currentUserService,
+        Microsoft.EntityFrameworkCore.DbContext db,
+        Guid projectId,
+        Guid notebookId,
+        ProjectRole minimumRole,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureAsync(teamAccessService, currentUserService, projectId, minimumRole, cancellationToken).ConfigureAwait(false);
+
+        var notebookProjectId = await db.Set<GuideAntsApi.DataModel.Models.Notebook>()
+            .AsNoTracking()
+            .Where(n => n.Id == notebookId)
+            .Select(n => (Guid?)n.ProjectId)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (notebookProjectId is null || notebookProjectId.Value != projectId)
+        {
+            throw new NotFoundException($"Notebook {notebookId} was not found in project {projectId}.");
+        }
+    }
+
+    public static Task EnsureNotebookInProjectReaderAsync(
+        ITeamAccessService teamAccessService,
+        ICurrentUserService currentUserService,
+        Microsoft.EntityFrameworkCore.DbContext db,
+        Guid projectId,
+        Guid notebookId,
+        CancellationToken cancellationToken = default)
+        => EnsureNotebookInProjectAsync(teamAccessService, currentUserService, db, projectId, notebookId, ProjectRole.Reader, cancellationToken);
+
+    public static Task EnsureNotebookInProjectContributorAsync(
+        ITeamAccessService teamAccessService,
+        ICurrentUserService currentUserService,
+        Microsoft.EntityFrameworkCore.DbContext db,
+        Guid projectId,
+        Guid notebookId,
+        CancellationToken cancellationToken = default)
+        => EnsureNotebookInProjectAsync(teamAccessService, currentUserService, db, projectId, notebookId, ProjectRole.Contributor, cancellationToken);
+
+    /// <summary>
     /// Delete threshold for projects (D3): project Owner, or global Admin.
     /// Unlike read/write this is not <see cref="ITeamAccessService.EnsureProjectAccessAsync"/>
     /// because a global Admin with no membership row may still delete. The

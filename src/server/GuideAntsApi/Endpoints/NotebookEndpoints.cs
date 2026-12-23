@@ -161,8 +161,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status401Unauthorized);
 
         // Clear notebook home page
-        group.MapDelete("/{notebookId}/homepage", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, INotebookService notebookService) =>
+        group.MapDelete("/{notebookId}/homepage", async ([FromRoute] Guid projectId, [FromRoute] Guid notebookId, INotebookService notebookService, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
         {
+            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
             var ok = await notebookService.ClearHomePageAsync(projectId, notebookId);
             return ok ? Results.NoContent() : Results.NotFound();
         })
@@ -191,9 +192,10 @@ public static class NotebookEndpoints
             Guid projectId,
             Guid notebookId,
             INotebookFileService fsService,
-            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService,
+            [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectReaderAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             var files = await fsService.ListFilesAsync(projectId, notebookId);
             return Results.Ok(files);
         })
@@ -205,9 +207,10 @@ public static class NotebookEndpoints
             Guid projectId,
             Guid notebookId,
             INotebookFileService fsService,
-            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService,
+            [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectReaderAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             var tree = await fsService.GetFolderTreeAsync(projectId, notebookId);
             return Results.Ok(tree);
         })
@@ -220,9 +223,10 @@ public static class NotebookEndpoints
             Guid notebookId,
             string path,
             INotebookFileService fsService,
-            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService,
+            [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectReaderAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             if (string.IsNullOrWhiteSpace(path))
             {
                 return Results.BadRequest(new { message = "Query parameter 'path' is required." });
@@ -241,9 +245,10 @@ public static class NotebookEndpoints
             Guid projectId,
             Guid notebookId,
             INotebookFileSyncService syncService,
-            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService,
+            [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectContributorAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             await syncService.QueueReconcileAsync(notebookId);
             return Results.NoContent();
         })
@@ -252,9 +257,9 @@ public static class NotebookEndpoints
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status401Unauthorized);
 
-        fileGroup.MapGet("/content", async (Guid projectId, Guid notebookId, string path, INotebookFileService service, ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+        fileGroup.MapGet("/content", async (Guid projectId, Guid notebookId, string path, INotebookFileService service, ITeamAccessService teamAccessService, ICurrentUserService currentUserService, [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureReaderAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectReaderAsync(teamAccessService, currentUserService, db, projectId, notebookId);
 
 try
             {
@@ -279,9 +284,10 @@ try
             Guid notebookId,
             CopyFileIntoNotebookDto dto,
             INotebookFileService fsService,
-            ITeamAccessService teamAccessService, ICurrentUserService currentUserService) =>
+            ITeamAccessService teamAccessService, ICurrentUserService currentUserService,
+            [FromServices] GuideAntsApi.DataModel.ApplicationDbContext db) =>
         {
-            await ProjectAccessEnforcement.EnsureContributorAsync(teamAccessService, currentUserService, projectId);
+            await ProjectAccessEnforcement.EnsureNotebookInProjectContributorAsync(teamAccessService, currentUserService, db, projectId, notebookId);
             try
             {
                 var result = await fsService.CopyFromProjectAsync(projectId, notebookId, dto.ContentFileId, dto.VersionNumber, dto.TargetRelativePath);

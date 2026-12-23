@@ -467,7 +467,9 @@ publishedGuide.Active = false;
             Guid guideId,
             Guid pubId,
             [FromServices] ApplicationDbContext db,
-            [FromServices] INotebookService notebookService) =>
+            [FromServices] INotebookService notebookService,
+            ITeamAccessService teamAccessService,
+            ICurrentUserService currentUserService) =>
         {
             var publishedGuide = await db.PublishedGuides
                 .Include(pg => pg.Notebook)
@@ -478,7 +480,13 @@ publishedGuide.Active = false;
             if (publishedGuide == null)
                 return Results.NotFound();
 
-            // Verify project access
+            // Verify project access: reactivation writes into the published
+            // guide's own project (it may recreate the notebook there), so the
+            // caller needs Contributor on that project. Global Admin alone is
+            // not enough; the group policy (RequireAdmin) no longer carries a
+            // per-project precondition.
+            await ProjectAccessEnforcement.EnsureContributorAsync(
+                teamAccessService, currentUserService, publishedGuide.Notebook.ProjectId);
 
 // Check if notebook still exists
             var notebookExists = await db.Notebooks.AnyAsync(n => n.Id == publishedGuide.NotebookId);
