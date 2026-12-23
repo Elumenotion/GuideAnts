@@ -6,9 +6,14 @@ import { MessageDto } from '../../../../types/conversation';
 import { vi, describe, it, expect } from 'vitest';
 import { ToastProvider } from '../../../common/Toast';
 
-// Minimal mock for child cells to avoid deep rendering
+// Minimal mock for child cells to avoid deep rendering; capture the props
+// CellList passes so fork gating on the last turn can be asserted.
+const mockUserCellProps = vi.fn();
 vi.mock('../UserCell', () => ({
-  default: ({ content }: { content: string }) => <div data-testid="user-cell">{content}</div>
+  default: (props: Record<string, unknown> & { content: string }) => {
+    mockUserCellProps(props);
+    return <div data-testid="user-cell">{props.content}</div>;
+  }
 }));
 vi.mock('../AssistantCell', () => ({
   default: ({ content }: { content: string }) => <div data-testid="assistant-cell">{content}</div>
@@ -68,6 +73,20 @@ const renderWithToast = (component: React.ReactElement) => {
 };
 
 describe('CellList', () => {
+  it('passes onFork for the last turn user cell (same as earlier turns)', () => {
+    const messages: MessageDto[] = [
+      { id: '1', role: 'user', content: 'Hi', created: '', isEdited: false },
+      { id: '2', role: 'assistant', content: 'Hello!', created: '', isEdited: false }
+    ];
+    const onFork = vi.fn();
+    renderWithToast(<CellList {...baseProps} messages={messages} onFork={onFork} />);
+
+    const lastUserCell = mockUserCellProps.mock.calls.at(-1)?.[0] as { onFork?: (name: string) => void };
+    expect(lastUserCell.onFork).toBeDefined();
+    lastUserCell.onFork?.('My Fork');
+    expect(onFork).toHaveBeenCalledWith('1', 'My Fork');
+  });
+
   it('shows empty state and conversation starters when no messages', () => {
     renderWithToast(<CellList {...baseProps} messages={[]} />);
     expect(screen.getByText('Start a conversation')).toBeInTheDocument();

@@ -105,6 +105,8 @@ const defaultProps = {
   notebookFiles: mockNotebookFiles,
   folderTree: mockFolderTree,
   links: mockLinks,
+  conversations: [],
+  onRefreshConversations: vi.fn(),
   expandedSections: new Set<NotebookSidebarSectionType>(['notebookFiles', 'links']),
   selectedItem: null as NotebookSidebarSelectedItem | null,
   onSectionToggle: vi.fn(),

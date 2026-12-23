@@ -39,16 +39,6 @@ vi.mock('../../../../hooks/useLongPress', () => ({
   }),
 }));
 
-vi.mock('../../../../hooks/useConversationListPolling', () => ({
-  useConversationListPolling: () => ({
-    conversations: [
-      { id: 'convo-1', title: 'First Chat', created: '2024-01-02T00:00:00Z', lastActivity: '2024-01-03T00:00:00Z' },
-      { id: 'convo-2', title: 'Alpha Chat', created: '2024-01-01T00:00:00Z', lastActivity: '2024-01-01T12:00:00Z' },
-    ],
-    refresh: mockRefreshConversations,
-  }),
-}));
-
 let mockPolledFolderTree: NotebookFolderTreeDto | null = null;
 
 vi.mock('../../../../hooks/useNotebookFilesPolling', () => ({
@@ -172,6 +162,11 @@ const mockLinks: LinkDto[] = [{ id: 'link-1', url: 'https://example.com' }];
 const defaultProps = {
   folderTree: mockFolderTree,
   links: mockLinks,
+  conversations: [
+    { id: 'convo-1', title: 'First Chat', created: '2024-01-02T00:00:00Z', lastActivity: '2024-01-03T00:00:00Z' },
+    { id: 'convo-2', title: 'Alpha Chat', created: '2024-01-01T00:00:00Z', lastActivity: '2024-01-01T12:00:00Z' },
+  ],
+  onRefreshConversations: mockRefreshConversations,
   expandedSections: new Set<NotebookSidebarSectionType>(['conversations', 'notebookFiles']),
   selectedItem: null as NotebookSidebarSelectedItem | null,
   onSectionToggle: vi.fn(),
@@ -385,12 +380,6 @@ describe('NotebookSidebar extended coverage', () => {
     renderSidebar();
     window.dispatchEvent(new Event('refresh-notebook-files'));
     expect(mockRefreshNotebookFiles).toHaveBeenCalled();
-  });
-
-  it('handles refresh-conversations event', () => {
-    renderSidebar();
-    window.dispatchEvent(new Event('refresh-conversations'));
-    expect(mockRefreshConversations).toHaveBeenCalled();
   });
 
   it('selects conversation on double click', async () => {

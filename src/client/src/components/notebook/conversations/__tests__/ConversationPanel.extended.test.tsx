@@ -5,6 +5,7 @@ import { createStubUseConversationValue } from '../../../../test/conversationCon
 
 const mockSendMessage = vi.fn();
 const mockCellListProps = vi.fn();
+let mockUseConversationOverrides: Record<string, unknown> = {};
 
 vi.mock('../CellList', () => ({
   default: (props: Record<string, unknown>) => {
@@ -23,6 +24,7 @@ vi.mock('../../../../contexts/ConversationContext', () => ({
       sendMessage: mockSendMessage,
       messages: [{ id: 'm1', role: 'user', content: 'hi', created: '', isEdited: false }],
       streamingError: 'Stream failed',
+      ...mockUseConversationOverrides,
     }),
   ConversationProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -30,6 +32,7 @@ vi.mock('../../../../contexts/ConversationContext', () => ({
 describe('ConversationPanel extended', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseConversationOverrides = {};
   });
 
   it('shows missing chat model warning', () => {
@@ -49,6 +52,42 @@ describe('ConversationPanel extended', () => {
       <ConversationPanel conversationId="c1" projectId="p1" notebookId="n1" canEdit />
     );
     expect(screen.getByText('Stream failed')).toBeInTheDocument();
+  });
+
+  it('keeps fork available while streaming but disables prune', () => {
+    mockUseConversationOverrides = { isStreaming: true };
+    render(
+      <ConversationPanel
+        conversationId="c1"
+        projectId="p1"
+        notebookId="n1"
+        canEdit
+        onFork={vi.fn()}
+      />
+    );
+    const props = mockCellListProps.mock.calls.at(-1)?.[0] as {
+      cellActionsDisabled: boolean;
+      forkDisabled: boolean;
+      onFork?: (messageId: string, name: string) => void;
+    };
+    expect(props.cellActionsDisabled).toBe(true);
+    expect(props.forkDisabled).toBe(false);
+    expect(props.onFork).toBeDefined();
+  });
+
+  it('disables fork only when a fork is already in flight', () => {
+    render(
+      <ConversationPanel
+        conversationId="c1"
+        projectId="p1"
+        notebookId="n1"
+        canEdit
+        isForking
+        onFork={vi.fn()}
+      />
+    );
+    const props = mockCellListProps.mock.calls.at(-1)?.[0] as { forkDisabled: boolean };
+    expect(props.forkDisabled).toBe(true);
   });
 
   it('blocks send when runtime is loading', () => {

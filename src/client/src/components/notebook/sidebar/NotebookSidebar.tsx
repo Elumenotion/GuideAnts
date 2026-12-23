@@ -8,6 +8,7 @@ import {
   NotebookSidebarSectionType, 
   NotebookSidebarSelectedItem, 
   NotebookFileDto, 
+  NotebookConversationDto,
   NotebookFolderTreeDto, 
   CreateNotebookFolderDto,
   LinkDto 
@@ -17,7 +18,6 @@ import { useNotebook } from '../../../contexts/NotebookContext';
 import { ConfirmationDialog } from '../../common/ConfirmationDialog';
 import { useToast } from '../../common/Toast';
 import { useActionErrorToast } from '../../../features/notifications/errorToasts';
-import { useConversationListPolling } from '../../../hooks/useConversationListPolling';
 import { useNotebookFilesPolling } from '../../../hooks/useNotebookFilesPolling';
 import { useParams } from 'react-router';
 import { useMultiSelect } from '../../../hooks/useMultiSelect';
@@ -201,6 +201,11 @@ export interface NotebookSidebarProps {
   links: LinkDto[];
   onDeleteLink?: (linkId: string) => Promise<void>;
   
+  // Conversation list (owned + polled by the page so the fork default and the
+  // sidebar read the same live titles; see NotebookDetails)
+  conversations: NotebookConversationDto[];
+  onRefreshConversations: () => void;
+
   // Conversation operations
   onConversationDeleted?: (deletedConversationId: string, nextConversationId: string | null) => void;
   onConversationsDeleted?: (deletedConversationIds: string[], nextConversationId: string | null) => void;
@@ -237,6 +242,8 @@ function NotebookSidebarInner({
   onPreviewFile,
   links,
   onDeleteLink,
+  conversations,
+  onRefreshConversations,
   onConversationDeleted,
   onConversationsDeleted,
   activeConversationId,
@@ -302,16 +309,10 @@ function NotebookSidebarInner({
   // Get IDs directly from URL params to avoid waiting for notebook context to load
   const { projectId, notebookId } = useParams<{ projectId: string; notebookId: string }>();
 
-  // Add sidebar conversation polling locally (moved from NotebookContext to prevent provider remounts)  
-  const {
-    conversations,
-    refresh: refreshConversations
-  } = useConversationListPolling({
-    projectId: projectId || '',
-    notebookId: notebookId || '',
-    enabled: !!(projectId && notebookId),
-    pollInterval: collaboratorCount === 1 ? 60000 : 10000
-  });
+  // The conversation list + refresh are owned by the page (NotebookDetails),
+  // which polls it and forwards it here, so the sidebar and the fork dialog
+  // default share one live copy of the titles.
+  const refreshConversations = onRefreshConversations;
 
   // Independent polling for notebook files to avoid re-mounting conversations
   const {
@@ -327,14 +328,8 @@ function NotebookSidebarInner({
   const effectiveFolderTree = polledFolderTree ?? folderTree;
 
 
-  // Listen for manual refresh events (e.g., after title auto-generation)
-  useEffect(() => {
-    const handler = () => {
-      try { refreshConversations(); } catch {}
-    };
-    window.addEventListener('refresh-conversations', handler);
-    return () => window.removeEventListener('refresh-conversations', handler);
-  }, [refreshConversations]);
+  // The page owns the 'refresh-conversations' listener (it polls the shared
+  // list); this sidebar only refreshes on its own actions via the prop.
 
   // Listen for immediate notebook files refresh events triggered by conversation completion
   useEffect(() => {
@@ -344,16 +339,6 @@ function NotebookSidebarInner({
     window.addEventListener('refresh-notebook-files', handler);
     return () => window.removeEventListener('refresh-notebook-files', handler);
   }, [refreshNotebookFiles]);
-
-  // Listen for refresh-conversations event (e.g., when a new conversation is created from mobile header)
-  useEffect(() => {
-    const handler = () => {
-      try { refreshConversations(); } catch {}
-    };
-    window.addEventListener('refresh-conversations', handler);
-    return () => window.removeEventListener('refresh-conversations', handler);
-  }, [refreshConversations]);
-
   // TODO: Phase 2 - Implement these operations
   // These are passed from the context but not yet implemented in the UI
   React.useEffect(() => {

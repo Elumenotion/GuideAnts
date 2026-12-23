@@ -29,6 +29,7 @@ import { NotebookAuthInterstitial } from '../components/notebook/auth/NotebookAu
 import { checkNotebookAuthRequirements } from '../utils/notebookAuth';
 import { useRegisterTour } from '../tour/useRegisterTour';
 import { useNotebookFilesPolling } from '../hooks/useNotebookFilesPolling';
+import { useConversationListPolling } from '../hooks/useConversationListPolling';
 import { useProjectFilesPolling } from '../hooks/useProjectFilesPolling';
 import { NotebookFolderTreeDto } from '../types/notebook';
 import { useToast } from '../components/common/Toast';
@@ -60,7 +61,6 @@ function NotebookDetailsContent() {
         moveFile,
         copyFromProject,
 
-        conversations,
         createConversation,
         isLoading: isNotebookLoading,
         error: notebookError,
@@ -71,6 +71,30 @@ function NotebookDetailsContent() {
         setChatReadiness,
         setCatalogModels
     } = useNotebook();
+
+    // Own the polled conversation list here (not in NotebookContext and not in
+    // the sidebar) so the sidebar tree and the fork dialog default read the
+    // same live titles. Polling state lives outside ConversationProvider, so a
+    // title refresh never remounts the active conversation.
+    const {
+        conversations: polledConversations,
+        refresh: refreshPolledConversations,
+    } = useConversationListPolling({
+        projectId: projectId || '',
+        notebookId: notebookId || '',
+        enabled: !!(projectId && notebookId),
+        pollInterval: 60000,
+    });
+
+    // Title is set server-side on first turn complete; the sidebar used to be
+    // the only listener, so the fork default kept the creation-time title.
+    useEffect(() => {
+        const handler = () => {
+            try { refreshPolledConversations(); } catch {}
+        };
+        window.addEventListener('refresh-conversations', handler);
+        return () => window.removeEventListener('refresh-conversations', handler);
+    }, [refreshPolledConversations]);
 
     const [publishDialogState, setPublishDialogState] = useState<{
         isOpen: boolean;
@@ -706,7 +730,7 @@ function NotebookDetailsContent() {
         setPendingForkDraft(null);
     }, []);
 
-    const activeConversationTitle = (conversations ?? []).find((c) => c.id === activeConversationId)?.title;
+    const activeConversationTitle = (polledConversations ?? []).find((c) => c.id === activeConversationId)?.title;
 
     const handleForkConversation = useCallback(async (messageId: string, name: string): Promise<boolean> => {
         if (isForking || !projectId || !notebookId || !activeConversationId) return false;
@@ -1511,6 +1535,8 @@ function NotebookDetailsContent() {
                         onPublishToProject={handlePublishToProject}
                         onPreviewFile={handlePreviewFile}
                         
+                        conversations={polledConversations}
+                        onRefreshConversations={refreshPolledConversations}
                         onConversationDeleted={handleConversationDeleted}
                         onConversationsDeleted={handleConversationsDeleted}
                         activeConversationId={activeConversationId}
@@ -1548,6 +1574,7 @@ function NotebookDetailsContent() {
                             isChatModelMissing={chatModelMissing}
                             conversationTitle={activeConversationTitle}
                             onFork={handleForkConversation}
+                            isForking={isForking}
                             onNewConversation={(newConvoId) => handleItemSelect('conversations', newConvoId)}
                           />
                         </ConversationProvider>
