@@ -35,7 +35,10 @@ import { ToastProvider } from '../components/common/Toast';
 function findMountedFileInTree(tree: FolderTreeDto | null, fileId: string): { file: ProjectContentFile; relativePath: string } | undefined {
     if (!tree) return undefined;
     const walk = (node: FolderTreeDto, insideMount: boolean): { file: ProjectContentFile; relativePath: string } | undefined => {
-        const mounted = insideMount || !!node.isHostMount || !!node.isLinked;
+        // Shared working folder nodes carry isShared (not isHostMount/isLinked);
+        // their files are path-keyed virtual ids resolved by the mounted/shared
+        // endpoints, so they count as mounted here too.
+        const mounted = insideMount || !!node.isHostMount || !!node.isLinked || !!node.isShared;
         for (const f of node.files) {
             if (f.id === fileId && mounted) {
                 return { file: f, relativePath: f.relativePath };

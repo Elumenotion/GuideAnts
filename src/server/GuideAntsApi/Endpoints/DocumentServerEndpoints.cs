@@ -236,6 +236,11 @@ public static class DocumentServerEndpoints
 
                 return Results.File(result.Stream, result.ContentType, result.FileName);
             }
+            catch (UnauthorizedAccessException)
+            {
+                logger.LogWarning("DocumentServer download rejected: caller lacks project access.");
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "DocumentServer download request failed.");
@@ -276,6 +281,11 @@ public static class DocumentServerEndpoints
             {
                 await service.HandleCallbackAsync(token, scope, projectId, fileId, notebookId, relativePath, payload, cancellationToken);
                 return Results.Ok(new { error = 0 });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                logger.LogWarning("DocumentServer callback rejected: caller lacks project access.");
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
             catch (InvalidOperationException ex)
             {

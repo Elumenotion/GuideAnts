@@ -136,7 +136,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
 
     private static async Task<(Guid projectId, Guid notebookId)> SeedProjectNotebookAsync(
         ApplicationDbContext db,
-        bool projectDeleted = false)
+        bool projectDeleted = false,
+        Guid? memberUserId = null)
     {
         var guideId = await db.Assistants
             .Where(a => a.Kind == AssistantKind.Guide && a.IsActive)
@@ -184,6 +185,19 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             UserId = ProjectAccessTestSeeding.DefaultUserId,
             Role = ProjectRole.Owner
         });
+
+        // Defect #5 gate: the conversation list/search now filter by
+        // ProjectUserRoles, so a test authenticating as its own user needs a
+        // row for THAT user on the seeded project too.
+        if (memberUserId.HasValue && memberUserId.Value != ProjectAccessTestSeeding.DefaultUserId)
+        {
+            db.ProjectUserRoles.Add(new ProjectUserRole
+            {
+                ProjectId = project.Id,
+                UserId = memberUserId.Value,
+                Role = ProjectRole.Owner
+            });
+        }
 
         await db.SaveChangesAsync();
         return (project.Id, notebook.Id);
@@ -2580,7 +2594,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             await EnsureUserAsync(db, currentUserId, "owner@example.com", "Owner User");
             await EnsureUserAsync(db, otherUserId, "other@example.com", "Other User");
 
-            var (_, liveNotebook) = await SeedProjectNotebookAsync(db);
+            var (_, liveNotebook) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             var liveConv = new NotebookConversation { NotebookId = liveNotebook, Title = "Alpha conversation", Created = DateTime.UtcNow.AddHours(-2) };
             db.NotebookConversations.Add(liveConv);
             await db.SaveChangesAsync();
@@ -2596,7 +2610,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
                 Created = DateTime.UtcNow.AddHours(-1)
             });
 
-            var (_, otherNotebook) = await SeedProjectNotebookAsync(db);
+            var (_, otherNotebook) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             var otherConv = new NotebookConversation { NotebookId = otherNotebook, Title = "Beta conversation", Created = DateTime.UtcNow.AddHours(-3) };
             db.NotebookConversations.Add(otherConv);
             await db.SaveChangesAsync();
@@ -2613,7 +2627,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             });
 
             // Another user's live conversation must not appear in this user's list.
-            var (_, otherUserNotebook) = await SeedProjectNotebookAsync(db);
+            var (_, otherUserNotebook) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             var otherUserConv = new NotebookConversation { NotebookId = otherUserNotebook, Title = "Gamma other user", Created = DateTime.UtcNow };
             db.NotebookConversations.Add(otherUserConv);
             await db.SaveChangesAsync();
@@ -2630,7 +2644,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             });
 
             // Deleted project conversation must be excluded.
-            var (_, deletedNotebook) = await SeedProjectNotebookAsync(db, projectDeleted: true);
+            var (_, deletedNotebook) = await SeedProjectNotebookAsync(db, projectDeleted: true, memberUserId: currentUserId);
             var deletedConv = new NotebookConversation { NotebookId = deletedNotebook, Title = "Alpha hidden", Created = DateTime.UtcNow };
             db.NotebookConversations.Add(deletedConv);
             await db.SaveChangesAsync();
@@ -2726,6 +2740,16 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             db.Projects.Add(teamedProject);
             await db.SaveChangesAsync();
 
+            // Defect #5 gate: the caller needs a membership row to see this
+            // project's conversations.
+            db.ProjectUserRoles.Add(new ProjectUserRole
+            {
+                ProjectId = teamedProject.Id,
+                UserId = currentUserId,
+                Role = ProjectRole.Owner
+            });
+            await db.SaveChangesAsync();
+
             var teamNotebook = new Notebook
             {
                 Id = Guid.NewGuid(),
@@ -2763,6 +2787,14 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
                 Created = DateTime.UtcNow
             };
             db.Projects.Add(teamlessProject);
+            await db.SaveChangesAsync();
+
+            db.ProjectUserRoles.Add(new ProjectUserRole
+            {
+                ProjectId = teamlessProject.Id,
+                UserId = currentUserId,
+                Role = ProjectRole.Owner
+            });
             await db.SaveChangesAsync();
 
             var teamlessNotebook = new Notebook
@@ -2882,8 +2914,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             await EnsureUserAsync(db, currentUserId, "searcher@example.com", "Searcher User");
 
-            var (_, notebookA) = await SeedProjectNotebookAsync(db);
-            var (_, notebookB) = await SeedProjectNotebookAsync(db);
+            var (_, notebookA) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
+            var (_, notebookB) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
 
             // Conversation A: two matching messages, older activity.
             var convA = new NotebookConversation { NotebookId = notebookA, Title = "Alpha plan", Created = DateTime.UtcNow.AddHours(-5) };
@@ -2918,7 +2950,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             });
 
             // Synthetic messages must never count as hits.
-            var (_, notebookC) = await SeedProjectNotebookAsync(db);
+            var (_, notebookC) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             var convC = new NotebookConversation { NotebookId = notebookC, Title = "Gamma synth", Created = DateTime.UtcNow.AddHours(-5) };
             db.NotebookConversations.Add(convC);
             await db.SaveChangesAsync();
@@ -2932,7 +2964,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             });
 
             // Title-only match: no message hits, title contains the term.
-            var (_, notebookD) = await SeedProjectNotebookAsync(db);
+            var (_, notebookD) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             var convD = new NotebookConversation { NotebookId = notebookD, Title = "Ziggy titled conversation", Created = DateTime.UtcNow.AddHours(-5) };
             db.NotebookConversations.Add(convD);
             await db.SaveChangesAsync();
@@ -2946,7 +2978,7 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             });
 
             // Deleted project must be excluded.
-            var (_, deletedNotebook) = await SeedProjectNotebookAsync(db, projectDeleted: true);
+            var (_, deletedNotebook) = await SeedProjectNotebookAsync(db, projectDeleted: true, memberUserId: currentUserId);
             var convE = new NotebookConversation { NotebookId = deletedNotebook, Title = "Ziggy deleted", Created = DateTime.UtcNow };
             db.NotebookConversations.Add(convE);
             await db.SaveChangesAsync();
@@ -3003,8 +3035,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             await EnsureUserAsync(db, currentUserId, "scoped@example.com", "Scoped User");
 
-            var (p1, nb1) = await SeedProjectNotebookAsync(db);
-            var (p2, nb2) = await SeedProjectNotebookAsync(db);
+            var (p1, nb1) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
+            var (p2, nb2) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             projectId = p1; otherProjectId = p2;
 
             convIn = Guid.NewGuid();
@@ -3056,8 +3088,8 @@ public sealed class ConversationServiceIntegrationTests : BaseEndpointTest
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             await EnsureUserAsync(db, currentUserId, "nb@example.com", "Nb User");
 
-            var (_, nb1) = await SeedProjectNotebookAsync(db);
-            var (_, nb2) = await SeedProjectNotebookAsync(db);
+            var (_, nb1) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
+            var (_, nb2) = await SeedProjectNotebookAsync(db, memberUserId: currentUserId);
             notebookId = nb1;
 
             convIn = Guid.NewGuid();

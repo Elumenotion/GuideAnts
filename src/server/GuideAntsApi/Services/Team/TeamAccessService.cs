@@ -8,7 +8,11 @@ namespace GuideAntsApi.Services.Team;
 /// <summary>
 /// Live-database team/project access checks. Membership is queried on every call;
 /// no team claims are minted or consulted. A global Admin does not bypass project
-/// checks (D1); the SystemProjectAccessGuard remains the only admin bypass.
+/// checks (D1); the SystemProjectAccessGuard remains the only admin bypass, and
+/// <see cref="EnsureProjectAccessAsync"/> carries the single matching exemption:
+/// global-Admin READS of the system project pass here so the endpoint-level
+/// guards agree with ProjectService.EnsureAsync (defect #4). Writes stay
+/// membership-gated.
 /// </summary>
 public sealed class TeamAccessService(ApplicationDbContext db, ICurrentUserService currentUserService) : ITeamAccessService
 {
@@ -71,6 +75,29 @@ public sealed class TeamAccessService(ApplicationDbContext db, ICurrentUserServi
 
     public async Task EnsureProjectAccessAsync(Guid userId, Guid projectId, ProjectRole minimumRole, CancellationToken cancellationToken = default)
     {
+        // System-project reads are governed by the system-project guard
+        // (global Admin only), not membership: ProjectService.EnsureAsync
+        // already exempts Admin reads of IsSystemProject projects, and the
+        // endpoint-level guards (ProjectAccessEnforcement) must agree or an
+        // Admin can open the system project but 404s on its files. Only the
+        // READ threshold is exempted; writes to system projects stay
+        // membership-gated, mirroring ProjectService.EnsureAsync.
+        if (minimumRole == ProjectRole.Reader)
+        {
+            var isSystemProject = await db.Projects
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == projectId && !p.Deleted && p.IsSystemProject, cancellationToken)
+                .ConfigureAwait(false);
+            if (isSystemProject)
+            {
+                var currentUser = await currentUserService.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+                if (currentUser?.Role == Role.Admin)
+                {
+                    return;
+                }
+            }
+        }
+
         var role = await GetProjectRoleAsync(userId, projectId, cancellationToken).ConfigureAwait(false);
         if (role is null)
         {

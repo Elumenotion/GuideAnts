@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using GuideAntsApi.Configuration;
 using GuideAntsApi.DataModel;
+using GuideAntsApi.DataModel.Models;
+using GuideAntsApi.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -44,6 +46,7 @@ public sealed class DocumentServerService : IDocumentServerService
     private readonly IOptions<DocumentServerOptions> _options;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<DocumentServerService> _logger;
+    private readonly ICurrentUserService? _currentUserService;
 
     public DocumentServerService(
         ApplicationDbContext dbContext,
@@ -51,7 +54,8 @@ public sealed class DocumentServerService : IDocumentServerService
         INotebookFileService notebookFileService,
         IOptions<DocumentServerOptions> options,
         IHttpClientFactory httpClientFactory,
-        ILogger<DocumentServerService> logger)
+        ILogger<DocumentServerService> logger,
+        ICurrentUserService? currentUserService = null)
     {
         _dbContext = dbContext;
         _contentFileService = contentFileService;
@@ -59,6 +63,58 @@ public sealed class DocumentServerService : IDocumentServerService
         _options = options;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _currentUserService = currentUserService;
+    }
+
+    /// <summary>
+    /// Defect #8: /download and /callback are AllowAnonymous + token-only while
+    /// /editor-config is project-gated. The capability token authorizes the
+    /// DocumentServer container's server-side fetch (no user session there), so
+    /// it stays valid on its own. But when the request DOES carry an
+    /// authenticated caller (browser navigation, leaked-URL reuse), that caller
+    /// must hold project access on the token's target - the same gate
+    /// /editor-config applies. Unauthenticated container fetches are unchanged.
+    /// </summary>
+    private async Task EnsureCallerMayAccessAsync(
+        Guid projectId,
+        string scope,
+        Guid? notebookId,
+        CancellationToken cancellationToken)
+    {
+        if (_currentUserService is null)
+        {
+            return;
+        }
+
+        var currentUser = await _currentUserService.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+        if (currentUser is null)
+        {
+            // No authenticated caller: the token is the capability (as today).
+            return;
+        }
+
+        if (currentUser.Role == Role.Admin)
+        {
+            // Global Admin: the system-project guard already allows Admin reads;
+            // parity with ProjectService.EnsureAsync's admin read exemption.
+            return;
+        }
+
+        var hasAccess = await _dbContext.ProjectUserRoles
+            .AsNoTracking()
+            .AnyAsync(r => r.UserId == currentUser.UserId && r.ProjectId == projectId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!hasAccess)
+        {
+            _logger.LogWarning(
+                "DocumentServer request rejected: caller has no project access. userId={UserId} projectId={ProjectId} scope={Scope} notebookId={NotebookId}",
+                currentUser.UserId,
+                projectId,
+                scope,
+                notebookId);
+            throw new UnauthorizedAccessException("You do not have access to this document.");
+        }
     }
 
     public IReadOnlyCollection<string> SupportedExtensions => SupportedFileExtensions;
@@ -237,6 +293,7 @@ public sealed class DocumentServerService : IDocumentServerService
             throw new InvalidOperationException("DocumentServer is disabled.");
         }
         var payload = ResolveRequestContext(token, scope, projectId, fileId, notebookId, relativePath, versionNumber, "download");
+        await EnsureCallerMayAccessAsync(payload.ProjectId, payload.Scope, payload.NotebookId, cancellationToken).ConfigureAwait(false);
 
         if (payload.Scope.Equals("project", StringComparison.OrdinalIgnoreCase))
         {
@@ -339,6 +396,7 @@ public sealed class DocumentServerService : IDocumentServerService
         }
 
         var callbackContext = ResolveRequestContext(token, scope, projectId, fileId, notebookId, relativePath, null, "callback");
+        await EnsureCallerMayAccessAsync(callbackContext.ProjectId, callbackContext.Scope, callbackContext.NotebookId, cancellationToken).ConfigureAwait(false);
         var isSaveCallback = payload.Status is 2 or 6;
         if (!isSaveCallback || string.IsNullOrWhiteSpace(payload.Url))
         {

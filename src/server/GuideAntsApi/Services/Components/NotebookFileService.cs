@@ -398,6 +398,11 @@ using var scope2 = CreateDbScope();
 using var scope = CreateDbScope();
         var context = GetDbContext(scope);
 
+        if (!await NotebookBelongsToProjectAsync(context, projectId, notebookId))
+        {
+            return null;
+        }
+
         var (file, resolvedPath) = await FindNotebookFileByRelativePathAsync(context, notebookId, relativePath);
         if (file == null)
         {
@@ -432,6 +437,11 @@ using var scope = CreateDbScope();
 
 using var scope = CreateDbScope();
         var context = GetDbContext(scope);
+
+        if (!await NotebookBelongsToProjectAsync(context, projectId, notebookId))
+        {
+            throw new FileNotFoundException("File not found.", relativePath);
+        }
 
         var (file, normalizedPath) = await FindNotebookFileByRelativePathAsync(context, notebookId, relativePath);
 
@@ -780,6 +790,20 @@ using var scope = CreateDbScope();
         {
             _logger.LogWarning(ex, "Failed to invalidate host mount listing cache for notebook {NotebookId}", notebookId);
         }
+    }
+
+    /// <summary>
+    /// Cross-project IDOR guard (defect #1): the notebook must belong to the
+    /// route projectId before any file lookup keyed on notebookId alone runs.
+    /// </summary>
+    private static async Task<bool> NotebookBelongsToProjectAsync(
+        ApplicationDbContext context,
+        Guid projectId,
+        Guid notebookId)
+    {
+        return await context.Notebooks
+            .AsNoTracking()
+            .AnyAsync(n => n.Id == notebookId && n.ProjectId == projectId);
     }
 
     private async Task<(NotebookFile? file, string normalizedPath)> FindNotebookFileByRelativePathAsync(
@@ -2613,5 +2637,22 @@ using var scope = CreateDbScope();
         
         return await context.NotebookFiles
             .FirstOrDefaultAsync(f => f.Id == fileId && f.NotebookId == notebookId);
+    }
+
+    /// <summary>
+    /// Project-aware variant of <see cref="GetNotebookFile"/>: the file must
+    /// belong to the notebook AND the notebook to the project, so a caller
+    /// mixing a foreign notebookId into a route can never resolve bytes
+    /// (cross-project IDOR guard, defect #1).
+    /// </summary>
+    public async Task<NotebookFile?> GetNotebookFileInProject(Guid projectId, Guid fileId, Guid notebookId)
+    {
+        using var scope = CreateDbScope();
+        var context = GetDbContext(scope);
+
+        return await context.NotebookFiles
+            .FirstOrDefaultAsync(f => f.Id == fileId
+                && f.NotebookId == notebookId
+                && f.Notebook.ProjectId == projectId);
     }
 }
