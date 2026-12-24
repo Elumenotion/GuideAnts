@@ -1,4 +1,4 @@
-FROM docker.io/searxng/searxng:2026.10.30-ffa88e3ba AS searxng-source
+FROM docker.io/searxng/searxng:2026.12.20-a2522c85b AS searxng-source
 
 FROM mcr.microsoft.com/playwright/python:v1.64.1-noble
 
