@@ -75,7 +75,7 @@ jsonpickle==4.0.2
 jupyter-server>=2.20.0
 jupyterlab-pygments==0.2.2
 jupyterlab-tensorboard-pro==0.7.2
-keras==3.15.0
+keras==3.16.0
 kerykeion==2.1.16
 korean-lunar-calendar==0.3.1
 lit==18.1.8
