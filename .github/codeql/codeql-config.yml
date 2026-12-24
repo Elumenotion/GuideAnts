@@ -1,0 +1,13 @@
+# CodeQL configuration merged with the default setup's built-in defaults.
+# Referenced by the repository property `github-codeql-config-file`.
+#
+# The `extensions` entry loads the data-extension file below, which teaches
+# the py/path-injection query that guideants_hf.path_safety.jailed_path is a
+# path-injection barrier (it joins onto a trusted root, canonicalizes with
+# os.path.realpath, and enforces containment via ensure_inside_root before
+# returning). Without this model, CodeQL traces request-derived strings
+# through the helper and re-flags every call site (alerts 263-267, 289-292).
+#
+# Format reference: https://codeql.github.com/docs/codeql-language-guides/customizing-library-models-for-python/
+extensions:
+  - ./extensions/guideants-path-safety.models.yml
