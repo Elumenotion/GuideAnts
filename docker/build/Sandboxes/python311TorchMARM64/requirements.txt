@@ -54,7 +54,7 @@ geographiclib==1.52
 geopandas==1.1.2
 geopy==2.5.0
 graphviz==0.17
-gtts==2.2.3
+gtts==2.5.4
 h2==4.4.1
 h5netcdf==1.6.1
 h5py==3.8.0
