@@ -39,7 +39,7 @@
     "@lexical/list": "^0.32.1",
     "@lexical/markdown": "^0.32.1",
     "@lexical/react": "^0.32.1",
-    "@lexical/rich-text": "^0.32.1",
+    "@lexical/rich-text": "^0.54.0",
     "@lexical/selection": "^0.32.1",
     "@lexical/table": "^0.32.1",
     "@lexical/utils": "^0.32.1",
