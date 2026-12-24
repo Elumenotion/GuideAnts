@@ -55,7 +55,7 @@ jsonpickle==4.0.2
 loguru==0.7.3
 lxml==6.1.0
 markdown2==2.5.3
-markdownify==1.2.2
+markdownify==1.2.4
 matplotlib==3.7.5
 matplotlib-venn==1.1.2
 monotonic==1.6
