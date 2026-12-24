@@ -246,7 +246,7 @@ services:
 
   # Unified API + browser UI service (single image for web app entrypoint)
   guideants-webapi-ui:
-    image: guideants-webapi-ui:26355.1440
+    image: ${GA_WEBAPI_UI_IMAGE:-guideants-webapi-ui:latest}
     container_name: guideants-webapi-ui
     depends_on:
       mssql-express:

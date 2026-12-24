@@ -1152,6 +1152,9 @@ def build_private_model_configs(body: PrivateStartRequest) -> list[dict[str, Any
 @APP.post("/admin/private/start")
 def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency)) -> dict[str, Any]:
     model_configs = build_private_model_configs(body)
+    # Validate device index before it reaches Popen (CodeQL py/command-line-injection).
+    if not isinstance(body.device, int) or isinstance(body.device, bool) or body.device < 0:
+        raise HTTPException(status_code=400, detail="invalid device index")
     port = body.port or private_engine_port()
     backend = (body.backend or os.getenv("GA_ASR_BACKEND") or os.getenv("GA_TTS_BACKEND") or "cuda").strip()
     threads = body.threads or max(1, (os.cpu_count() or 2) // 2)
