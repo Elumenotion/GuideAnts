@@ -95,7 +95,7 @@ mtcnn==0.1.1
 multipledispatch==1.0.0
 munch==4.0.0
 mutagen==1.45.1
-nashpy==0.0.35
+nashpy==0.0.43
 nbclassic==0.4.5
 numexpr==2.10.2
 numpy-financial==1.0.0
