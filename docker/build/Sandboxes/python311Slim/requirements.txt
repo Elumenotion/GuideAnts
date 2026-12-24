@@ -91,7 +91,7 @@ pydot==1.4.2
 pydub==0.25.1
 pydyf==0.11.0
 pygraphviz==1.14
-pyjwt==2.15.0
+pyjwt==2.15.1
 pylog==1.1
 pymupdf==1.21.1
 pynacl==1.6.2
