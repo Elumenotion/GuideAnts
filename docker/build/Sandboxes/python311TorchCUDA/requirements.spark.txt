@@ -171,7 +171,7 @@ rarfile==4.0
 rdflib==6.0.0
 reportlab==4.5.1
 resampy==0.4.3
-scikit-image==0.20.0
+scikit-image==0.26.0
 seaborn==0.11.2
 sentencepiece==0.2.1
 shap==0.39.0
