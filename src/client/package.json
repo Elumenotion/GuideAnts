@@ -77,7 +77,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
     "@vitest/coverage-v8": "^4.1.11",
-    "@vitest/ui": "^4.1.11",
+    "@vitest/ui": "^5.1.2",
     "autoprefixer": "^10.4.21",
     "cross-env": "^7.0.3",
     "electron": "^45.3.0",
