@@ -105,7 +105,7 @@ pytesseract==0.3.8
 pyth3==0.7
 python-docx==1.2.0
 python-dotenv==1.2.2
-python-multipart==0.0.31
+python-multipart==0.0.37
 python-pptx==1.0.2
 pyttsx3==2.90
 pytubefix==10.3.8
