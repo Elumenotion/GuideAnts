@@ -221,14 +221,13 @@ def report_wrapper_engine_failure(route: str, *, reason: str, request_id: str) -
 
 def resolve_binary() -> str:
     override = (os.getenv("GA_TTS_SERVER_PATH") or os.getenv("GA_ASR_SERVER_PATH") or "").strip()
-    candidates = ([override] if override else []) + ["/usr/local/bin/audiocpp_server"]
-    for path in candidates:
-        if path and os.path.isfile(path) and os.access(path, os.X_OK):
-            return path
-    discovered = shutil.which("audiocpp_server")
-    if discovered:
-        return discovered
-    raise HTTPException(status_code=500, detail="audiocpp_server binary not found")
+    if override:
+        candidate = override if os.path.isabs(override) else (shutil.which(override) or override)
+    else:
+        candidate = shutil.which("audiocpp_server") or "/usr/local/bin/audiocpp_server"
+    if not os.path.isabs(candidate) or not os.path.isfile(candidate) or not os.access(candidate, os.X_OK):
+        raise HTTPException(status_code=500, detail="audiocpp_server binary not found")
+    return os.path.realpath(candidate)
 
 
 def probe_url(url: str, timeout: float = 3.0) -> dict[str, Any]:
@@ -1152,12 +1151,9 @@ def build_private_model_configs(body: PrivateStartRequest) -> list[dict[str, Any
 @APP.post("/admin/private/start")
 def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency)) -> dict[str, Any]:
     model_configs = build_private_model_configs(body)
-    # Validate device index before it reaches Popen (CodeQL py/command-line-injection).
-    if not isinstance(body.device, int) or isinstance(body.device, bool) or body.device < 0:
-        raise HTTPException(status_code=400, detail="invalid device index")
-    port = body.port or private_engine_port()
+    port = int(body.port) if body.port else private_engine_port()
     backend = (body.backend or os.getenv("GA_ASR_BACKEND") or os.getenv("GA_TTS_BACKEND") or "cuda").strip()
-    threads = body.threads or max(1, (os.cpu_count() or 2) // 2)
+    threads = int(body.threads) if body.threads else max(1, (os.cpu_count() or 2) // 2)
     binary = resolve_binary()
     primary = model_configs[0]
     model_ids = [entry["id"] for entry in model_configs]
