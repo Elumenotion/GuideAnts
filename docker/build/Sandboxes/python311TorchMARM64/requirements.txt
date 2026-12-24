@@ -136,7 +136,7 @@ pynacl==1.6.2
 pyopenssl==26.4.0
 pypandoc==1.6.3
 pypdf>=4.0.0,<6
-pypdf2==1.28.6
+pypdf2==3.0.1
 pyphen==0.17.2
 pyproj==3.6.1
 pyprover==0.5.6
