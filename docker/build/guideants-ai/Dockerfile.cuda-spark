@@ -107,7 +107,7 @@ RUN git clone --depth 1 --branch main https://github.com/0xShug0/audio.cpp /src/
 FROM python:${PYTHON311_VERSION}-slim-bookworm AS python311-runtime
 ARG PYTHON311_VERSION
 
-FROM ubuntu:24.04 AS script-agent-exec-builder
+FROM ubuntu:26.04 AS script-agent-exec-builder
 ARG GA_UBUNTU_MIRROR_URL
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
         sed -i \

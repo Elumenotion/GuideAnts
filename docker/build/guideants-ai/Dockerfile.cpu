@@ -1,4 +1,4 @@
-﻿# syntax=docker/dockerfile:1.7-labs
+# syntax=docker/dockerfile:1.7-labs
 
 # =============================================================================
 # stable-diffusion.cpp builders (baked by target choice)
@@ -9,7 +9,7 @@ ARG GA_UBUNTU_MIRROR_URL=http://archive.ubuntu.com/ubuntu
 ARG PYTHON311_VERSION=3.11.11
 
 ARG GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-v1.2.0
-FROM ubuntu:24.04 AS sd-cli-cpu-builder
+FROM ubuntu:26.04 AS sd-cli-cpu-builder
 ARG SDCPP_REF
 ARG GA_UBUNTU_MIRROR_URL
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
@@ -45,7 +45,7 @@ RUN git clone --recursive --depth 1 --shallow-submodules --branch ${SDCPP_REF} h
        else echo "sd-server binary was not produced by stable-diffusion.cpp CPU build" && exit 1; fi \
     && (strip /out/sd-cli /out/sd-server || true)
 
-FROM ubuntu:24.04 AS audiocpp-cpu-builder
+FROM ubuntu:26.04 AS audiocpp-cpu-builder
 ARG GA_UBUNTU_MIRROR_URL
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
         sed -i \
@@ -83,7 +83,7 @@ RUN git clone --depth 1 --branch main https://github.com/0xShug0/audio.cpp /src/
 FROM python:${PYTHON311_VERSION}-slim-bookworm AS python311-runtime
 ARG PYTHON311_VERSION
 
-FROM ubuntu:24.04 AS script-agent-exec-builder
+FROM ubuntu:26.04 AS script-agent-exec-builder
 ARG GA_UBUNTU_MIRROR_URL
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
         sed -i \
