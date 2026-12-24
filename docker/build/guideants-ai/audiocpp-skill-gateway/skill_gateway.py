@@ -501,7 +501,14 @@ def assert_skill_model_path(raw_path: str | Path) -> Path:
         ensure_inside_root(str(root), str(resolved))
     except PathSafetyError:
         raise HTTPException(status_code=400, detail=f"model path must be under {root}")
-    return resolved
+    # Path.resolve() is type-preserving for CodeQL, not a PathNormalization
+    # barrier, so re-canonicalize with os.path.realpath and re-check with
+    # startswith (the query's SafeAccessCheck) before returning.
+    root_real = os.path.realpath(str(root))
+    resolved_real = os.path.realpath(str(resolved))
+    if not resolved_real.startswith(root_real + os.sep) and resolved_real != root_real:
+        raise HTTPException(status_code=400, detail=f"model path must be under {root}")
+    return Path(resolved_real)
 
 
 def _tail_log(path: Path, *, allowed_root: Path) -> list[str]:
@@ -990,7 +997,10 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
 
     downloaded: list[str] = []
     skipped: list[str] = []
-    dest.mkdir(parents=True, exist_ok=True)
+    dest_real = os.path.realpath(str(dest))
+    if not dest_real.startswith(os.path.realpath(str(models_root())) + os.sep) and dest_real != os.path.realpath(str(models_root())):
+        raise HTTPException(status_code=400, detail="invalid destination")
+    os.makedirs(dest_real, exist_ok=True)
     for entry in selected:
         repo_path = entry["path"]
         local_rel = repo_path
@@ -999,22 +1009,21 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
             raise HTTPException(status_code=400, detail="strip_prefix contains ..")
         if body.strip_prefix and local_rel.startswith(body.strip_prefix):
             local_rel = local_rel[len(body.strip_prefix) :].lstrip("/")
-        dest_real = os.path.realpath(str(dest))
         local_path = os.path.realpath(os.path.join(dest_real, local_rel))
         if not local_path.startswith(dest_real + os.sep):
             raise HTTPException(status_code=400, detail="download path escapes destination")
         expected_size = entry.get("size")
-        if expected_size is not None and local_path.is_file() and local_path.stat().st_size == expected_size:
+        if expected_size is not None and os.path.isfile(local_path) and os.path.getsize(local_path) == expected_size:
             skipped.append(repo_path)
             continue
-        local_path.parent.mkdir(parents=True, exist_ok=True)
+        os.makedirs(os.path.dirname(local_path), exist_ok=True)
         url = (
             f"{HF_BASE}/{body.repo}/resolve/{urllib.parse.quote(body.revision)}/"
             f"{urllib.parse.quote(repo_path)}"
         )
-        temp_path = Path(str(local_path) + ".part")
+        temp_path = local_path + ".part"
         try:
-            with hf_open(url, token, timeout=120) as response, temp_path.open("wb") as handle:
+            with hf_open(url, token, timeout=120) as response, open(temp_path, "wb") as handle:
                 while True:
                     chunk = response.read(CHUNK_SIZE)
                     if not chunk:
@@ -1023,8 +1032,8 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
             os.replace(temp_path, local_path)
             downloaded.append(repo_path)
         except Exception:
-            if temp_path.exists():
-                temp_path.unlink(missing_ok=True)
+            if os.path.exists(temp_path):
+                os.unlink(temp_path)
             raise
     return {
         "dest": str(dest),
