@@ -964,6 +964,12 @@ async def proxy_private(request: Request, path: str = "", _: None = Depends(auth
 @APP.post("/admin/models/fetch")
 def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[str, Any]:
     dest = assert_skill_model_path(Path(body.dest))
+    # emb_service pattern: canonicalize + startswith guard on the exact
+    # variable that reaches the sink, before any downstream use.
+    root_real = os.path.realpath(str(models_root()))
+    dest_real = os.path.realpath(str(dest))
+    if not dest_real.startswith(root_real + os.sep):
+        raise HTTPException(status_code=400, detail="invalid destination")
     token = (body.hf_token or os.getenv("HF_TOKEN") or "").strip() or None
     try:
         files = list_repo_files(body.repo, body.revision, token)
@@ -997,10 +1003,6 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
 
     downloaded: list[str] = []
     skipped: list[str] = []
-    root_real = os.path.realpath(str(models_root()))
-    dest_real = os.path.realpath(str(dest))
-    if not dest_real.startswith(root_real + os.sep) and dest_real != root_real:
-        raise HTTPException(status_code=400, detail="invalid destination")
     os.makedirs(dest_real, exist_ok=True)
     for entry in selected:
         repo_path = entry["path"]
