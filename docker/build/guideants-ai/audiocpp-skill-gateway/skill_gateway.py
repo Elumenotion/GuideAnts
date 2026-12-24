@@ -997,8 +997,9 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
 
     downloaded: list[str] = []
     skipped: list[str] = []
+    root_real = os.path.realpath(str(models_root()))
     dest_real = os.path.realpath(str(dest))
-    if not dest_real.startswith(os.path.realpath(str(models_root())) + os.sep) and dest_real != os.path.realpath(str(models_root())):
+    if not dest_real.startswith(root_real + os.sep) and dest_real != root_real:
         raise HTTPException(status_code=400, detail="invalid destination")
     os.makedirs(dest_real, exist_ok=True)
     for entry in selected:
