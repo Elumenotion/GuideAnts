@@ -113,7 +113,7 @@ plotly==5.3.0
 plotnine==0.10.1
 priority==2.0.0
 proglog==0.1.10
-pronouncing==0.2.0
+pronouncing==0.3.0
 py-cpuinfo==9.0.0
 py==1.11.0
 pycountry==20.7.3
