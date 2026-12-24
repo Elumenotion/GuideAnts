@@ -150,7 +150,7 @@ python-multipart==0.0.31
 python-pptx==1.0.2
 pyttsx3==2.90
 pytubefix==10.3.8
-pywavelets==1.8.0
+pywavelets==1.10.0
 pyxlsb==1.0.8
 pyzbar==0.1.8
 qrcode==7.3
