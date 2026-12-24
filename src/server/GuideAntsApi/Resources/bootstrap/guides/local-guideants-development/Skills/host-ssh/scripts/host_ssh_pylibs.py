@@ -24,12 +24,25 @@ from ssh_common import (DETECT_SNIPPET, classify_uname, compose_bash,
                         resolve_target_os)
 
 
+def _new_ssh_client(host: str) -> paramiko.SSHClient:
+    """SSHClient with host-key verification enforced.
+
+    Loads the system known_hosts and rejects any host whose key is not
+    already trusted (RejectPolicy). Unknown hosts fail loudly instead
+    of being silently auto-accepted; to trust a new host, add its key
+    to known_hosts first (e.g. ``ssh-keyscan -H <host> >> ~/.ssh/known_hosts``).
+    """
+    client = paramiko.SSHClient()
+    client.load_system_host_keys()
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    return client
+
+
 def detect_os_paramiko(target: dict) -> str:
     """Detect windows/mac/linux over one paramiko connection."""
     user, password = require_ssh_config()
     port = target.get('port') or 22
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client = _new_ssh_client(target['host'])
     try:
         client.connect(resolve_ipv4(target['host']), port=port, username=user,
                        password=password, timeout=15, banner_timeout=15,
@@ -44,8 +57,7 @@ def detect_os_paramiko(target: dict) -> str:
 def _exec_remote_cmd(remote_cmd: str, target: dict, user: str, password: str,
                      timeout: int):
     port = target.get('port') or 22
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client = _new_ssh_client(target['host'])
     try:
         client.connect(resolve_ipv4(target['host']), port=port, username=user,
                        password=password, timeout=15, banner_timeout=15,

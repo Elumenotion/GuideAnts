@@ -505,17 +505,17 @@ def assert_skill_model_path(raw_path: str | Path) -> Path:
     return resolved
 
 
-def _tail_log(path: Path, *, allowed_root: Path | None = None) -> list[str]:
-    """Read tail of a log file with optional root containment.
+def _tail_log(path: Path, *, allowed_root: Path) -> list[str]:
+    """Read tail of a log file, jailed to ``allowed_root``.
 
-    If ``allowed_root`` is provided, the resolved path must be
-    inside it (prevents path escape via PRIVATE_STATE corruption).
+    The resolved path must be inside ``allowed_root`` (prevents path
+    escape via PRIVATE_STATE corruption). The jail is mandatory: no
+    call site may read a log path without a containment check.
     """
-    if allowed_root is not None:
-        try:
-            ensure_inside_root(str(allowed_root.resolve()), str(path.resolve()))
-        except PathSafetyError:
-            return []
+    try:
+        ensure_inside_root(str(allowed_root.resolve()), str(path.resolve()))
+    except PathSafetyError:
+        return []
     try:
         with path.open("r", encoding="utf-8", errors="replace") as handle:
             return handle.readlines()[-lines:]
@@ -1001,7 +1001,10 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
         if body.strip_prefix and local_rel.startswith(body.strip_prefix):
             local_rel = local_rel[len(body.strip_prefix) :].lstrip("/")
         local_path = dest / local_rel
-        ensure_inside_root(str(dest.resolve()), str(local_path.resolve()))
+        try:
+            ensure_inside_root(str(dest.resolve()), str(local_path.resolve()))
+        except PathSafetyError:
+            raise HTTPException(status_code=400, detail="download path escapes destination") from None
         expected_size = entry.get("size")
         if expected_size is not None and local_path.is_file() and local_path.stat().st_size == expected_size:
             skipped.append(repo_path)

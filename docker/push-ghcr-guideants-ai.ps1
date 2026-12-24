@@ -556,7 +556,7 @@ finally {
 }
 
 # Support images always run (runbook: the push script pushes AI + support images).
-{
+& {
     # --- Architecture-aware support-image push -----------------------------------
     # Support images are still single-arch builds, so shared mutable tags must
     # stay arch-consistent: amd64 stacks consume them with pull_policy: always,
