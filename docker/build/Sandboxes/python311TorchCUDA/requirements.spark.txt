@@ -34,7 +34,7 @@ brotli==1.2.1
 cairocffi==1.7.1
 cairosvg==2.9.1
 camelot-py==0.10.1
-chardet==3.0.4
+chardet==7.7.0
 click-plugins==1.1.1
 cligj==0.7.2
 cmudict==1.0.32
