@@ -22,7 +22,7 @@ click-plugins==1.1.1
 cligj==0.7.2
 cmudict==1.0.32
 cons==0.4.6
-countryinfo==0.1.2
+countryinfo==1.1.0
 cryptography==50.0.0
 cssselect2==0.8.0
 databricks-sql-connector==0.9.1
