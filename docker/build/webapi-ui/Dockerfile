@@ -4,7 +4,7 @@ COPY src/server/ ./
 RUN dotnet restore "GuideAntsApi/GuideAntsApi.csproj"
 RUN dotnet publish "GuideAntsApi/GuideAntsApi.csproj" -c Release -o /app/publish /p:UseAppHost=false --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime-deps
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime-deps
 RUN apt-get update && apt-get install -y \
     docker.io \
     ffmpeg \
@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y \
     tini && \
     rm -rf /var/lib/apt/lists/*
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime-slim-deps
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime-slim-deps
 RUN apt-get update && apt-get install -y \
     ffmpeg \
     nginx \
