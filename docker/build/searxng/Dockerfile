@@ -1,6 +1,6 @@
 FROM docker.io/searxng/searxng:2026.10.30-ffa88e3ba AS searxng-source
 
-FROM mcr.microsoft.com/playwright/python:v1.64.1-noble
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble
 
 WORKDIR /usr/local/searxng
 
