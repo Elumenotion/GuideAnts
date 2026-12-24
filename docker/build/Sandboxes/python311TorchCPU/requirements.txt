@@ -125,7 +125,7 @@ pydantic-extra-types==2.10.3
 pydantic-settings==2.8.1
 pydot==1.4.2
 pydub==0.25.1
-pydyf==0.11.0
+pydyf==0.13.0
 pygraphviz==1.14
 pyjwt==2.15.0
 pylog==1.1
