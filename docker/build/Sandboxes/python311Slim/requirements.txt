@@ -101,7 +101,7 @@ pypdf>=4.0.0,<6
 pypdf2==1.28.6
 pyphen==0.17.2
 pyshp==2.3.1
-pytesseract==0.3.8
+pytesseract==0.3.13
 pyth3==0.7
 python-docx==1.2.0
 python-dotenv==1.2.2
