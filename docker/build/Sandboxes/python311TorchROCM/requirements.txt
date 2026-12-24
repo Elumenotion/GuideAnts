@@ -177,7 +177,7 @@ tifffile==2025.3.13
 toml==0.10.2
 trimesh==3.9.29
 ujson==6.1.0
-uvicorn==0.19.0
+uvicorn==0.58.0
 uvloop==0.21.0
 wand==0.6.13
 watchfiles==1.0.4
