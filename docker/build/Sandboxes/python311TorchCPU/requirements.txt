@@ -16,7 +16,7 @@ branca==0.8.1
 brotli==1.2.1
 cairocffi==1.7.1
 cairosvg==2.9.1
-camelot-py==0.10.1
+camelot-py==2.3.0
 chardet==3.0.4
 click-plugins==1.1.1
 cligj==0.7.2
