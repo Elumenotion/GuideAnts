@@ -112,7 +112,7 @@ pdfminer.six==20260107
 pdfplumber==0.11.10
 pdfrw==0.4
 plotly==5.3.0
-plotnine==0.10.1
+plotnine==0.15.9
 priority==2.0.0
 proglog==0.1.10
 pronouncing==0.2.0
