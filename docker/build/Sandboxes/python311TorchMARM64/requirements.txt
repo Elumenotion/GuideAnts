@@ -193,4 +193,4 @@ xarray==2024.3.0
 xlsxwriter==3.2.2
 xml-python==0.4.3
 yt-dlp
-zopfli==0.2.3.post1
+zopfli==0.4.3
