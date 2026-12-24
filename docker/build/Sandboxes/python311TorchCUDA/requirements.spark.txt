@@ -86,7 +86,7 @@ importlib_resources==6.5.2
 ipython-genutils==0.2.0
 isodate==0.7.2
 itsdangerous==2.2.0
-jax==0.2.28
+jax==0.12.2
 jsonpickle==4.0.2
 jupyter-server>=2.20.0
 jupyterlab-pygments==0.2.2
