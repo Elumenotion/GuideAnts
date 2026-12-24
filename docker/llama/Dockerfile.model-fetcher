@@ -1,4 +1,4 @@
-FROM curlimages/curl:8.12.1
+FROM curlimages/curl:8.24.0
 
 WORKDIR /work
 ENTRYPOINT ["/bin/sh", "-lc"]
