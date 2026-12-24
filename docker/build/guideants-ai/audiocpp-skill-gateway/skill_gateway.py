@@ -512,12 +512,12 @@ def _tail_log(path: Path, *, allowed_root: Path) -> list[str]:
     escape via PRIVATE_STATE corruption). The jail is mandatory: no
     call site may read a log path without a containment check.
     """
-    try:
-        ensure_inside_root(str(allowed_root.resolve()), str(path.resolve()))
-    except PathSafetyError:
+    root_real = os.path.realpath(str(allowed_root))
+    target = os.path.realpath(os.path.join(root_real, str(path)))
+    if not target.startswith(root_real + os.sep):
         return []
     try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
+        with open(target, "r", encoding="utf-8", errors="replace") as handle:
             return handle.readlines()[-lines:]
     except OSError:
         return []
@@ -1000,11 +1000,10 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
             raise HTTPException(status_code=400, detail="strip_prefix contains ..")
         if body.strip_prefix and local_rel.startswith(body.strip_prefix):
             local_rel = local_rel[len(body.strip_prefix) :].lstrip("/")
-        local_path = dest / local_rel
-        try:
-            ensure_inside_root(str(dest.resolve()), str(local_path.resolve()))
-        except PathSafetyError:
-            raise HTTPException(status_code=400, detail="download path escapes destination") from None
+        dest_real = os.path.realpath(str(dest))
+        local_path = os.path.realpath(os.path.join(dest_real, local_rel))
+        if not local_path.startswith(dest_real + os.sep):
+            raise HTTPException(status_code=400, detail="download path escapes destination")
         expected_size = entry.get("size")
         if expected_size is not None and local_path.is_file() and local_path.stat().st_size == expected_size:
             skipped.append(repo_path)
