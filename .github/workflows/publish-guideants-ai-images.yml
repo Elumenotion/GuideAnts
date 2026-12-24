@@ -100,7 +100,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/guideants-ai-cpu
           tags: |
@@ -209,7 +209,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/guideants-ai-cuda13
           tags: |
@@ -318,7 +318,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/guideants-ai-rocm
           tags: |
@@ -424,7 +424,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/guideants-ai-slim
           tags: |
@@ -533,7 +533,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/guideants-ai-vulkan
           tags: |

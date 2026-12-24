@@ -43,7 +43,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/mssql2025-express-fts
           tags: |
