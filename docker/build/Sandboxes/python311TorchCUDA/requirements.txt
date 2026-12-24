@@ -125,7 +125,7 @@ pydantic-settings==2.8.1
 pydot==1.4.2
 pydub==0.25.1
 pydyf==0.11.0
-pygraphviz==1.14
+pygraphviz==2.0.4
 pyjwt==2.15.0
 pylog==1.1
 pyluach==2.2.0
