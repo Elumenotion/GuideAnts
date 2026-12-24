@@ -160,7 +160,7 @@ resampy==0.4.3
 scikit-image==0.20.0
 seaborn==0.11.2
 sentencepiece==0.2.1
-shap==0.39.0
+shap==0.54.1
 shapely==2.0.7
 slicer==0.0.7
 snuggs==1.4.7
