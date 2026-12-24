@@ -141,7 +141,7 @@ weasyprint==70.0
 websockets==10.3
 wordcloud==1.9.2
 wsproto==1.2.0
-xlsxwriter==3.2.2
+xlsxwriter==3.3.7
 xml-python==0.4.3
 yt-dlp==2026.7.4
 zopfli==0.2.3.post1
