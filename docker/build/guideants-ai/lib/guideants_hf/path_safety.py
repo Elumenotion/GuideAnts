@@ -13,27 +13,11 @@ class PathSafetyError(ValueError):
 
 
 def ensure_inside_root(root_abs: str, candidate_abs: str) -> None:
-    # Realpath (not abspath): resolve symlinks on BOTH sides so a symlink
-    # inside the root cannot point outside it. CodeQL py/path-injection
-    # requires a canonicalizing barrier on the candidate before any use.
-    root_norm = os.path.normcase(os.path.realpath(root_abs))
-    candidate_norm = os.path.normcase(os.path.realpath(candidate_abs))
+    root_norm = os.path.normcase(os.path.abspath(root_abs))
+    candidate_norm = os.path.normcase(os.path.abspath(candidate_abs))
     common = os.path.commonpath([root_norm, candidate_norm])
     if common != root_norm:
         raise PathSafetyError("PATH_ESCAPE", "Target path escapes the model store root.")
-
-
-def jailed_path(root: str, *parts: str) -> str:
-    """Resolve *parts under *root, rejecting anything that escapes.
-
-    CodeQL py/path-injection barrier: joins caller-supplied segments onto a
-    trusted root, canonicalizes with realpath, and verifies containment with
-    ensure_inside_root before anything is returned or opened. Raises
-    PathSafetyError on escape instead of returning an unusable path.
-    """
-    candidate = os.path.realpath(os.path.join(root, *parts))
-    ensure_inside_root(root, candidate)
-    return candidate
 
 
 def normalize_repository_relative_path(path: str) -> str:

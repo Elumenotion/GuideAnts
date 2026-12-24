@@ -41,7 +41,7 @@ from pathlib import Path
 import re
 import shlex
 from typing import Any
-from guideants_hf.path_safety import PathSafetyError, ensure_inside_root, jailed_path
+from guideants_hf.path_safety import PathSafetyError, ensure_inside_root
 from urllib.parse import urlparse
 
 import uvicorn
@@ -513,11 +513,11 @@ def _tail_log(path: Path, *, allowed_root: Path) -> list[str]:
     call site may read a log path without a containment check.
     """
     try:
-        jailed = jailed_path(str(allowed_root.resolve()), str(path))
+        ensure_inside_root(str(allowed_root.resolve()), str(path.resolve()))
     except PathSafetyError:
         return []
     try:
-        with open(jailed, "r", encoding="utf-8", errors="replace") as handle:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
             return handle.readlines()[-lines:]
     except OSError:
         return []
@@ -993,28 +993,26 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
     skipped: list[str] = []
     dest.mkdir(parents=True, exist_ok=True)
     for entry in selected:
-        try:
-            repo_rel = normalize_repository_relative_path(entry["path"])
-        except PathSafetyError as exc:
-            raise HTTPException(status_code=400, detail=f"invalid repository path: {exc}") from None
-        local_rel = repo_rel
+        repo_path = entry["path"]
+        local_rel = repo_path
         # Validate strip_prefix doesn't contain traversal
         if ".." in (body.strip_prefix or ""):
             raise HTTPException(status_code=400, detail="strip_prefix contains ..")
         if body.strip_prefix and local_rel.startswith(body.strip_prefix):
             local_rel = local_rel[len(body.strip_prefix) :].lstrip("/")
+        local_path = dest / local_rel
         try:
-            local_path = Path(jailed_path(str(dest.resolve()), local_rel))
+            ensure_inside_root(str(dest.resolve()), str(local_path.resolve()))
         except PathSafetyError:
             raise HTTPException(status_code=400, detail="download path escapes destination") from None
         expected_size = entry.get("size")
         if expected_size is not None and local_path.is_file() and local_path.stat().st_size == expected_size:
-            skipped.append(repo_rel)
+            skipped.append(repo_path)
             continue
         local_path.parent.mkdir(parents=True, exist_ok=True)
         url = (
             f"{HF_BASE}/{body.repo}/resolve/{urllib.parse.quote(body.revision)}/"
-            f"{urllib.parse.quote(repo_rel)}"
+            f"{urllib.parse.quote(repo_path)}"
         )
         temp_path = Path(str(local_path) + ".part")
         try:
@@ -1025,7 +1023,7 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
                         break
                     handle.write(chunk)
             os.replace(temp_path, local_path)
-            downloaded.append(repo_rel)
+            downloaded.append(repo_path)
         except Exception:
             if temp_path.exists():
                 temp_path.unlink(missing_ok=True)
