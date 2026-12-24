@@ -86,7 +86,7 @@ markdown2==2.5.3
 markdownify
 matplotlib==3.7.5
 matplotlib-venn==0.11.6
-minikanren==1.0.3
+minikanren==1.0.5
 mizani==0.10.0
 mne==0.23.4
 monotonic==1.6
