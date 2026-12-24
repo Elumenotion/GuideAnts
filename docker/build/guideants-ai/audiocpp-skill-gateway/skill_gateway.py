@@ -1184,11 +1184,14 @@ def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency))
             "models": model_configs,
         }
         state_dir = private_state_dir()
-        config_path = state_dir / f"engine-{port}.json"
-        ensure_inside_root(str(state_dir.resolve()), str(config_path.resolve()))
-        log_path = state_dir / f"engine-{port}.log"
-        ensure_inside_root(str(state_dir.resolve()), str(log_path.resolve()))
-        with config_path.open("w", encoding="utf-8") as handle:
+        state_real = os.path.realpath(str(state_dir))
+        config_path = os.path.realpath(os.path.join(state_real, f"engine-{port}.json"))
+        if not config_path.startswith(state_real + os.sep):
+            raise HTTPException(status_code=400, detail="invalid port")
+        log_path = os.path.realpath(os.path.join(state_real, f"engine-{port}.log"))
+        if not log_path.startswith(state_real + os.sep):
+            raise HTTPException(status_code=400, detail="invalid port")
+        with open(config_path, "w", encoding="utf-8") as handle:
             json.dump(config, handle, indent=2)
             handle.write("\n")
 
