@@ -1268,13 +1268,15 @@ async def admin_report_engine_failure(
             errorType=type(exc).__name__,
             error=str(exc),
         )
+        # Generic client error; full exception detail stays in the
+        # server-side log_event above (no stack-trace / internals leak).
         return JSONResponse(
             status_code=500,
             content={
                 "requestId": request_id,
                 "ok": False,
                 "error": "engine_restart_failed",
-                "message": str(exc),
+                "message": "engine restart failed",
                 **STATE.snapshot(),
             },
         )

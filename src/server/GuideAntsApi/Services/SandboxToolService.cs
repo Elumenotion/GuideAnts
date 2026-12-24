@@ -36,6 +36,16 @@ public interface ISandboxToolService
 
 public class SandboxToolService : ISandboxToolService
 {
+    /// <summary>
+    /// Strips CR/LF from values interpolated into log messages so user-derived
+    /// input cannot forge additional log lines (CodeQL cs/log-forging).
+    /// Structured logging properties keep the raw value; this guards the
+    /// message-template interpolation path.
+    /// </summary>
+    private static string SanitizeForLog(string? value) =>
+        string.IsNullOrEmpty(value)
+            ? string.Empty
+            : value.Replace("\r", " ").Replace("\n", " ");
     private readonly INotebookDockerScriptService _dockerScriptService;
     private readonly IServiceProvider _serviceProvider;
     private readonly IStoragePathResolver _pathResolver;
@@ -64,7 +74,8 @@ public class SandboxToolService : ISandboxToolService
     {
         _logger.LogInformation(
             "Executing sandbox tool {ToolName} (function: {FunctionName}) with init script {InitScript} for assistant {AssistantName}",
-            toolName, functionName, initializationScriptFilename, assistantName);
+            SanitizeForLog(toolName), SanitizeForLog(functionName),
+            SanitizeForLog(initializationScriptFilename), SanitizeForLog(assistantName));
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -92,7 +103,7 @@ public class SandboxToolService : ISandboxToolService
         // Generate the execution script that imports the module properly
         var combinedScript = GenerateExecutionScript(modulePath, functionName, parameters);
 
-        _logger.LogDebug("Generated combined script for sandbox tool {ToolName}:\n{Script}", toolName, combinedScript);
+        _logger.LogDebug("Generated combined script for sandbox tool {ToolName}:\n{Script}", SanitizeForLog(toolName), SanitizeForLog(combinedScript));
 
         // Execute via Docker script service
         var result = await _dockerScriptService.ExecuteDockerScriptAsync(
@@ -148,7 +159,8 @@ public class SandboxToolService : ISandboxToolService
         _logger.LogWarning(
             "Sandbox module containing '{Filename}' not found for assistant '{AssistantName}' in notebook {NotebookId}. " +
             "Checked paths: {CrewPath}, {RootPath}",
-            filename, assistantName, context.NotebookId, crewScriptPath, rootScriptPath);
+            SanitizeForLog(filename), SanitizeForLog(assistantName),
+            SanitizeForLog(context.NotebookId.ToString()), SanitizeForLog(crewScriptPath), SanitizeForLog(rootScriptPath));
 
         return null;
     }
