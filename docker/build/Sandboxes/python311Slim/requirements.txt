@@ -1,7 +1,7 @@
 analytics-python==1.4.post1
 anytree==2.8.0
 asn1crypto==1.5.1
-backoff==1.10.0
+backoff==2.2.1
 bcrypt==4.3.0
 blinker==1.9.0
 branca==0.8.1
