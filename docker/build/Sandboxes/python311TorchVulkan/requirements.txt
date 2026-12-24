@@ -61,7 +61,7 @@ h5py==3.8.0
 hpack==4.2.0
 html5lib==1.1
 httptools==0.6.4
-hypercorn==0.14.3
+hypercorn==0.18.0
 hyperframe==6.1.0
 imageio-ffmpeg==0.6.0
 imageio==2.37.0
