@@ -23,7 +23,7 @@ cligj==0.7.2
 cmudict==1.0.32
 cons==0.4.6
 countryinfo==0.1.2
-cryptography==50.0.0
+cryptography==51.0.1
 cssselect2==0.8.0
 databricks-sql-connector==0.9.1
 dlib==20.0.1
