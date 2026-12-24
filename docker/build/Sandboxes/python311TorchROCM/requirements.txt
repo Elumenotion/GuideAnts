@@ -11,7 +11,7 @@ basemap==1.4.0
 bcrypt==4.3.0
 blinker==1.9.0
 blosc2==2.0.0
-bokeh==3.8.2
+bokeh==3.10.2
 branca==0.8.1
 brotli==1.2.1
 cairocffi==1.7.1
