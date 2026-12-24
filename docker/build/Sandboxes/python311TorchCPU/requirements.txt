@@ -88,7 +88,7 @@ matplotlib==3.7.5
 matplotlib-venn==1.1.2
 minikanren==1.0.3
 mizani==0.10.0
-mne==0.23.4
+mne==1.13.2
 monotonic==1.6
 moviepy==1.0.3
 mtcnn==0.1.1
