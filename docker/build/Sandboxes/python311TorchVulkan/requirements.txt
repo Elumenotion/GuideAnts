@@ -181,7 +181,7 @@ uvloop==0.21.0
 wand==0.6.13
 watchfiles==1.0.4
 weasyprint==70.0
-websockets==10.3
+websockets==17.4
 wordcloud==1.9.2
 wsproto==1.2.0
 xarray-einstats==0.8.0
