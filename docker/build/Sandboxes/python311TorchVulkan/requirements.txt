@@ -25,7 +25,7 @@ cons==0.4.6
 countryinfo==0.1.2
 cryptography==50.0.0
 cssselect2==0.8.0
-databricks-sql-connector==0.9.1
+databricks-sql-connector==4.11.0
 dlib==20.0.1
 dnspython==2.9.2
 docx2txt==0.8
