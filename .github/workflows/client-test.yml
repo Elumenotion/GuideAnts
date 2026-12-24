@@ -30,7 +30,7 @@ jobs:
       run:
         working-directory: src/client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -50,7 +50,7 @@ jobs:
       run:
         working-directory: src/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -80,7 +80,7 @@ jobs:
       run:
         working-directory: src/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -145,7 +145,7 @@ jobs:
       run:
         working-directory: src/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -174,7 +174,7 @@ jobs:
       run:
         working-directory: src/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -211,7 +211,7 @@ jobs:
         # Inside the sample so its global.json picks the SDK.
         working-directory: samples/database-speed
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history, so RESULTS.md's "last commit touching src/server" is real.
           fetch-depth: 0
