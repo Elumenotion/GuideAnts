@@ -56,7 +56,7 @@ loguru==0.7.3
 lxml==6.1.0
 markdown2==2.5.3
 markdownify==1.2.2
-matplotlib==3.7.5
+matplotlib==3.11.2
 matplotlib-venn==1.1.2
 monotonic==1.6
 moviepy==1.0.3
