@@ -1,4 +1,4 @@
-﻿# syntax=docker/dockerfile:1.7-labs
+# syntax=docker/dockerfile:1.7-labs
 
 # =============================================================================
 # stable-diffusion.cpp builders (baked by target choice)
@@ -11,7 +11,7 @@ ARG GA_UBUNTU_MIRROR_URL=http://archive.ubuntu.com/ubuntu
 ARG PYTHON311_VERSION=3.11.11
 
 ARG GA_LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.2.0
-FROM nvidia/cuda:13.0.0-devel-ubuntu24.04 AS sd-cli-cuda-builder
+FROM nvidia/cuda:13.5.1-devel-ubuntu24.04 AS sd-cli-cuda-builder
 ARG SDCPP_REF
 ARG SD_CUDA_ARCHITECTURES
 ARG GA_UBUNTU_MIRROR_URL
@@ -51,7 +51,7 @@ RUN git clone --recursive --depth 1 --shallow-submodules --branch ${SDCPP_REF} h
        else echo "sd-server binary was not produced by stable-diffusion.cpp CUDA build" && exit 1; fi \
     && (strip /out/sd-cli /out/sd-server || true)
 
-FROM nvidia/cuda:13.0.0-devel-ubuntu24.04 AS audiocpp-cuda-builder
+FROM nvidia/cuda:13.5.1-devel-ubuntu24.04 AS audiocpp-cuda-builder
 ARG AUDIO_CUDA_ARCHITECTURES
 ARG GA_UBUNTU_MIRROR_URL
 RUN if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
