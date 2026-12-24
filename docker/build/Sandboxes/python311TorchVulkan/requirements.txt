@@ -56,7 +56,7 @@ geopy==2.5.0
 graphviz==0.17
 gtts==2.2.3
 h2==4.4.1
-h5netcdf==1.6.1
+h5netcdf==1.9.0
 h5py==3.8.0
 hpack==4.2.0
 html5lib==1.1
