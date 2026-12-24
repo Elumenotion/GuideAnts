@@ -155,7 +155,7 @@ pyzbar==0.1.8
 qrcode==7.3
 rarfile==4.0
 rasterio==1.3.9
-rdflib==6.0.0
+rdflib==7.6.0
 reportlab==4.5.1
 resampy==0.4.3
 scikit-image==0.20.0
