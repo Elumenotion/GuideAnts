@@ -64,7 +64,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       - name: Build and push PlantUML image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./docker/build/Sandboxes/PlantUml
           file: ./docker/build/Sandboxes/PlantUml/dockerfile
