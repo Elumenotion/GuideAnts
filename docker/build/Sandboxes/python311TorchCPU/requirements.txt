@@ -84,7 +84,7 @@ loguru==0.7.3
 lxml==6.1.0
 markdown2==2.5.3
 markdownify==1.2.2
-matplotlib==3.7.5
+matplotlib==3.11.2
 matplotlib-venn==1.1.2
 minikanren==1.0.3
 mizani==0.10.0
