@@ -1,5 +1,5 @@
 # Use the ASP.NET runtime image as base
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 WORKDIR /app
 
 # Install Docker CLI
