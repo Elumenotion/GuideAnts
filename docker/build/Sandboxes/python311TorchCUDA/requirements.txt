@@ -141,7 +141,7 @@ pyproj==3.6.1
 pyprover==0.5.6
 pyshp==2.3.1
 pyswisseph==2.10.3.2
-pytesseract==0.3.8
+pytesseract==0.3.13
 pyth3==0.7
 python-docx==1.2.0
 python-dotenv==1.2.2
