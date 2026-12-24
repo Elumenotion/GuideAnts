@@ -34,7 +34,7 @@
     "electron:build:dir": "npm run build && electron-builder --dir"
   },
   "dependencies": {
-    "@lexical/code": "^0.32.1",
+    "@lexical/code": "^0.54.0",
     "@lexical/link": "^0.32.1",
     "@lexical/list": "^0.32.1",
     "@lexical/markdown": "^0.32.1",
