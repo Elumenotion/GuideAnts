@@ -1,4 +1,4 @@
-aeppl==0.0.31
+aeppl==0.1.5
 aesara==2.7.3
 affine==2.4.0
 analytics-python==1.4.post1
