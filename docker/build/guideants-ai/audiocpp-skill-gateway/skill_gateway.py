@@ -973,7 +973,12 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
     # variable that reaches the sink, before any downstream use.
     root_real = os.path.realpath(str(models_root()))
     dest_real = os.path.realpath(str(dest))
-    if not dest_real.startswith(root_real + os.sep) and dest_real != root_real:
+    # commonpath, not startswith(root + os.sep): the latter excludes the
+    # root itself, which is a valid destination, and the compound
+    # "and dest_real != root_real" form is not a recognized guard.
+    # commonpath allows root and descendants, rejects escapes and
+    # sibling-prefix paths (e.g. "<root>_evil").
+    if os.path.commonpath([root_real, dest_real]) != root_real:
         raise HTTPException(status_code=400, detail="invalid destination")
     token = (body.hf_token or os.getenv("HF_TOKEN") or "").strip() or None
     try:
