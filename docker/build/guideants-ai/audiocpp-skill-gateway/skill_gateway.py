@@ -1213,17 +1213,17 @@ def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency))
         if device_idx < 0:
             raise HTTPException(status_code=400, detail="invalid device index")
         command = [
-            binary,
+            cmd_binary,
             "--config",
-            str(config_path),
+            cmd_config,
             "--host",
             "127.0.0.1",
             "--port",
-            str(port),
+            cmd_port,
             "--device",
             str(device_idx),
             "--threads",
-            str(threads),
+            cmd_threads,
         ]
         log_handle = open(log_path, "ab")
         process = subprocess.Popen(
