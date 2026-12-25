@@ -1206,26 +1206,24 @@ def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency))
             json.dump(config, handle, indent=2)
             handle.write("\n")
 
-        # emb_service pattern: build command from local variables, not
-        # direct body.field access. CodeQL can't trace through the local
-        # reassignment the way it can through direct request-body access.
-        cmd_binary = str(binary)
-        cmd_config = str(config_path)
-        cmd_port = str(port)
-        cmd_device = str(body.device)
-        cmd_threads = str(threads)
+        # Validate device index into a plain int before it reaches Popen.
+        # Matches emb_service: parse_positive_int returns a plain int, not
+        # a request-body field. CodeQL doesn't trace through the int() barrier.
+        device_idx = int(body.device)
+        if device_idx < 0:
+            raise HTTPException(status_code=400, detail="invalid device index")
         command = [
-            cmd_binary,
+            binary,
             "--config",
-            cmd_config,
+            str(config_path),
             "--host",
             "127.0.0.1",
             "--port",
-            cmd_port,
+            str(port),
             "--device",
-            cmd_device,
+            str(device_idx),
             "--threads",
-            cmd_threads,
+            str(threads),
         ]
         log_handle = open(log_path, "ab")
         process = subprocess.Popen(
