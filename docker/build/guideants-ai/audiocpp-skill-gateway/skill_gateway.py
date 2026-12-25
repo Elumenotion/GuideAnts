@@ -220,14 +220,19 @@ def report_wrapper_engine_failure(route: str, *, reason: str, request_id: str) -
 
 
 def resolve_binary() -> str:
+    # Single source, no fallbacks: an explicit GA_*_SERVER_PATH override is
+    # authoritative; otherwise only the image-installed binary. Canonicalize
+    # before validating so a relative override that shutil.which resolved
+    # against CWD/PATH is not rejected for not being absolute yet.
     override = (os.getenv("GA_TTS_SERVER_PATH") or os.getenv("GA_ASR_SERVER_PATH") or "").strip()
     if override:
         candidate = override if os.path.isabs(override) else (shutil.which(override) or override)
     else:
-        candidate = shutil.which("audiocpp_server") or "/usr/local/bin/audiocpp_server"
-    if not os.path.isabs(candidate) or not os.path.isfile(candidate) or not os.access(candidate, os.X_OK):
+        candidate = "/usr/local/bin/audiocpp_server"
+    resolved = os.path.realpath(candidate)
+    if not os.path.isfile(resolved) or not os.access(resolved, os.X_OK):
         raise HTTPException(status_code=500, detail="audiocpp_server binary not found")
-    return os.path.realpath(candidate)
+    return resolved
 
 
 def probe_url(url: str, timeout: float = 3.0) -> dict[str, Any]:
@@ -968,7 +973,7 @@ def fetch_model(body: FetchRequest, _: None = Depends(auth_dependency)) -> dict[
     # variable that reaches the sink, before any downstream use.
     root_real = os.path.realpath(str(models_root()))
     dest_real = os.path.realpath(str(dest))
-    if not dest_real.startswith(root_real + os.sep):
+    if not dest_real.startswith(root_real + os.sep) and dest_real != root_real:
         raise HTTPException(status_code=400, detail="invalid destination")
     token = (body.hf_token or os.getenv("HF_TOKEN") or "").strip() or None
     try:
@@ -1185,11 +1190,15 @@ def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency))
                 or [(PRIVATE_STATE.get("meta") or {}).get("modelId")],
             }
 
+        device_idx = int(body.device)
+        if device_idx < 0:
+            raise HTTPException(status_code=400, detail="invalid device index")
+
         config = {
             "host": "127.0.0.1",
             "port": port,
             "backend": backend,
-            "device": body.device,
+            "device": device_idx,
             "threads": threads,
             "lazy_load": False,
             "models": model_configs,
@@ -1206,12 +1215,6 @@ def private_start(body: PrivateStartRequest, _: None = Depends(auth_dependency))
             json.dump(config, handle, indent=2)
             handle.write("\n")
 
-        # Validate device index into a plain int before it reaches Popen.
-        # Matches emb_service: parse_positive_int returns a plain int, not
-        # a request-body field. CodeQL doesn't trace through the int() barrier.
-        device_idx = int(body.device)
-        if device_idx < 0:
-            raise HTTPException(status_code=400, detail="invalid device index")
         command = [
             cmd_binary,
             "--config",
