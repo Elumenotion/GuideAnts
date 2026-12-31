@@ -2,7 +2,7 @@ export type NotificationCategory = 'systemFailure' | 'fileFailure' | 'completion
 export type NotificationWorkKind = 'extraction' | 'transcription' | 'indexing' | 'notebookSync' | 'embeddingRebuild'
   | 'localModelOperation' | 'scheduledJob' | 'retentionCleanup' | 'startupCheck';
 export type NotificationLinkKind = 'contentFile' | 'notebookFile' | 'assistantFile' | 'guideFile' | 'notebook'
-  | 'scheduledJob' | 'settings';
+  | 'scheduledJob' | 'settings' | 'conversation';
 
 export interface NotificationLink {
   kind: NotificationLinkKind;
@@ -13,6 +13,7 @@ export interface NotificationLink {
   scheduledJobId?: string | null;
   relativePath?: string | null;
   settingsTab?: string | null;
+  conversationId?: string | null;
 }
 
 export interface NotificationItem {

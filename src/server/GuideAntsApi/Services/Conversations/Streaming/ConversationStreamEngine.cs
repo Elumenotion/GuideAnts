@@ -6,7 +6,9 @@ using System.Threading.Channels;
 using AntRunner.Chat;
 using AntRunner.Chat.Abstractions;
 using GuideAnts.Usage;
+using GuideAntsApi.BackgroundJobs.Notifications;
 using GuideAntsApi.DataModel;
+using GuideAntsApi.DataModel.Models;
 using GuideAntsApi.Models.Conversations;
 using GuideAntsApi.Services.Components;
 using GuideAntsApi.Services.Components.Sync;
@@ -30,6 +32,7 @@ public sealed class ConversationStreamEngine : IConversationStreamEngine
     private readonly ConversationStreamRunRegistry _streamRunRegistry;
     private readonly INotebookFileSyncService? _notebookFileSyncService;
     private readonly ILearnedContextWindowCache? _learnedContextWindows;
+    private readonly INotificationRecorder? _notificationRecorder;
     private readonly ILogger<ConversationStreamEngine> _logger;
 
     public ConversationStreamEngine(
@@ -41,7 +44,8 @@ public sealed class ConversationStreamEngine : IConversationStreamEngine
         ConversationStreamRunRegistry streamRunRegistry,
         ILogger<ConversationStreamEngine> logger,
         INotebookFileSyncService? notebookFileSyncService = null,
-        ILearnedContextWindowCache? learnedContextWindows = null)
+        ILearnedContextWindowCache? learnedContextWindows = null,
+        INotificationRecorder? notificationRecorder = null)
     {
         _httpClientFactory = httpClientFactory;
         _chatClientFactory = chatClientFactory;
@@ -52,6 +56,7 @@ public sealed class ConversationStreamEngine : IConversationStreamEngine
         _logger = logger;
         _notebookFileSyncService = notebookFileSyncService;
         _learnedContextWindows = learnedContextWindows;
+        _notificationRecorder = notificationRecorder;
     }
 
     /// <summary>
@@ -59,6 +64,44 @@ public sealed class ConversationStreamEngine : IConversationStreamEngine
     /// too large. Never alters the turn outcome. The model id must be the resolved catalog id
     /// (what <c>IChatModelResolver</c> returns), the same id space <c>IContextWindowResolver</c> uses.
     /// </summary>
+    /// <summary>
+    /// Records a completion notification for the user who ran an interactive chat turn, so a user who
+    /// closed the tab (or started the turn and walked away) learns the work finished. Only fires when the
+    /// policy opts in (private conversations) and the turn has an internal user; published, wire, and
+    /// agent invocations never record. The recorder never throws, so the stream is never at risk.
+    /// </summary>
+    private async Task RecordChatTurnCompletionAsync(ConversationStreamRunContext context)
+    {
+        if (_notificationRecorder == null
+            || !context.Policy.RecordsCompletionNotifications
+            || context.User.UserId is not { } userId)
+        {
+            return;
+        }
+
+        try
+        {
+            await _notificationRecorder.RecordCompletionAsync(new Completion(
+                NotificationWorkKind.ChatTurn,
+                NotificationSubjects.ChatTurn(context.ConversationId),
+                $"{context.AssistantName} replied in \"{context.Conversation.Title}\"",
+                userId,
+                new NotificationLink(
+                    NotificationLinkKinds.Conversation,
+                    ProjectId: context.Conversation.Notebook.ProjectId,
+                    NotebookId: context.Conversation.NotebookId,
+                    ConversationId: context.ConversationId)));
+        }
+        catch (Exception ex)
+        {
+            // The recorder never throws by design; this catch only guards the link/context read.
+            _logger.LogWarning(
+                ex,
+                "Failed to record chat-turn completion notification for {ConversationId}",
+                context.ConversationId);
+        }
+    }
+
     internal static void RecordLearnedContextWindow(
         ILearnedContextWindowCache? cache, string? modelId, Exception ex)
     {
@@ -581,6 +624,7 @@ public sealed class ConversationStreamEngine : IConversationStreamEngine
                         TurnIndex = context.TurnIndex,
                         ExecutionId = context.DbTurn.ExecutionId,
                         AssistantId = context.AssistantId,
+                        TeamId = context.ChatOptions.TeamId,
                         NotebookConversationMessageId = context.UserMessageId,
                         ToolActivitySink = activity =>
                         {
@@ -1197,6 +1241,8 @@ public sealed class ConversationStreamEngine : IConversationStreamEngine
                             "Failed to broadcast completed stream for {ConversationId}",
                             context.ConversationId);
                     }
+
+                    await RecordChatTurnCompletionAsync(context);
 
                     if (!sseCt.IsCancellationRequested)
                     {

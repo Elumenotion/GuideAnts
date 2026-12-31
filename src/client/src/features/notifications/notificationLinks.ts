@@ -2,7 +2,7 @@ import type { NotificationLink } from './types';
 
 export function linkToPath(link: NotificationLink | null | undefined): string | null {
   if (!link) return null;
-  const { projectId, notebookId, fileId, assistantId, scheduledJobId, relativePath, settingsTab } = link;
+  const { projectId, notebookId, fileId, assistantId, scheduledJobId, relativePath, settingsTab, conversationId } = link;
   switch (link.kind) {
     case 'contentFile':
       return projectId && fileId ? `/projects/${projectId}?section=contentFiles&item=${fileId}` : null;
@@ -20,6 +20,11 @@ export function linkToPath(link: NotificationLink | null | undefined): string | 
       return projectId && scheduledJobId ? `/projects/${projectId}?section=jobSchedule&item=${scheduledJobId}` : null;
     case 'settings':
       return settingsTab ? `/settings?tab=${settingsTab}` : null;
+    case 'conversation':
+      // ?c= is the param NotebookDetails reads at mount, so a fresh tab lands on the conversation.
+      return projectId && notebookId && conversationId
+        ? `/projects/${projectId}/notebooks/${notebookId}?c=${encodeURIComponent(conversationId)}`
+        : null;
     default:
       return null;
   }

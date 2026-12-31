@@ -256,6 +256,35 @@ public sealed class NotificationRecorderTests
     }
 
     [TestMethod]
+    public async Task RecordChatTurnCompletion_CreatesUserEntryWithConversationLink()
+    {
+        var u = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        await Recorder.RecordCompletionAsync(new(
+            NotificationWorkKind.ChatTurn,
+            NotificationSubjects.ChatTurn(conversationId),
+            "Guide replied in \"My notes\"",
+            u,
+            new NotificationLink(
+                NotificationLinkKinds.Conversation,
+                ProjectId: Guid.NewGuid(),
+                NotebookId: Guid.NewGuid(),
+                ConversationId: conversationId)), new(AtUtc: T0));
+
+        var n = await Db().Notifications.Include(x => x.Items).SingleAsync();
+        n.Category.Should().Be(NotificationCategory.Completion);
+        n.Audience.Should().Be(NotificationAudience.User);
+        n.RecipientUserId.Should().Be(u);
+        n.WorkKind.Should().Be(NotificationWorkKind.ChatTurn);
+        n.LinkKind.Should().Be(NotificationLinkKinds.Conversation);
+        n.ConversationId.Should().Be(conversationId);
+        n.ItemCount.Should().Be(1);
+        var item = n.Items.Single();
+        item.SubjectKey.Should().Be(NotificationSubjects.ChatTurn(conversationId));
+        item.ConversationId.Should().Be(conversationId);
+    }
+
+    [TestMethod]
     public async Task Recorder_DatabaseThrows_DoesNotThrow()
     {
         var recorder = new NotificationRecorder(new ThrowingFactory(), new NotificationSubjectResolver(), NullLogger<NotificationRecorder>.Instance);

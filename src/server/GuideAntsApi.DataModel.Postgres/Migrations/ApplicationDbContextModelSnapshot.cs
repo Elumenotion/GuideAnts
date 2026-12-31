@@ -2481,6 +2481,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                     b.Property<byte>("Category")
                         .HasColumnType("smallint");
 
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2562,6 +2565,9 @@ namespace GuideAntsApi.DataModel.Postgres.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConversationId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("DisplayName")

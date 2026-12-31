@@ -24,6 +24,8 @@ public abstract class ConversationStreamPolicyBase : IConversationStreamPolicy
 
     public abstract bool UsesProgressThrottling { get; }
 
+    public virtual bool RecordsCompletionNotifications => false;
+
     public abstract Task<StreamUserIdentity> ResolveUserIdentityAsync(Guid? internalUserId, string? externalUserIdentity, CancellationToken ct);
 
     public ConversationFileUrlContext BuildFileUrlContext(

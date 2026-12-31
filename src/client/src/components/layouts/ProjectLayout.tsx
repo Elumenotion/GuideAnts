@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
 import { ProjectDetailsDto } from '../../types/project';
 import { TwoColumnLayout } from './TwoColumnLayout';
 import { TourStartButton } from '../../tour/TourStartButton';
@@ -13,7 +12,6 @@ import { HeaderUserMenu } from '../common/HeaderUserMenu';
 import { HiMenu } from 'react-icons/hi';
 import { FiEdit2 } from 'react-icons/fi';
 import {formatDateTime} from '../../lib/dateTime.ts';
-import { useProjectOwnerGates } from '../../hooks/useProjectOwnerGates';
 
 interface ProjectLayoutProps {
     project: ProjectDetailsDto;
@@ -49,8 +47,6 @@ function ProjectHeader({
     tourScreenId?: string;
     onMobileSidebarToggle?: () => void;
 }) {
-    const navigate = useNavigate();
-    const { canAccessTeamGuides } = useProjectOwnerGates(project);
     const displayTitle = title || project.title;
     const displaySubtitle = subtitle || project.description;
 
@@ -101,19 +97,6 @@ function ProjectHeader({
                 {project.teamName && (
                     <>
                         {' '}<span aria-label="Project team">Team: {project.teamName}</span>
-                        {project.teamId && canAccessTeamGuides && (
-                            <>
-                                {' '}
-                                <button
-                                    type="button"
-                                    aria-label="Open team guides"
-                                    onClick={() => navigate(`/teams/${project.teamId}/guides?projectId=${encodeURIComponent(project.id)}`)}
-                                    className="text-blue-600 hover:underline"
-                                >
-                                    Team guides
-                                </button>
-                            </>
-                        )}
                     </>
                 )}
             </div>

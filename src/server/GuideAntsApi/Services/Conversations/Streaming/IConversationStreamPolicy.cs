@@ -48,6 +48,14 @@ public interface IConversationStreamPolicy
 
     bool UsesProgressThrottling { get; }
 
+    /// <summary>
+    /// When true, the engine records a completion notification for the user who ran the turn.
+    /// Only private (interactive) conversations opt in; published, wire, and agent invocations never do.
+    /// Must be declared on the base class, not as a default interface member: a derived-class
+    /// implementation would hide the interface member and read back false through the interface.
+    /// </summary>
+    bool RecordsCompletionNotifications { get; }
+
     Task<StreamUserIdentity> ResolveUserIdentityAsync(Guid? internalUserId, string? externalUserIdentity, CancellationToken ct);
 
     ConversationFileUrlContext BuildFileUrlContext(NotebookConversation conversation, string? publisherId, string? hostUrl);

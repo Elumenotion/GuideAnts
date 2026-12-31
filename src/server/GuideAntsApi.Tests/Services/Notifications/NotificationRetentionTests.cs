@@ -64,6 +64,57 @@ public sealed class NotificationRetentionTests : NotificationMaintenanceTestBase
     }
 
     [TestMethod]
+    public async Task Prune_RemovesChatTurnCompletionsOfDeletedConversations()
+    {
+        var pid = await SeedProjectAsync();
+        Guid notebookId;
+        await using (var db = Db())
+        {
+            var nb = new Notebook { Id = Guid.NewGuid(), Title = "nb", Slug = $"nb-{Guid.NewGuid():N}", ProjectId = pid };
+            db.Notebooks.Add(nb);
+            notebookId = nb.Id;
+            await db.SaveChangesAsync();
+        }
+
+        async Task<Guid> SeedTurnAsync()
+        {
+            var conversationId = Guid.NewGuid();
+            await Recorder.RecordCompletionAsync(new(
+                NotificationWorkKind.ChatTurn,
+                NotificationSubjects.ChatTurn(conversationId),
+                "Guide replied in \"nb\"",
+                Guid.NewGuid(),
+                new NotificationLink(NotificationLinkKinds.Conversation, ProjectId: pid, NotebookId: notebookId, ConversationId: conversationId)),
+                new(AtUtc: Now));
+            return conversationId;
+        }
+
+        var gone = await SeedTurnAsync();
+        var keptConversation = await SeedTurnAsync();
+
+        // Delete only the first conversation.
+        await using (var db = Db())
+        {
+            db.NotebookConversations.Add(new NotebookConversation { Id = gone, NotebookId = notebookId, Title = "chat", Created = Now });
+            await db.SaveChangesAsync();
+            db.NotebookConversations.Remove(db.NotebookConversations.Single(c => c.Id == gone));
+            await db.SaveChangesAsync();
+        }
+        await using (var db = Db())
+        {
+            db.NotebookConversations.Add(new NotebookConversation { Id = keptConversation, NotebookId = notebookId, Title = "chat", Created = Now });
+            await db.SaveChangesAsync();
+        }
+
+        await Retention().PruneAsync(Now);
+
+        await using var check = Db();
+        var left = await check.Notifications.Include(n => n.Items).ToListAsync();
+        var entry = left.Should().ContainSingle().Subject;
+        entry.Items.Single().SubjectKey.Should().Be(NotificationSubjects.ChatTurn(keptConversation));
+    }
+
+    [TestMethod]
     public async Task Prune_RemovesItemsOfDeletedProjects()
     {
         var pid = await SeedProjectAsync();

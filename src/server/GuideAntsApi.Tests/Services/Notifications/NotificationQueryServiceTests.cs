@@ -191,6 +191,22 @@ public sealed class NotificationQueryServiceTests
         dto.WorkKind.Should().Be("extraction");
     }
 
+    [TestMethod]
+    public async Task Dto_CarriesConversationId_ForChatTurnCompletion()
+    {
+        var conversationId = Guid.NewGuid();
+        var n = Note(NotificationCategory.Completion, NotificationAudience.User, recipient: Me,
+            kind: NotificationWorkKind.ChatTurn);
+        n.LinkKind = "conversation";
+        n.ConversationId = conversationId;
+        await SeedAsync(n);
+        var dto = (await ListAsync(Role.Reader)).Notifications.Single();
+        dto.Link.Should().NotBeNull();
+        dto.Link!.Kind.Should().Be("conversation");
+        dto.Link.ConversationId.Should().Be(conversationId);
+        dto.CanRetry.Should().BeFalse();
+    }
+
     private sealed class RacingContext(DbContextOptions<ApplicationDbContext> options, Action<ApplicationDbContext> winner)
         : ApplicationDbContext(options)
     {

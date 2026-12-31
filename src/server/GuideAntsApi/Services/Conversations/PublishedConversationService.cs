@@ -182,7 +182,8 @@ public class PublishedConversationService : IPublishedConversationService
                 Instructions = string.Empty,
                 DeploymentId = resolvedResume.ModelId,
                 ClientToolDefinitions = clientToolDefinitions,
-                ExecutionPolicy = resolvedResume.ExecutionPolicy
+                ExecutionPolicy = resolvedResume.ExecutionPolicy,
+                TeamId = dbConversation.Notebook.Project?.TeamId
             },
             PreviousMessages = previousMessages,
             UserMessageId = notebookConversationMessageId,
@@ -371,7 +372,11 @@ public class PublishedConversationService : IPublishedConversationService
                 Instructions = request.Instructions,
                 ExternalAuthTokens = request.ExternalAuthTokens,
                 ClientToolDefinitions = request.ClientToolDefinitions,
-                ExecutionPolicy = executionPolicy
+                ExecutionPolicy = executionPolicy,
+                // Carried onto the InvocationContext in ConversationStreamEngine's
+                // external-tool-resume branch (that branch bypasses ChatRunner's
+                // project->team fallback), so team-scoped assistant resolution works.
+                TeamId = dbConversation.Notebook.Project?.TeamId
             },
             PreviousMessages = previousMessages,
             UserMessageId = userMessageId,

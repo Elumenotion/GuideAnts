@@ -1334,6 +1334,43 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
   const projectIdQuery = currentProject ? `?projectId=${encodeURIComponent(currentProject.id)}` : '';
   const handleCreateGuide = () => navigate(`/teams/${teamId}/guides/guide/new${projectIdQuery}`);
   const handleCreateAssistant = () => navigate(`/teams/${teamId}/guides/assistant/new${projectIdQuery}`);
+
+  // Team-scoped zip import: the team endpoints stamp OwnerTeamId = teamId, and
+  // the lists below are the merged global U team views, so both are reloaded
+  // after an import (the project surface reloads the global list instead).
+  const handleImportGuide = async (file: File) => {
+    try {
+      const result = await api.teamGuides.guides.import(teamId, file);
+      const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
+      showToast({
+        type: warnings.length > 0 ? 'warning' : 'success',
+        title: warnings.length > 0 ? 'Guide imported with warnings' : 'Guide imported successfully',
+        message: warnings.length > 0 ? warnings.join('\n') : undefined,
+        duration: warnings.length > 0 ? 12000 : undefined
+      });
+      const guidesData = await api.teamGuides.guides.listMerged(teamId);
+      setGuides(guidesData);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Failed to import guide', message: error.message });
+    }
+  };
+
+  const handleImportAssistant = async (file: File) => {
+    try {
+      const result = await api.teamGuides.assistants.import(teamId, file);
+      const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
+      showToast({
+        type: warnings.length > 0 ? 'warning' : 'success',
+        title: warnings.length > 0 ? 'Assistant imported with warnings' : 'Assistant imported successfully',
+        message: warnings.length > 0 ? warnings.join('\n') : undefined,
+        duration: warnings.length > 0 ? 12000 : undefined
+      });
+      const assistantsData = await api.teamGuides.assistants.listMerged(teamId);
+      setAssistants(assistantsData);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Failed to import assistant', message: error.message });
+    }
+  };
   const handleEditGuide = (guideId: string) => navigate(`/teams/${teamId}/guides/guide/${guideId}${projectIdQuery}`);
   const handleReportGuide = (guideId: string) =>
     navigate(`/teams/${teamId}/guides/guide/${guideId}/usage${projectIdQuery}`);
@@ -1441,6 +1478,8 @@ function TeamGuidesSurfaceInner({ teamId }: { teamId: string }) {
         activeTab={activeTab}
         onCreateGuide={handleCreateGuide}
         onCreateAssistant={handleCreateAssistant}
+        onImportGuide={handleImportGuide}
+        onImportAssistant={handleImportAssistant}
       />
 
       {activeTab !== 'skillstore' && activeTab !== 'apiendpoints' && (

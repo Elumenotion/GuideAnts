@@ -16,6 +16,7 @@ public class NotificationItem
     public Guid? FileId { get; set; }
     public Guid? AssistantId { get; set; }
     [MaxLength(1024)] public string? RelativePath { get; set; }
+    public Guid? ConversationId { get; set; }
     public DateTime FailedUtc { get; set; }
     public DateTime? FixedUtc { get; set; }
 }

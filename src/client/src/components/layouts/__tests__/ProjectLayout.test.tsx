@@ -55,7 +55,7 @@ describe('ProjectLayout', () => {
 
     expect(screen.getByText(/Team: Alpha Team/)).toBeInTheDocument();
     expect(screen.queryByText(/Project members:/)).not.toBeInTheDocument();
-    // Header Team guides link is gated (FR-7): hidden when the hook denies access.
+    // Header Team guides link removed: navigation lives in the sidebar only.
     expect(screen.queryByRole('button', { name: 'Open team guides' })).not.toBeInTheDocument();
   });
 
