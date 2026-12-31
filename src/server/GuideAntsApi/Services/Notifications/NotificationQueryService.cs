@@ -113,7 +113,7 @@ public sealed class NotificationQueryService : INotificationQueryService
     internal static NotificationDto ToDto(Notification n, IReadOnlyList<NotificationItem> items, Guid userId, Role role)
     {
         var link = HasLink(n.LinkKind)
-            ? new NotificationLinkDto(n.LinkKind, n.ProjectId, n.NotebookId, null, n.AssistantId, n.ScheduledJobId, null, n.SettingsTab)
+            ? new NotificationLinkDto(n.LinkKind, n.ProjectId, n.NotebookId, null, n.AssistantId, n.ScheduledJobId, null, n.SettingsTab, n.ConversationId)
             : null;
 
         var itemDtos = items
@@ -122,7 +122,7 @@ public sealed class NotificationQueryService : INotificationQueryService
             .Take(NotificationRules.MaxItemsPerEntryInList)
             .Select(i => new NotificationItemDto(i.Id, i.DisplayName, i.FailedUtc, i.FixedUtc,
                 HasLink(i.LinkKind)
-                    ? new NotificationLinkDto(i.LinkKind, i.ProjectId, i.NotebookId, i.FileId, i.AssistantId, null, i.RelativePath, null)
+                    ? new NotificationLinkDto(i.LinkKind, i.ProjectId, i.NotebookId, i.FileId, i.AssistantId, null, i.RelativePath, null, i.ConversationId)
                     : null))
             .ToList();
 

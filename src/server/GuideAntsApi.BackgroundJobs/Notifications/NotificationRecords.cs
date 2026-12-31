@@ -4,7 +4,8 @@ namespace GuideAntsApi.BackgroundJobs.Notifications;
 
 /// <summary>Where an entry (or item) links to in the client.</summary>
 public sealed record NotificationLink(string Kind, Guid? ProjectId = null, Guid? NotebookId = null,
-    Guid? AssistantId = null, Guid? ScheduledJobId = null, string? SettingsTab = null);
+    Guid? AssistantId = null, Guid? ScheduledJobId = null, string? SettingsTab = null,
+    Guid? ConversationId = null);
 
 /// <summary>A file-level processing failure (extraction, transcription, indexing, notebook sync).</summary>
 public sealed record FileFailure(NotificationWorkKind WorkKind, string SubjectKey, string Error, string? JobType = null);

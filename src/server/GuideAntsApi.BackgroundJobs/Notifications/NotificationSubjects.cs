@@ -9,6 +9,7 @@ public static class NotificationSubjects
     public const string EmbeddingsRebuild = "embeddings-rebuild";
     public static string LocalModel(string modelKey) => $"local-model:{modelKey}";
     public static string ScheduledJob(Guid id) => $"scheduled-job:{id:N}";
+    public static string ChatTurn(Guid id) => $"chat-turn:{id:N}";
     public static string RetentionCleanup(Guid publishedGuideId) => $"retention:{publishedGuideId:N}";
     public static string StartupCheck(string name) => $"startup:{name}";
 
@@ -41,6 +42,7 @@ public static class NotificationLinkKinds
     public const string AssistantFile = "assistantFile";
     public const string GuideFile = "guideFile";
     public const string Notebook = "notebook";
+    public const string Conversation = "conversation";
     public const string ScheduledJob = "scheduledJob";
     public const string Settings = "settings";
     public const string Items = "items";

@@ -1,8 +1,19 @@
 import { useState } from 'react';
 import { FiAlertCircle, FiAlertTriangle, FiCheckCircle } from 'react-icons/fi';
 import { formatRelativeTime } from './formatRelativeTime';
+import { getRouterType } from '../../utils/environment';
 import { linkToPath } from './notificationLinks';
-import type { BellEntry, ServerNotification } from './types';
+import type { BellEntry, NotificationLink, ServerNotification } from './types';
+
+/** True when this entry's row should open in a new tab instead of navigating in place. */
+function opensInNewTab(link: NotificationLink | null | undefined): boolean {
+  return link?.kind === 'conversation';
+}
+
+/** HashRouter (Electron) needs the route behind '#'; BrowserRouter serves the plain path. */
+function newTabHref(path: string): string {
+  return getRouterType() === 'hash' ? `#${path}` : path;
+}
 
 export interface NotificationPanelProps {
   entries: BellEntry[];
@@ -24,6 +35,7 @@ function ServerRow({ n, canRetry, onRetry, onNavigate }: {
   const iconClass = n.category === 'completion' ? 'text-green-600' : 'text-amber-600';
   const rowLink = n.link ?? (!isGroup && n.category === 'fileFailure' ? n.items[0]?.link : null);
   const path = linkToPath(rowLink);
+  const newTab = opensInNewTab(rowLink);
   const fixed = n.fixedCount > 0 && n.fixedCount >= n.itemCount;
   const partlyFixed = n.fixedCount > 0 && n.fixedCount < n.itemCount;
   const message = n.errorText;
@@ -39,7 +51,16 @@ function ServerRow({ n, canRetry, onRetry, onNavigate }: {
     <li className="flex gap-2 border-b border-gray-100 px-3 py-2 last:border-b-0">
       <Icon className={`mt-1 h-4 w-4 shrink-0 ${iconClass}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        {path ? (
+        {path && newTab ? (
+          <a
+            className="block w-full text-left"
+            href={newTabHref(path)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {body}
+          </a>
+        ) : path ? (
           <button type="button" className="block w-full text-left" onClick={() => onNavigate(path)}>{body}</button>
         ) : (
           <div>{body}</div>

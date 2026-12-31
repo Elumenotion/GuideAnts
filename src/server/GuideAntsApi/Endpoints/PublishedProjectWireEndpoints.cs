@@ -18,5 +18,6 @@ public static class PublishedProjectWireEndpoints
 
         group.MapGet("/models", ProjectWireModelsHandler.GetModelsAsync);
         group.MapPost("/chat/completions", ProjectWireChatHandler.PostChatCompletionsAsync);
+        group.MapPost("/responses", ProjectWireChatHandler.PostResponsesAsync);
     }
 }

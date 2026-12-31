@@ -110,6 +110,8 @@ public sealed class PrivateConversationStreamPolicy : ConversationStreamPolicyBa
                 timestamp = DateTime.UtcNow
             }, JsonOptions)));
 
+    public override bool RecordsCompletionNotifications => true;
+
     public override Task OnCompleteAsync(Guid conversationId, Guid turnId, CancellationToken ct) =>
         _broadcastHub.BroadcastToConversationAsync(conversationId,
             new StreamingEvent(

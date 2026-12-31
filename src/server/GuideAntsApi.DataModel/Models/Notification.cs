@@ -9,7 +9,7 @@ public enum NotificationAudience : byte { Admins = 0, ApprovedUsers = 1, User = 
 public enum NotificationWorkKind : byte
 {
     Extraction = 0, Transcription = 1, Indexing = 2, NotebookSync = 3, EmbeddingRebuild = 4,
-    LocalModelOperation = 5, ScheduledJob = 6, RetentionCleanup = 7, StartupCheck = 8
+    LocalModelOperation = 5, ScheduledJob = 6, RetentionCleanup = 7, StartupCheck = 8, ChatTurn = 9
 }
 
 public class Notification
@@ -35,5 +35,6 @@ public class Notification
     public Guid? AssistantId { get; set; }
     public Guid? ScheduledJobId { get; set; }
     [MaxLength(64)] public string? SettingsTab { get; set; }
+    public Guid? ConversationId { get; set; }
     public ICollection<NotificationItem> Items { get; set; } = [];
 }

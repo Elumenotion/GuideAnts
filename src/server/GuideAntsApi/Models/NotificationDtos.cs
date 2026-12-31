@@ -1,7 +1,7 @@
 namespace GuideAntsApi.Models;
 
 public record NotificationLinkDto(string Kind, Guid? ProjectId, Guid? NotebookId, Guid? FileId, Guid? AssistantId,
-    Guid? ScheduledJobId, string? RelativePath, string? SettingsTab);
+    Guid? ScheduledJobId, string? RelativePath, string? SettingsTab, Guid? ConversationId = null);
 
 public record NotificationItemDto(Guid Id, string DisplayName, DateTime FailedUtc, DateTime? FixedUtc, NotificationLinkDto? Link);
 

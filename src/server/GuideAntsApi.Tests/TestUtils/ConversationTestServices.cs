@@ -84,7 +84,8 @@ internal static class ConversationTestServices
         INotebookFileSyncService? notebookFileSyncService = null,
         IToolOAuthService? toolOAuthService = null,
         ILogger<ConversationService>? logger = null,
-        ConversationStreamRunRegistry? streamRunRegistry = null)
+        ConversationStreamRunRegistry? streamRunRegistry = null,
+        GuideAntsApi.BackgroundJobs.Notifications.INotificationRecorder? notificationRecorder = null)
     {
         var lockService = distributedLock ?? Mock.Of<IDistributedConversationLock>();
         var hub = broadcastHub ?? Mock.Of<IConversationBroadcastHub>();
@@ -103,7 +104,9 @@ internal static class ConversationTestServices
             scopeFactory,
             streamRunRegistry,
             Mock.Of<ILogger<ConversationStreamEngine>>(),
-            notebookFileSyncService);
+            notebookFileSyncService,
+            learnedContextWindows: null,
+            notificationRecorder: notificationRecorder);
         var undoService = new ConversationUndoService(
             lockService,
             hub,

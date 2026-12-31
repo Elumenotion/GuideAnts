@@ -233,7 +233,8 @@ public sealed class NotificationRecorder(
                     NotebookId = link?.NotebookId,
                     AssistantId = link?.AssistantId,
                     ScheduledJobId = link?.ScheduledJobId,
-                    SettingsTab = link?.SettingsTab
+                    SettingsTab = link?.SettingsTab,
+                    ConversationId = link?.ConversationId
                 };
                 notification.Items.Add(NewItem(completion.SubjectKey, completion.Title, link, now));
                 db.Notifications.Add(notification);
@@ -300,6 +301,7 @@ public sealed class NotificationRecorder(
         ProjectId = link?.ProjectId,
         NotebookId = link?.NotebookId,
         AssistantId = link?.AssistantId,
+        ConversationId = link?.ConversationId,
         FailedUtc = now
     };
 

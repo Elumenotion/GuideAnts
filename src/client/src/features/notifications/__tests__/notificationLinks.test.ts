@@ -24,10 +24,16 @@ describe('linkToPath', () => {
   it('settings', () => {
     expect(linkToPath({ kind: 'settings', settingsTab: 'services' })).toBe('/settings?tab=services');
   });
+  it('conversation', () => {
+    expect(linkToPath({ kind: 'conversation', projectId: 'p1', notebookId: 'n1', conversationId: 'c1' }))
+      .toBe('/projects/p1/notebooks/n1?c=c1');
+  });
   it('returns null for missing ids', () => {
     expect(linkToPath({ kind: 'contentFile', projectId: 'p1' })).toBeNull();
     expect(linkToPath({ kind: 'notebookFile', projectId: 'p1', notebookId: 'n1' })).toBeNull();
     expect(linkToPath({ kind: 'settings' })).toBeNull();
+    expect(linkToPath({ kind: 'conversation', projectId: 'p1', notebookId: 'n1' })).toBeNull();
+    expect(linkToPath({ kind: 'conversation', projectId: 'p1', conversationId: 'c1' })).toBeNull();
     expect(linkToPath(null)).toBeNull();
     expect(linkToPath(undefined)).toBeNull();
     expect(linkToPath({ kind: 'bogus' } as never)).toBeNull();

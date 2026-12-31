@@ -4045,6 +4045,237 @@ public sealed class PublishedOpenAiWireHandlersTests
         return (httpContext.Response.StatusCode, await reader.ReadToEndAsync());
     }
 
+    private sealed class StubProjectWireResolver(
+        PublishedApiExecutionContext context,
+        GuideAntsApi.DataModel.Models.ProjectPublishedApiModel model) : IProjectWireApiExecutionContextResolver
+    {
+        public Task<ProjectWireApiResolution> ResolveAsync(
+            HttpContext httpContext,
+            Guid projectId,
+            string? requestedModel,
+            CancellationToken ct = default) =>
+            Task.FromResult(ProjectWireApiResolution.Pass(context, model));
+    }
+
+    [TestMethod]
+    public async Task ProjectWireChatCompletionsAsync_Continues_conversation_from_transcript_replay()
+    {
+        var projectId = Guid.NewGuid();
+        var notebookId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        var context = CreateExecutionContext(projectId, notebookId: notebookId) with { ProjectId = projectId };
+        var model = new GuideAntsApi.DataModel.Models.ProjectPublishedApiModel
+        {
+            ProjectPublishedApiId = Guid.NewGuid(),
+            GuideId = Guid.NewGuid(),
+            ModelName = "test-guide",
+            Enabled = true
+        };
+        var resolver = new StubProjectWireResolver(context, model);
+
+        using var db = CreateDbContext();
+        await SeedTranscriptConversationAsync(db, notebookId, conversationId, now, "hello", "Hi from assistant", "user");
+
+        var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
+        conversationService
+            .Setup(s => s.SendMessageStreamAsync(
+                conversationId,
+                It.Is<SendMessageRequest>(r => r.Instructions == "next question" && r.ClientMessages == null),
+                context.PubId.ToString(),
+                "user",
+                null,
+                It.IsAny<CancellationToken>()))
+            .Returns(StreamEvents(
+                new StreamingEvent(StreamingEventTypes.AssistantMessage, "{\"content\":\"Answer\"}"),
+                new StreamingEvent(StreamingEventTypes.Usage, "{\"prompt_tokens\":3,\"completion_tokens\":2}")));
+
+        var http = new DefaultHttpContext();
+        var request = new OpenAiChatCompletionsRequest
+        {
+            Model = "test-guide",
+            Messages = ParseJsonElement("""
+                [
+                  {"role":"user","content":"hello"},
+                  {"role":"assistant","content":"Hi from assistant"},
+                  {"role":"user","content":"next question"}
+                ]
+                """)
+        };
+
+        var result = await ProjectWireChatHandler.PostChatCompletionsAsync(
+            http,
+            projectId,
+            request,
+            resolver,
+            conversationService.Object,
+            CreateNotebookFileService().Object,
+            CreateHttpClientFactory().Object,
+            db);
+        var executed = await ExecuteResultAsync(result);
+
+        executed.StatusCode.Should().Be(StatusCodes.Status200OK);
+        using var json = JsonDocument.Parse(executed.Body);
+        json.RootElement.GetProperty("choices")[0].GetProperty("finish_reason").GetString().Should().Be("stop");
+        conversationService.Verify(
+            s => s.CreateConversationAsync(It.IsAny<Guid>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [TestMethod]
+    public async Task ProjectWireResponsesAsync_Returns_response_with_tool_calls_when_pending_client_tool()
+    {
+        var projectId = Guid.NewGuid();
+        var notebookId = Guid.NewGuid();
+        var context = CreateExecutionContext(projectId, notebookId: notebookId) with { ProjectId = projectId };
+        var model = new GuideAntsApi.DataModel.Models.ProjectPublishedApiModel
+        {
+            ProjectPublishedApiId = Guid.NewGuid(),
+            GuideId = Guid.NewGuid(),
+            ModelName = "test-guide",
+            Enabled = true
+        };
+        var resolver = new StubProjectWireResolver(context, model);
+        var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
+        var conversationId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        conversationService
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
+        conversationService
+            .Setup(s => s.SendMessageStreamAsync(
+                conversationId,
+                It.IsAny<SendMessageRequest>(),
+                context.PubId.ToString(),
+                "user",
+                null,
+                It.IsAny<CancellationToken>()))
+            .Returns(StreamEvents(
+                new StreamingEvent(StreamingEventTypes.AssistantMessage, "{\"content\":\"Let me check.\"}"),
+                new StreamingEvent(
+                    StreamingEventTypes.ExternalToolCall,
+                    "{\"toolCalls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"run_shell\",\"arguments\":{\"command\":\"pwd\"}}}]}"),
+                new StreamingEvent(StreamingEventTypes.PendingClientTool, "{}"),
+                new StreamingEvent(StreamingEventTypes.Usage, "{\"prompt_tokens\":5,\"completion_tokens\":4}")));
+
+        using var db = CreateDbContext();
+        var http = new DefaultHttpContext();
+        var request = new OpenAiResponsesRequest
+        {
+            Model = "test-guide",
+            Input = ParseJsonElement("[{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"where am i?\"}]}]")
+        };
+
+        var result = await ProjectWireChatHandler.PostResponsesAsync(
+            http,
+            projectId,
+            request,
+            resolver,
+            conversationService.Object,
+            CreateNotebookFileService().Object,
+            CreateHttpClientFactory().Object,
+            db);
+        var executed = await ExecuteResultAsync(result);
+
+        executed.StatusCode.Should().Be(StatusCodes.Status200OK);
+        using var json = JsonDocument.Parse(executed.Body);
+        json.RootElement.GetProperty("status").GetString().Should().Be("completed");
+        var functionCall = json.RootElement.GetProperty("output").EnumerateArray()
+            .Single(item => item.GetProperty("type").GetString() == "function_call");
+        functionCall.GetProperty("call_id").GetString().Should().Be("call_1");
+        functionCall.GetProperty("name").GetString().Should().Be("run_shell");
+        functionCall.GetProperty("arguments").GetString().Should().Contain("\"command\":\"pwd\"");
+    }
+
+    [TestMethod]
+    public async Task ProjectWireChatCompletionsAsync_Returns_tool_calls_when_pending_client_tool()
+    {
+        var projectId = Guid.NewGuid();
+        var notebookId = Guid.NewGuid();
+        var context = CreateExecutionContext(projectId, notebookId: notebookId) with { ProjectId = projectId };
+        var model = new GuideAntsApi.DataModel.Models.ProjectPublishedApiModel
+        {
+            ProjectPublishedApiId = Guid.NewGuid(),
+            GuideId = Guid.NewGuid(),
+            ModelName = "test-guide",
+            Enabled = true
+        };
+        var resolver = new StubProjectWireResolver(context, model);
+        var conversationService = new Mock<IPublishedConversationService>(MockBehavior.Strict);
+        var conversationId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        conversationService
+            .Setup(s => s.CreateConversationAsync(notebookId, It.IsAny<string>()))
+            .ReturnsAsync(new NotebookConversationListDto(conversationId, "wire-conversation", now, now));
+        conversationService
+            .Setup(s => s.SendMessageStreamAsync(
+                conversationId,
+                It.Is<SendMessageRequest>(r =>
+                    r.ClientToolDefinitions != null &&
+                    r.ClientToolDefinitions.Count == 1 &&
+                    r.ClientToolDefinitions[0].Function!.Name == "run_shell"),
+                context.PubId.ToString(),
+                "user",
+                null,
+                It.IsAny<CancellationToken>()))
+            .Returns(StreamEvents(
+                new StreamingEvent(StreamingEventTypes.AssistantMessage, "{\"content\":\"Let me check.\"}"),
+                new StreamingEvent(
+                    StreamingEventTypes.ExternalToolCall,
+                    "{\"toolCalls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"run_shell\",\"arguments\":{\"command\":\"pwd\"}}}]}"),
+                new StreamingEvent(StreamingEventTypes.PendingClientTool, "{}"),
+                new StreamingEvent(StreamingEventTypes.Usage, "{\"prompt_tokens\":5,\"completion_tokens\":4}")
+            ));
+
+        using var db = CreateDbContext();
+        var http = new DefaultHttpContext();
+        var request = new OpenAiChatCompletionsRequest
+        {
+            Model = "test-guide",
+            Messages = ParseJsonElement("[{\"role\":\"user\",\"content\":\"where am i?\"}]"),
+            Tools = ParseJsonElement("""
+                [
+                  {
+                    "type": "function",
+                    "function": {
+                      "name": "run_shell",
+                      "description": "Execute a shell command",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "command": { "type": "string" }
+                        },
+                        "required": ["command"]
+                      }
+                    }
+                  }
+                ]
+                """)
+        };
+
+        var result = await ProjectWireChatHandler.PostChatCompletionsAsync(
+            http,
+            projectId,
+            request,
+            resolver,
+            conversationService.Object,
+            CreateNotebookFileService().Object,
+            CreateHttpClientFactory().Object,
+            db);
+        var executed = await ExecuteResultAsync(result);
+
+        executed.StatusCode.Should().Be(StatusCodes.Status200OK);
+        using var json = JsonDocument.Parse(executed.Body);
+        var choice = json.RootElement.GetProperty("choices")[0];
+        choice.GetProperty("finish_reason").GetString().Should().Be("tool_calls");
+        var toolCall = choice.GetProperty("message").GetProperty("tool_calls")[0];
+        toolCall.GetProperty("id").GetString().Should().Be("call_1");
+        toolCall.GetProperty("function").GetProperty("name").GetString().Should().Be("run_shell");
+        toolCall.GetProperty("function").GetProperty("arguments").GetString().Should().Contain("\"command\":\"pwd\"");
+    }
+
+
     private sealed class StubResolver(PublishedApiExecutionContext context) : IPublishedApiExecutionContextResolver
     {
         public Task<PublishedApiExecutionResolution> ResolveAsync(

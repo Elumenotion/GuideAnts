@@ -2293,6 +2293,9 @@ namespace GuideAntsApi.DataModel.Migrations
                     b.Property<byte>("Category")
                         .HasColumnType("tinyint");
 
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
@@ -2369,6 +2372,9 @@ namespace GuideAntsApi.DataModel.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ConversationId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("DisplayName")

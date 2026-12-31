@@ -86,7 +86,8 @@ public sealed class ConversationServicePreflightTests
         ConversationStreamRunRegistry? registry = null,
         Mock<IDistributedConversationLock>? lockMock = null,
         ILogger<ConversationService>? logger = null,
-        Mock<IConversationBroadcastHub>? hubMock = null)
+        Mock<IConversationBroadcastHub>? hubMock = null,
+        GuideAntsApi.BackgroundJobs.Notifications.INotificationRecorder? notificationRecorder = null)
     {
         var scopeFactory = new TestServiceScopeFactory(_dbContext);
 
@@ -173,7 +174,8 @@ public sealed class ConversationServicePreflightTests
             lockMock.Object,
             broadcastHub: hubMock?.Object,
             logger: logger,
-            streamRunRegistry: registry);
+            streamRunRegistry: registry,
+            notificationRecorder: notificationRecorder);
     }
 
     private async Task<List<StreamingEvent>> RunStreamAsync(ConversationService service, string instructions = "Hi")
@@ -201,6 +203,32 @@ public sealed class ConversationServicePreflightTests
         {
             cache[$"{teamId.Value}:{assistantName}"] = entry;
         }
+    }
+
+    [TestMethod]
+    public async Task SendMessageStream_HappyPath_RecordsChatTurnCompletionForTheUser()
+    {
+        var recorder = new GuideAntsApi.Tests.TestUtils.RecordingNotificationRecorder();
+        var service = CreateFixture(notificationRecorder: recorder);
+
+        await RunStreamAsync(service);
+
+        // The completion is recorded by the background worker after the SSE stream ends.
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (recorder.Completions.Count == 0 && sw.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(25);
+        }
+
+        var completion = recorder.Completions.Should().ContainSingle().Subject;
+        completion.WorkKind.Should().Be(GuideAntsApi.DataModel.Models.NotificationWorkKind.ChatTurn);
+        completion.RecipientUserId.Should().Be(_userId);
+        completion.SubjectKey.Should().Be($"chat-turn:{_conversationId:N}");
+        completion.Title.Should().Be("Claude replied in \"Preflight Conversation\"");
+        completion.Link!.Kind.Should().Be(GuideAntsApi.BackgroundJobs.Notifications.NotificationLinkKinds.Conversation);
+        completion.Link.ConversationId.Should().Be(_conversationId);
+        completion.Link.NotebookId.Should().Be(_notebookId);
+        completion.Link.ProjectId.Should().Be(_projectId);
     }
 
     [TestMethod]

@@ -62,7 +62,7 @@ public sealed class NotificationRetention(ApplicationDbContext db) : INotificati
         foreach (var r in refs)
         {
             if (!NotificationSubjects.TryParseGuid(r.SubjectKey, out var prefix, out var id)) continue;
-            if (prefix is not ("cfv" or "nbf" or "af" or "nb" or "scheduled-job")) continue;
+            if (prefix is not ("cfv" or "nbf" or "af" or "nb" or "scheduled-job" or "chat-turn")) continue;
             parsed[r.Id] = (prefix, id);
             if (!idsByPrefix.TryGetValue(prefix, out var list)) idsByPrefix[prefix] = list = [];
             list.Add(id);
@@ -94,7 +94,7 @@ public sealed class NotificationRetention(ApplicationDbContext db) : INotificati
             {
                 var gone = n.Items.Where(i => doomedIds.Contains(i.Id)).ToList();
                 var kept = n.Items.Where(i => !doomedIds.Contains(i.Id)).ToList();
-                if (kept.Count == 0 && n.Category == NotificationCategory.FileFailure)
+                if (kept.Count == 0)
                 {
                     removed += 1 + gone.Count;
                     db.Notifications.Remove(n);
@@ -125,6 +125,7 @@ public sealed class NotificationRetention(ApplicationDbContext db) : INotificati
                 "af" => await db.AssistantFiles.AsNoTracking().Where(x => c.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct),
                 "nb" => await db.Notebooks.AsNoTracking().Where(x => c.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct),
                 "scheduled-job" => await db.ProjectScheduledJobs.AsNoTracking().Where(x => c.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct),
+                "chat-turn" => await db.NotebookConversations.AsNoTracking().Where(x => c.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct),
                 _ => []
             };
             foreach (var id in hit) found.Add(id);

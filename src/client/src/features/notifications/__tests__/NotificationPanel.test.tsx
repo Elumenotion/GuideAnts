@@ -4,7 +4,12 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { NotificationPanel } from '../NotificationPanel';
+import { getRouterType } from '../../../utils/environment';
 import type { BellEntry, ServerNotification, NotificationItem } from '../types';
+
+vi.mock('../../../utils/environment', () => ({
+  getRouterType: vi.fn(() => 'browser'),
+}));
 
 const NOW = new Date().toISOString();
 
@@ -103,6 +108,36 @@ describe('NotificationPanel', () => {
   it('shows no error line without a load error', () => {
     render(<NotificationPanel {...props([server(notif())], { loadError: null, onRefresh: vi.fn() })} />);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('chat-turn completions open the conversation in a new tab', () => {
+    const n = notif({
+      category: 'completion', workKind: 'scheduledJob' as never, canRetry: false,
+      link: { kind: 'conversation', projectId: 'p1', notebookId: 'n1', conversationId: 'c1' },
+    });
+    render(<NotificationPanel {...props([server(n)])} />);
+    const link = screen.getByRole('link', { name: /Extraction failed/ });
+    expect(link).toHaveAttribute('href', '/projects/p1/notebooks/n1?c=c1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+  });
+  it('chat-turn completions prefix the route for HashRouter', () => {
+    vi.mocked(getRouterType).mockReturnValueOnce('hash');
+    const n = notif({
+      category: 'completion', workKind: 'scheduledJob' as never, canRetry: false,
+      link: { kind: 'conversation', projectId: 'p1', notebookId: 'n1', conversationId: 'c1' },
+    });
+    render(<NotificationPanel {...props([server(n)])} />);
+    const link = screen.getByRole('link', { name: /Extraction failed/ });
+    expect(link).toHaveAttribute('href', '#/projects/p1/notebooks/n1?c=c1');
+  });
+  it('non-conversation links still navigate in place', async () => {
+    const p = props([server(notif({
+      category: 'completion', workKind: 'scheduledJob' as never, canRetry: false,
+      link: { kind: 'notebook', projectId: 'p1', notebookId: 'n1' },
+    }))]);
+    render(<NotificationPanel {...p} />);
+    await userEvent.click(screen.getByText('Extraction failed'));
+    expect(p.onNavigate).toHaveBeenCalledWith('/projects/p1/notebooks/n1');
   });
   it('in-app errors show path text and do not navigate', async () => {
     const p = props([{ source: 'browser', key: 'b1', sortTime: NOW,
